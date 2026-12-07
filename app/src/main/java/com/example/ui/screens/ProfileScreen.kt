@@ -1,0 +1,924 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.WorkOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.remote.ServiceCategory
+import com.example.data.remote.ServiceListing
+import com.example.data.remote.UserProfile
+import com.example.data.remote.UserRole
+import com.example.ui.UiState
+import com.example.ui.components.BULGARIAN_CITIES
+import com.example.ui.components.Base64Photo
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.PhotoLightboxDialog
+import com.example.ui.components.PhotoPickerSection
+import com.example.ui.components.SellerAvatar
+import com.example.ui.components.ServiceListingCard
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProfileScreen(
+    currentUserId: String,
+    userEmail: String?,
+    profile: UserProfile,
+    myServicesState: UiState<List<ServiceListing>>,
+    allServicesState: UiState<List<ServiceListing>>,
+    favoriteIds: Set<String>,
+    messagesCount: Int,
+    isDarkTheme: Boolean?,
+    onSetDarkTheme: (Boolean?) -> Unit,
+    onUpdateProfile: (
+        displayName: String,
+        headline: String,
+        city: String,
+        bio: String,
+        skills: List<String>,
+        hourlyRateBgn: Int,
+        phone: String,
+        role: UserRole,
+        interestedCategories: List<ServiceCategory>,
+        customServices: List<String>,
+        portfolioDescription: String,
+        portfolioImages: List<String>
+    ) -> Unit,
+    onUpdateSubscriptionBilling: (
+        cardNumber: String,
+        cardholder: String,
+        expDate: String,
+        postalCode: String,
+        active: Boolean
+    ) -> Unit,
+    onServiceClick: (String) -> Unit,
+    onEditService: (String) -> Unit,
+    onDeleteService: (String) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onNavigateToCreate: () -> Unit,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedSection by remember { mutableIntStateOf(0) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
+    var deleteCandidateId by remember { mutableStateOf<String?>(null) }
+    var previewPhoto by remember { mutableStateOf<String?>(null) }
+    var showSubscriptionDialog by remember { mutableStateOf(false) }
+
+    val favoriteServices = remember(allServicesState, favoriteIds) {
+        val all = (allServicesState as? UiState.Success)?.data.orEmpty()
+        all.filter { it.id in favoriteIds }
+    }
+    val userRole = UserRole.fromKey(profile.role)
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                val myServicesCount = (myServicesState as? UiState.Success)?.data?.size ?: 0
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (profile.photoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = profile.photoUrl,
+                                    contentDescription = "Профилна снимка на ${profile.displayName}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(60.dp)
+                                        .clip(CircleShape)
+                                )
+                            } else {
+                                SellerAvatar(name = profile.displayName, sizeDp = 60)
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = profile.displayName,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                                val subtitleParts = listOfNotNull(
+                                    userRole.displayName,
+                                    profile.city.takeIf { it.isNotBlank() },
+                                    if (profile.hourlyRateBgn > 0) "${profile.hourlyRateBgn} €/ч" else null
+                                )
+                                Text(
+                                    text = subtitleParts.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (profile.headline.isNotBlank()) {
+                                    Text(
+                                        text = profile.headline,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { showEditDialog = true },
+                                modifier = Modifier.testTag("profile_edit_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Редактирай профила",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        // Calm 3-column stats strip
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                ProfileStatPill(
+                                    value = myServicesCount.toString(),
+                                    label = "Обяви",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ProfileStatPill(
+                                    value = favoriteServices.size.toString(),
+                                    label = "Любими",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ProfileStatPill(
+                                    value = messagesCount.toString(),
+                                    label = "Съобщения",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        if (profile.phone.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (profile.phoneConfirmed) Icons.Filled.Verified else Icons.Filled.Phone,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = profile.phone,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (profile.bio.isNotBlank()) {
+                            Text(
+                                text = profile.bio,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        val pickedLabels = remember(profile.interestedCategories, profile.customServices, profile.skills) {
+                            val cats = profile.interestedCategories.mapNotNull { key ->
+                                ServiceCategory.entries.firstOrNull { it.name == key }?.shortName
+                            }
+                            (cats + profile.customServices + profile.skills).distinct().take(8)
+                        }
+                        if (pickedLabels.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                pickedLabels.forEach { label ->
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (profile.portfolioDescription.isNotBlank() || profile.portfolioImages.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Портфолио",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                if (profile.portfolioDescription.isNotBlank()) {
+                                    Text(
+                                        text = profile.portfolioDescription,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (profile.portfolioImages.isNotEmpty()) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        itemsIndexed(profile.portfolioImages) { idx, encoded ->
+                                            Base64Photo(
+                                                encoded = encoded,
+                                                contentDescription = "Портфолио снимка ${idx + 1}",
+                                                modifier = Modifier
+                                                    .size(96.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { previewPhoto = encoded }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Абонамент и Билинг",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                val isTrialActive = profile.subscriptionTrialUntil > System.currentTimeMillis()
+                                Text(
+                                    text = when {
+                                        profile.subscriptionActive && isTrialActive -> "Активен (1 мес. безплатен пробен период)"
+                                        profile.subscriptionActive -> "Активен абонамент (4,99 € / месец)"
+                                        else -> "Неактивен абонамент (Изисква активация)"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (profile.subscriptionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                            }
+                            Button(
+                                onClick = { showSubscriptionDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("manage_subscription_btn")
+                            ) {
+                                Text("Управление")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Облик на приложението", style = MaterialTheme.typography.titleSmall)
+                    val themeIndex = when (isDarkTheme) {
+                        null -> 0
+                        false -> 1
+                        true -> 2
+                    }
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = themeIndex == 0,
+                            onClick = { onSetDarkTheme(null) },
+                            shape = SegmentedButtonDefaults.itemShape(0, 3)
+                        ) { Text("Системна") }
+                        SegmentedButton(
+                            selected = themeIndex == 1,
+                            onClick = { onSetDarkTheme(false) },
+                            shape = SegmentedButtonDefaults.itemShape(1, 3)
+                        ) { Text("Светла") }
+                        SegmentedButton(
+                            selected = themeIndex == 2,
+                            onClick = { onSetDarkTheme(true) },
+                            shape = SegmentedButtonDefaults.itemShape(2, 3)
+                        ) { Text("Тъмна") }
+                    }
+                }
+            }
+
+            item {
+                val myCount = (myServicesState as? UiState.Success)?.data?.size ?: 0
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = selectedSection == 0,
+                        onClick = { selectedSection = 0 },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        modifier = Modifier.testTag("profile_my_services_tab")
+                    ) {
+                        Text(if (myCount > 0) "Моите обяви ($myCount)" else "Моите обяви")
+                    }
+                    SegmentedButton(
+                        selected = selectedSection == 1,
+                        onClick = { selectedSection = 1 },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        modifier = Modifier.testTag("profile_favorites_tab")
+                    ) {
+                        Text(if (favoriteServices.isNotEmpty()) "Любими (${favoriteServices.size})" else "Любими")
+                    }
+                }
+            }
+
+            if (selectedSection == 0) {
+                when (myServicesState) {
+                    is UiState.Loading -> {
+                        item {
+                            Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
+                    is UiState.Error -> {
+                        item { ErrorStateCard(message = myServicesState.message) }
+                    }
+                    is UiState.Success -> {
+                        if (myServicesState.data.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Filled.WorkOutline,
+                                    title = "Нямате публикувани обяви",
+                                    subtitle = "Създайте своя обява и започнете да приемате реални поръчки от клиенти.",
+                                    actionLabel = "Публикувай услуга",
+                                    onAction = onNavigateToCreate
+                                )
+                            }
+                        } else {
+                            items(myServicesState.data, key = { it.id }) { service ->
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.animateItem()
+                                ) {
+                                    ServiceListingCard(
+                                        service = service,
+                                        isFavorite = service.id in favoriteIds,
+                                        isOwnListing = true,
+                                        onClick = { onServiceClick(service.id) },
+                                        onToggleFavorite = { onToggleFavorite(service.id) }
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(
+                                            onClick = { deleteCandidateId = service.id },
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Изтрий")
+                                        }
+                                        TextButton(onClick = { onEditService(service.id) }) {
+                                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Редактирай")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (favoriteServices.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Filled.FavoriteBorder,
+                            title = "Нямате запазени любими обяви",
+                            subtitle = "Натиснете сърцето върху харесана услуга, за да я намирате бързо тук."
+                        )
+                    }
+                } else {
+                    items(favoriteServices, key = { it.id }) { service ->
+                        ServiceListingCard(
+                            service = service,
+                            isFavorite = true,
+                            isOwnListing = service.ownerId == currentUserId,
+                            onClick = { onServiceClick(service.id) },
+                            onToggleFavorite = { onToggleFavorite(service.id) },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { showSignOutConfirm = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("profile_signout_btn")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Изход от профила")
+                }
+            }
+        }
+    }
+
+    if (showEditDialog) {
+        EditProfileDialog(
+            profile = profile,
+            onDismiss = { showEditDialog = false },
+            onSave = { name, headline, city, bio, skills, rate, phone, role, cats, customSvcs, portfolioDesc, portfolioImgs ->
+                showEditDialog = false
+                onUpdateProfile(name, headline, city, bio, skills, rate, phone, role, cats, customSvcs, portfolioDesc, portfolioImgs)
+            }
+        )
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            title = { Text("Изход от профила") },
+            text = { Text("Искате ли да излезете от вашия Google профил?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirm = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Излез")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
+                    Text("Отказ")
+                }
+            }
+        )
+    }
+
+    val pendingDeleteId = deleteCandidateId
+    if (pendingDeleteId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteCandidateId = null },
+            title = { Text("Изтриване на обява") },
+            text = { Text("Сигурни ли сте, че искате да изтриете тази обява?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        deleteCandidateId = null
+                        onDeleteService(pendingDeleteId)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Изтрий")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCandidateId = null }) {
+                    Text("Отказ")
+                }
+            }
+        )
+    }
+
+    val zooming = previewPhoto
+    if (zooming != null) {
+        PhotoLightboxDialog(encoded = zooming, onDismiss = { previewPhoto = null })
+    }
+
+    if (showSubscriptionDialog) {
+        SubscriptionBillingDialog(
+            profile = profile,
+            onDismiss = { showSubscriptionDialog = false },
+            onSaveBilling = { card, holder, exp, postal, active ->
+                showSubscriptionDialog = false
+                onUpdateSubscriptionBilling(card, holder, exp, postal, active)
+            }
+        )
+    }
+}
+
+@Composable
+private fun SubscriptionBillingDialog(
+    profile: UserProfile,
+    onDismiss: () -> Unit,
+    onSaveBilling: (cardNumber: String, cardholder: String, expDate: String, postalCode: String, active: Boolean) -> Unit
+) {
+    var cardNumber by remember { mutableStateOf(profile.billingCardNumber.ifBlank { "4532 •••• •••• 4242" }) }
+    var cardholder by remember { mutableStateOf(profile.billingCardholderName.ifBlank { profile.displayName }) }
+    var expDate by remember { mutableStateOf(profile.billingExpDate.ifBlank { "12/28" }) }
+    var postalCode by remember { mutableStateOf(profile.billingPostalCode.ifBlank { "1000" }) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Абонамент и Билинг (4,99 € / мес)") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "1 месец безплатен пробен период",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "След изтичане на пробния период, абонаментът е 4,99 € на месец за неограничени обяви и комуникация.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = cardNumber,
+                    onValueChange = { cardNumber = it.take(30); errorMsg = null },
+                    label = { Text("Номер на банкова карта") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = cardholder,
+                    onValueChange = { cardholder = it.take(60) },
+                    label = { Text("Име на картодържателя") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = expDate,
+                        onValueChange = { expDate = it.take(10) },
+                        label = { Text("Валидност (MM/YY)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = postalCode,
+                        onValueChange = { postalCode = it.take(20) },
+                        label = { Text("Пощенски код") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (errorMsg != null) {
+                    Text(text = errorMsg.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanCard = cardNumber.trim()
+                    if (cleanCard.length < 4) {
+                        errorMsg = "Моля, въведете валидни данни за картата."
+                    } else {
+                        onSaveBilling(cleanCard, cardholder.trim(), expDate.trim(), postalCode.trim(), true)
+                    }
+                }
+            ) {
+                Text("Активирай (1 мес. безплатно)")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отказ")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditProfileDialog(
+    profile: UserProfile,
+    onDismiss: () -> Unit,
+    onSave: (
+        displayName: String,
+        headline: String,
+        city: String,
+        bio: String,
+        skills: List<String>,
+        hourlyRateBgn: Int,
+        phone: String,
+        role: UserRole,
+        interestedCategories: List<ServiceCategory>,
+        customServices: List<String>,
+        portfolioDescription: String,
+        portfolioImages: List<String>
+    ) -> Unit
+) {
+    val cities = remember { BULGARIAN_CITIES.filter { it != "Всички градове" } }
+    var displayName by remember { mutableStateOf(profile.displayName) }
+    var headline by remember { mutableStateOf(profile.headline) }
+    var city by remember { mutableStateOf(profile.city.ifBlank { "София" }) }
+    var bio by remember { mutableStateOf(profile.bio) }
+    var customServicesText by remember {
+        mutableStateOf((profile.customServices + profile.skills).distinct().joinToString(", "))
+    }
+    var rateText by remember { mutableStateOf(if (profile.hourlyRateBgn > 0) profile.hourlyRateBgn.toString() else "") }
+    var phone by remember { mutableStateOf(profile.phone) }
+    var role by remember { mutableStateOf(UserRole.fromKey(profile.role)) }
+    val selectedCategories = remember {
+        mutableStateListOf<ServiceCategory>().apply {
+            profile.interestedCategories.forEach { key ->
+                ServiceCategory.entries.firstOrNull { it.name == key }?.let { add(it) }
+            }
+        }
+    }
+    var portfolioDescription by remember { mutableStateOf(profile.portfolioDescription) }
+    var portfolioImages by remember { mutableStateOf(profile.portfolioImages) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Редакция на профил и портфолио") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = displayName,
+                    onValueChange = { if (it.length <= 60) displayName = it; errorMsg = null },
+                    label = { Text("Име (мин. 2 символа)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = headline,
+                    onValueChange = { if (it.length <= 100) headline = it },
+                    label = { Text("Професия / специализация") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Роля", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    UserRole.entries.forEach { candidate ->
+                        FilterChip(
+                            selected = role == candidate,
+                            onClick = { role = candidate },
+                            label = { Text(candidate.displayName) }
+                        )
+                    }
+                }
+                Text("Град", style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(cities, key = { it }) { itemCity ->
+                        FilterChip(
+                            selected = city == itemCity,
+                            onClick = { city = itemCity },
+                            label = { Text(itemCity) }
+                        )
+                    }
+                }
+                Text("Категории услуги", style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(ServiceCategory.entries, key = { it.name }) { cat ->
+                        val picked = cat in selectedCategories
+                        FilterChip(
+                            selected = picked,
+                            onClick = {
+                                if (picked) selectedCategories.remove(cat)
+                                else selectedCategories.add(cat)
+                            },
+                            label = { Text(cat.shortName) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customServicesText,
+                    onValueChange = { customServicesText = it },
+                    label = { Text("Къстъм услуги и умения (със запетая)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = { if (it.length <= 500) bio = it },
+                    label = { Text("За мен и опит") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = portfolioDescription,
+                    onValueChange = { if (it.length <= 800) portfolioDescription = it },
+                    label = { Text("Описание на портфолиото") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PhotoPickerSection(
+                    images = portfolioImages,
+                    onImagesChanged = { portfolioImages = it },
+                    title = "Портфолио снимки",
+                    subtitle = "До 4 снимки"
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = rateText,
+                        onValueChange = { rateText = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Ставка (€/ч)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { if (it.length <= 30) phone = it },
+                        label = { Text("Телефон") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.2f)
+                    )
+                }
+                if (errorMsg != null) {
+                    Text(
+                        text = errorMsg.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanName = displayName.trim()
+                    if (cleanName.length < 2) {
+                        errorMsg = "Името трябва да е поне 2 символа."
+                    } else {
+                        val parsedCustom = customServicesText.split(",")
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .take(12)
+                        val rate = (rateText.toIntOrNull() ?: 0).coerceIn(0, 5000)
+                        onSave(
+                            cleanName,
+                            headline.trim(),
+                            city,
+                            bio.trim(),
+                            parsedCustom,
+                            rate,
+                            phone.trim(),
+                            role,
+                            selectedCategories.toList(),
+                            parsedCustom,
+                            portfolioDescription.trim(),
+                            portfolioImages
+                        )
+                    }
+                }
+            ) {
+                Text("Запази")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отказ")
+            }
+        }
+    )
+}
+
+@Composable
+private fun ProfileStatPill(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(vertical = 4.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

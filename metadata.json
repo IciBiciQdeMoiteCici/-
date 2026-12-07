@@ -1,0 +1,6 @@
+{
+  "name": "УслугиБГ",
+  "description": "Българска платформа за предлагане и поръчване на реални услуги — строителство, програмиране, дизайн, ремонти, транспорт и още.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">УслугиБГ</string>
+    <string name="nav_home">Начало</string>
+    <string name="nav_explore">Търсене</string>
+    <string name="nav_create">Публикувай</string>
+    <string name="nav_messages">Съобщения</string>
+    <string name="nav_profile">Профил</string>
+    <string name="google_sign_in">Вход с Google</string>
+    <string name="google_sign_out">Изход от профила</string>
+</resources>

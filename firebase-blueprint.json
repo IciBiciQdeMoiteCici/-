@@ -1,0 +1,146 @@
+{
+  "entities": {
+    "UserProfile": {
+      "description": "Authenticated user profile with onboarding preferences, phone contact, custom services, and portfolio images",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "headline": { "type": "string" },
+        "city": { "type": "string" },
+        "bio": { "type": "string" },
+        "skills": { "type": "array", "items": { "type": "string" } },
+        "hourlyRateBgn": { "type": "integer" },
+        "phone": { "type": "string" },
+        "phoneConfirmed": { "type": "boolean" },
+        "role": { "type": "string" },
+        "interestedCategories": { "type": "array", "items": { "type": "string" } },
+        "customServices": { "type": "array", "items": { "type": "string" } },
+        "portfolioDescription": { "type": "string" },
+        "portfolioImages": { "type": "array", "items": { "type": "string" } },
+        "onboardingCompleted": { "type": "boolean" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "city", "createdAt", "updatedAt"]
+    },
+    "ServiceListing": {
+      "description": "Real user-published service listing with standard or custom category, photos, and 3 pricing tiers",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerTitle": { "type": "string" },
+        "ownerCity": { "type": "string" },
+        "ownerPhone": { "type": "string" },
+        "title": { "type": "string" },
+        "listingType": { "type": "string" },
+        "category": { "type": "string" },
+        "customCategory": { "type": "string" },
+        "description": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "galleryImages": { "type": "array", "items": { "type": "string" } },
+        "basicTitle": { "type": "string" },
+        "basicDesc": { "type": "string" },
+        "basicPriceBgn": { "type": "integer" },
+        "basicDays": { "type": "integer" },
+        "standardTitle": { "type": "string" },
+        "standardDesc": { "type": "string" },
+        "standardPriceBgn": { "type": "integer" },
+        "standardDays": { "type": "integer" },
+        "premiumTitle": { "type": "string" },
+        "premiumDesc": { "type": "string" },
+        "premiumPriceBgn": { "type": "integer" },
+        "premiumDays": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "ownerName", "ownerCity", "title", "category", "description", "tags",
+        "basicTitle", "basicDesc", "basicPriceBgn", "basicDays",
+        "standardTitle", "standardDesc", "standardPriceBgn", "standardDays",
+        "premiumTitle", "premiumDesc", "premiumPriceBgn", "premiumDays",
+        "active", "createdAt", "updatedAt"
+      ]
+    },
+    "Review": {
+      "description": "Verified client review on a service listing",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "rating", "comment", "createdAt"]
+    },
+    "Favorite": {
+      "description": "User favorite service reference",
+      "properties": {
+        "serviceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serviceId", "createdAt"]
+    },
+    "Order": {
+      "description": "Service order between buyer and seller",
+      "properties": {
+        "serviceId": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "packageTier": { "type": "string" },
+        "priceBgn": { "type": "integer" },
+        "deliveryDays": { "type": "integer" },
+        "requirements": { "type": "string" },
+        "status": { "type": "string" },
+        "reviewed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "serviceId", "serviceTitle", "sellerId", "sellerName", "buyerId", "buyerName",
+        "participantUids", "packageTier", "priceBgn", "deliveryDays", "requirements",
+        "status", "reviewed", "createdAt", "updatedAt"
+      ]
+    },
+    "ChatThread": {
+      "description": "Direct conversation thread between two participants with unread tracking",
+      "properties": {
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "participantNames": { "type": "object" },
+        "serviceTitle": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "readByUids": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantUids", "participantNames", "serviceTitle", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "description": "Individual chat message in a thread",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "participantUids", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserProfile", "description": "Private user profile document" },
+    "/publicProfiles/{userId}": { "schema": "UserProfile", "description": "Public marketplace profile viewable from listings" },
+    "/users/{userId}/favorites/{serviceId}": { "schema": "Favorite", "description": "Saved favorite services" },
+    "/services/{serviceId}": { "schema": "ServiceListing", "description": "Published service listings" },
+    "/services/{serviceId}/reviews/{reviewId}": { "schema": "Review", "description": "Service reviews" },
+    "/orders/{orderId}": { "schema": "Order", "description": "Marketplace orders" },
+    "/threads/{threadId}": { "schema": "ChatThread", "description": "Chat threads" },
+    "/threads/{threadId}/messages/{messageId}": { "schema": "ChatMessage", "description": "Chat messages" }
+  }
+}
