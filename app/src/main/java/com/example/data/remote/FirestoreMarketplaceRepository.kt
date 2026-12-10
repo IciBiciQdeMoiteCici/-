@@ -262,12 +262,8 @@ class FirestoreMarketplaceRepository(
                     "portfolioImages" to emptyList<String>(),
                     "onboardingCompleted" to false,
                     "photoUrl" to (user.photoUrl?.toString()?.take(500) ?: ""),
-                    "subscriptionActive" to true,
-                    "subscriptionTrialUntil" to (System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000L),
-                    "billingCardNumber" to "",
-                    "billingCardholderName" to "",
-                    "billingExpDate" to "",
-                    "billingPostalCode" to ""
+                    "subscriptionActive" to false,
+                    "subscriptionTrialUntil" to 0L
                 )
                 val payload = baseFields + mapOf(
                     "userId" to uid,
@@ -294,7 +290,9 @@ class FirestoreMarketplaceRepository(
                         "portfolioDescription" to existing.portfolioDescription.take(800),
                         "portfolioImages" to existing.portfolioImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4),
                         "onboardingCompleted" to existing.onboardingCompleted,
-                        "photoUrl" to existing.photoUrl.take(500)
+                        "photoUrl" to existing.photoUrl.take(500),
+                        "subscriptionActive" to existing.subscriptionActive,
+                        "subscriptionTrialUntil" to existing.subscriptionTrialUntil.coerceAtLeast(0L)
                     )
                     syncPublicProfile(uid, existingFields + ("updatedAt" to FieldValue.serverTimestamp()), existingFields)
                 }
@@ -352,8 +350,6 @@ class FirestoreMarketplaceRepository(
                 "portfolioDescription" to portfolioDescription.trim().take(800),
                 "portfolioImages" to cleanImages,
                 "onboardingCompleted" to true,
-                "subscriptionActive" to true,
-                "subscriptionTrialUntil" to (System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000L),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             val docRef = db.collection("users").document(uid)
@@ -368,30 +364,24 @@ class FirestoreMarketplaceRepository(
         }
     }
 
-    suspend fun updateSubscriptionBilling(
-        cardNumber: String,
-        cardholder: String,
-        expDate: String,
-        postalCode: String,
-        active: Boolean
+    suspend fun updateSubscriptionStatus(
+        active: Boolean,
+        validUntilMillis: Long = 0L
     ): Result<Unit> {
         val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
         val path = "users/$uidPreview"
         return try {
             val uid = requireUserId()
-            val cleanCard = cardNumber.trim().take(30)
-            val cleanHolder = cardholder.trim().take(60)
-            val cleanExp = expDate.trim().take(10)
-            val cleanPostal = postalCode.trim().take(20)
-            val trialUntil = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000L
+            val resolvedUntil = if (active) {
+                if (validUntilMillis > System.currentTimeMillis()) validUntilMillis
+                else System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000L
+            } else {
+                0L
+            }
 
             val updateFields = mapOf(
                 "subscriptionActive" to active,
-                "subscriptionTrialUntil" to trialUntil,
-                "billingCardNumber" to cleanCard,
-                "billingCardholderName" to cleanHolder,
-                "billingExpDate" to cleanExp,
-                "billingPostalCode" to cleanPostal,
+                "subscriptionTrialUntil" to resolvedUntil,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             val docRef = db.collection("users").document(uid)

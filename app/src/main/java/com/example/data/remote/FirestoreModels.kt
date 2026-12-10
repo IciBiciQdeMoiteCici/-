@@ -143,12 +143,8 @@ data class UserProfile(
     val portfolioImages: List<String> = emptyList(),
     val onboardingCompleted: Boolean = false,
     val photoUrl: String = "",
-    val subscriptionActive: Boolean = true,
+    val subscriptionActive: Boolean = false,
     val subscriptionTrialUntil: Long = 0L,
-    val billingCardNumber: String = "",
-    val billingCardholderName: String = "",
-    val billingExpDate: String = "",
-    val billingPostalCode: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

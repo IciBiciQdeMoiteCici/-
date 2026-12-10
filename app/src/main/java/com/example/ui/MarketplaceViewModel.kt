@@ -1,8 +1,11 @@
 package com.example.ui
 
+import android.app.Activity
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.billing.PlayBillingManager
 import com.example.data.local.AppPreferences
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.ChatMessage
@@ -20,6 +23,8 @@ import com.example.data.remote.friendlyFirestoreMessage
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +35,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "MarketplaceVM"
 private const val STOP_TIMEOUT_MS = 5000L
@@ -62,6 +70,12 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
+sealed interface ProfileInitState {
+    data object Loading : ProfileInitState
+    data object Ready : ProfileInitState
+    data class Error(val message: String) : ProfileInitState
+}
+
 data class IncomingMessageBanner(
     val threadId: String,
     val peerId: String,
@@ -72,6 +86,7 @@ data class IncomingMessageBanner(
 )
 
 class MarketplaceViewModel(
+    appContext: Context,
     private val repository: FirestoreMarketplaceRepository,
     private val preferencesRepository: UserPreferencesRepository,
     val currentUserId: String,
@@ -106,9 +121,12 @@ class MarketplaceViewModel(
             .toUiStateFlow()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
+    private val profileRetryTrigger = MutableStateFlow(0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val profileState: StateFlow<UiState<UserProfile?>> =
-        repository.observeUserProfile(currentUserId)
-            .toUiStateFlow()
+        profileRetryTrigger
+            .flatMapLatest { repository.observeUserProfile(currentUserId).toUiStateFlow() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
     val userProfile: StateFlow<UserProfile> =
@@ -265,13 +283,33 @@ class MarketplaceViewModel(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            val res = repository.ensureUserProfileExists(firebaseUser)
-            if (res.isFailure) {
-                res.exceptionOrNull()?.let { _snackbarMessage.value = friendlyFirestoreMessage(it) }
+    private val _isBillingBusy = MutableStateFlow(false)
+    val isBillingBusy: StateFlow<Boolean> = _isBillingBusy.asStateFlow()
+
+    private val billingManager = PlayBillingManager(
+        context = appContext.applicationContext,
+        userId = currentUserId,
+        scope = viewModelScope,
+        onSubscriptionSynced = { active, validUntil ->
+            viewModelScope.launch {
+                val res = repository.updateSubscriptionStatus(active, validUntil)
+                res.onFailure { err ->
+                    _snackbarMessage.value = friendlyFirestoreMessage(err)
+                }
             }
+        },
+        onBillingMessage = { message ->
+            _snackbarMessage.value = message
         }
+    )
+
+    private val _profileInitState = MutableStateFlow<ProfileInitState>(ProfileInitState.Loading)
+    val profileInitState: StateFlow<ProfileInitState> = _profileInitState.asStateFlow()
+
+    private var profileInitJob: Job? = null
+
+    init {
+        retryProfileInitialization(triggerStreamReload = false)
         viewModelScope.launch {
             threadsState.collect { state ->
                 val threads = (state as? UiState.Success)?.data ?: return@collect
@@ -304,6 +342,33 @@ class MarketplaceViewModel(
                         _incomingMessageBanner.value = null
                     }
                 }
+            }
+        }
+    }
+
+    fun retryProfileInitialization(triggerStreamReload: Boolean = true) {
+        profileInitJob?.cancel()
+        if (triggerStreamReload) {
+            profileRetryTrigger.value += 1
+        }
+        profileInitJob = viewModelScope.launch {
+            _profileInitState.value = ProfileInitState.Loading
+            val res = repository.ensureUserProfileExists(firebaseUser)
+            res.onSuccess {
+                withTimeoutOrNull(2500L) {
+                    profileState.first { (it as? UiState.Success)?.data != null }
+                }
+                _profileInitState.value = ProfileInitState.Ready
+                runCatching {
+                    billingManager.syncExistingSubscriptions(
+                        deactivateIfMissing = false,
+                        showFeedback = false
+                    )
+                }
+            }.onFailure { err ->
+                val message = friendlyFirestoreMessage(err)
+                _profileInitState.value = ProfileInitState.Error(message)
+                _snackbarMessage.value = message
             }
         }
     }
@@ -632,25 +697,36 @@ class MarketplaceViewModel(
         }
     }
 
-    fun updateSubscriptionBilling(
-        cardNumber: String,
-        cardholder: String,
-        expDate: String,
-        postalCode: String,
-        active: Boolean,
-        onSuccess: () -> Unit = {}
-    ) {
+    fun startGooglePlaySubscription(activity: Activity?) {
+        if (_isBillingBusy.value) return
         viewModelScope.launch {
-            _isSaving.value = true
-            val res = repository.updateSubscriptionBilling(cardNumber, cardholder, expDate, postalCode, active)
-            _isSaving.value = false
-            res.onSuccess {
-                _snackbarMessage.value = "Абонаментът и билинг профилът са активни!"
-                onSuccess()
-            }.onFailure { err ->
-                _snackbarMessage.value = friendlyFirestoreMessage(err)
+            _isBillingBusy.value = true
+            try {
+                billingManager.launchSubscriptionPurchase(activity)
+            } finally {
+                _isBillingBusy.value = false
             }
         }
+    }
+
+    fun refreshGooglePlaySubscriptionStatus() {
+        if (_isBillingBusy.value) return
+        viewModelScope.launch {
+            _isBillingBusy.value = true
+            try {
+                billingManager.syncExistingSubscriptions(
+                    deactivateIfMissing = true,
+                    showFeedback = true
+                )
+            } finally {
+                _isBillingBusy.value = false
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        billingManager.endConnection()
     }
 
     fun setDarkTheme(isDark: Boolean?) {

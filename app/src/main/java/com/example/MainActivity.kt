@@ -1,6 +1,9 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -121,12 +124,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.auth.GoogleAuthManager
+import com.example.billing.PlayBillingManager
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.FirestoreMarketplaceRepository
 import com.example.data.remote.UserProfile
 import com.example.notifications.MessageNotificationHelper
 import com.example.ui.IncomingMessageBanner
 import com.example.ui.MarketplaceViewModel
+import com.example.ui.ProfileInitState
 import com.example.ui.UiState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.screens.AuthScreen
@@ -170,6 +175,12 @@ private data class PendingChatNavigation(
     val peerName: String,
     val serviceTitle: String
 )
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 class MainActivity : ComponentActivity() {
     private val pendingChatNavigation = mutableStateOf<PendingChatNavigation?>(null)
@@ -293,14 +304,16 @@ private fun AuthenticatedMarketplaceApp(
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val repo = FirestoreMarketplaceRepository(app)
-                MarketplaceViewModel(repo, UserPreferencesRepository(app), user.uid, user)
+                MarketplaceViewModel(app, repo, UserPreferencesRepository(app), user.uid, user)
             }
         }
     )
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
+    val profileInitState by viewModel.profileInitState.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val isBillingBusy by viewModel.isBillingBusy.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -312,86 +325,96 @@ private fun AuthenticatedMarketplaceApp(
         }
     }
 
-    when (val pState = profileState) {
-        is UiState.Loading -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            return
-        }
+    val loadedProfile: UserProfile? = (profileState as? UiState.Success)?.data
+    val profileErrorMessage: String? = when {
+        profileState is UiState.Error -> (profileState as UiState.Error).message
+        loadedProfile == null && profileInitState is ProfileInitState.Error ->
+            (profileInitState as ProfileInitState.Error).message
+        loadedProfile == null && profileState is UiState.Success && profileInitState is ProfileInitState.Ready ->
+            "Профилът не беше открит в базата данни. Моля, опитайте отново."
+        else -> null
+    }
 
-        is UiState.Error -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
+    if (profileErrorMessage != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 420.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier.widthIn(max = 420.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ErrorStateCard(message = profileErrorMessage)
+                Button(
+                    onClick = { viewModel.retryProfileInitialization() },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("profile_retry_btn")
                 ) {
-                    ErrorStateCard(message = pState.message)
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text("Изход и повторен вход")
-                    }
+                    Text("Опитай отново")
+                }
+                OutlinedButton(
+                    onClick = onSignOut,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("profile_error_signout_btn")
+                ) {
+                    Text("Изход и повторен вход")
                 }
             }
-            return
         }
+        return
+    }
 
-        is UiState.Success -> {
-            val loadedProfile: UserProfile? = pState.data
-            if (loadedProfile == null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                return
-            }
-            if (!loadedProfile.onboardingCompleted) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    OnboardingScreen(
-                        initialProfile = loadedProfile,
-                        userEmail = user.email,
-                        isSaving = isSaving,
-                        onCompleteOnboarding = { name, city, phone, role, cats, custom, headline, bio, rate, portDesc, portImgs ->
-                            viewModel.completeOnboarding(
-                                displayName = name,
-                                city = city,
-                                phone = phone,
-                                role = role,
-                                interestedCategories = cats,
-                                customServices = custom,
-                                headline = headline,
-                                bio = bio,
-                                hourlyRateBgn = rate,
-                                portfolioDescription = portDesc,
-                                portfolioImages = portImgs,
-                                onCompleted = {}
-                            )
-                        },
-                        onSignOut = onSignOut,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(bottom = 76.dp)
-                    )
-                }
-                return
-            }
+    if (loadedProfile == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
         }
+        return
+    }
+
+    if (!loadedProfile.onboardingCompleted) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            OnboardingScreen(
+                initialProfile = loadedProfile,
+                userEmail = user.email,
+                isSaving = isSaving,
+                onCompleteOnboarding = { name, city, phone, role, cats, custom, headline, bio, rate, portDesc, portImgs ->
+                    viewModel.completeOnboarding(
+                        displayName = name,
+                        city = city,
+                        phone = phone,
+                        role = role,
+                        interestedCategories = cats,
+                        customServices = custom,
+                        headline = headline,
+                        bio = bio,
+                        hourlyRateBgn = rate,
+                        portfolioDescription = portDesc,
+                        portfolioImages = portImgs,
+                        onCompleted = {}
+                    )
+                },
+                onSignOut = onSignOut,
+                modifier = Modifier.fillMaxSize()
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = 76.dp)
+            )
+        }
+        return
     }
 
     val navController = rememberNavController()
@@ -778,7 +801,14 @@ private fun AuthenticatedMarketplaceApp(
                                 isDarkTheme = appPreferences.isDarkTheme,
                                 onSetDarkTheme = viewModel::setDarkTheme,
                                 onUpdateProfile = viewModel::updateProfile,
-                                onUpdateSubscriptionBilling = viewModel::updateSubscriptionBilling,
+                                isBillingBusy = isBillingBusy,
+                                onActivateSubscription = {
+                                    viewModel.startGooglePlaySubscription(context.findActivity())
+                                },
+                                onRefreshSubscription = viewModel::refreshGooglePlaySubscriptionStatus,
+                                onManagePlaySubscription = {
+                                    PlayBillingManager.openManageSubscriptions(context)
+                                },
                                 onServiceClick = { id -> navController.navigate("service/$id") },
                                 onEditService = { id -> navController.navigate("edit/$id") },
                                 onDeleteService = { id -> viewModel.deleteService(id) },

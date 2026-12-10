@@ -394,4 +394,79 @@ test("Public profiles, ownerPhone on services, and thread unread tracking", asyn
   );
 });
 
+test("Subscription fields succeed on /users and /publicProfiles while bank card fields are rejected", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+  const trialUntil = Date.now() + 30 * 24 * 60 * 60 * 1000;
 
+  // Create /users and /publicProfiles with default inactive subscription
+  const validProfile = {
+    userId: ALICE_UID,
+    displayName: "Алиса",
+    city: "София",
+    onboardingCompleted: false,
+    subscriptionActive: false,
+    subscriptionTrialUntil: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validProfile));
+  await assertSucceeds(aliceDb.collection("publicProfiles").doc(ALICE_UID).set(validProfile));
+
+  // Owner can activate and later deactivate subscription status without card fields
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      subscriptionActive: true,
+      subscriptionTrialUntil: trialUntil,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("publicProfiles").doc(ALICE_UID).update({
+      subscriptionActive: true,
+      subscriptionTrialUntil: trialUntil,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      subscriptionActive: false,
+      subscriptionTrialUntil: 0,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cross-user subscription update must fail
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      subscriptionActive: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Writing removed bank card fields must fail on both create and update
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Боб",
+      city: "Варна",
+      billingCardNumber: "4532000011114242",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      billingCardholderName: "Alice",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("publicProfiles").doc(ALICE_UID).update({
+      billingExpDate: "12/28",
+      billingPostalCode: "1000",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});

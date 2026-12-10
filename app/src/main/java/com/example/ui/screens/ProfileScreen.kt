@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,7 +67,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
@@ -81,6 +84,9 @@ import com.example.ui.components.PhotoLightboxDialog
 import com.example.ui.components.PhotoPickerSection
 import com.example.ui.components.SellerAvatar
 import com.example.ui.components.ServiceListingCard
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -108,13 +114,10 @@ fun ProfileScreen(
         portfolioDescription: String,
         portfolioImages: List<String>
     ) -> Unit,
-    onUpdateSubscriptionBilling: (
-        cardNumber: String,
-        cardholder: String,
-        expDate: String,
-        postalCode: String,
-        active: Boolean
-    ) -> Unit,
+    isBillingBusy: Boolean,
+    onActivateSubscription: () -> Unit,
+    onRefreshSubscription: () -> Unit,
+    onManagePlaySubscription: () -> Unit,
     onServiceClick: (String) -> Unit,
     onEditService: (String) -> Unit,
     onDeleteService: (String) -> Unit,
@@ -328,6 +331,15 @@ fun ProfileScreen(
             }
 
             item {
+                val isSubscriptionActive = profile.subscriptionActive
+                val formattedRenewalDate = remember(profile.subscriptionTrialUntil) {
+                    if (profile.subscriptionTrialUntil > 0L) {
+                        SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
+                            .format(Date(profile.subscriptionTrialUntil))
+                    } else {
+                        null
+                    }
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -340,32 +352,110 @@ fun ProfileScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Абонамент (4,99 € / месец)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isSubscriptionActive) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                }
+                            ) {
                                 Text(
-                                    text = "Абонамент и Билинг",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                                )
-                                val isTrialActive = profile.subscriptionTrialUntil > System.currentTimeMillis()
-                                Text(
-                                    text = when {
-                                        profile.subscriptionActive && isTrialActive -> "Активен (1 мес. безплатен пробен период)"
-                                        profile.subscriptionActive -> "Активен абонамент (4,99 € / месец)"
-                                        else -> "Неактивен абонамент (Изисква активация)"
+                                    text = if (isSubscriptionActive) "Активен" else "Неактивен",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isSubscriptionActive) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onErrorContainer
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (profile.subscriptionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            Button(
+                        }
+
+                        Text(
+                            text = if (isSubscriptionActive) {
+                                if (formattedRenewalDate != null) {
+                                    "Активен за 1 месец (до $formattedRenewalDate) с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
+                                } else {
+                                    "Активен за 1 месец с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
+                                }
+                            } else {
+                                "Неактивен абонамент. Активира се ръчно за 1 месец (4,99 € / месец) с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!isSubscriptionActive) {
+                                Button(
+                                    onClick = onActivateSubscription,
+                                    enabled = !isBillingBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("activate_subscription_btn")
+                                ) {
+                                    if (isBillingBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Свързване...")
+                                    } else {
+                                        Text("Активирай абонамент")
+                                    }
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = onManagePlaySubscription,
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("manage_play_subscription_btn")
+                                ) {
+                                    Text(
+                                        text = "Управление в Google Play",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2
+                                    )
+                                }
+                            }
+                            TextButton(
                                 onClick = { showSubscriptionDialog = true },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier.testTag("manage_subscription_btn")
+                                enabled = !isBillingBusy,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("manage_subscription_btn")
                             ) {
-                                Text("Управление")
+                                Text(
+                                    text = "Детайли",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -590,32 +680,53 @@ fun ProfileScreen(
     }
 
     if (showSubscriptionDialog) {
-        SubscriptionBillingDialog(
+        SubscriptionStatusDialog(
             profile = profile,
+            isBillingBusy = isBillingBusy,
             onDismiss = { showSubscriptionDialog = false },
-            onSaveBilling = { card, holder, exp, postal, active ->
+            onActivateSubscription = {
                 showSubscriptionDialog = false
-                onUpdateSubscriptionBilling(card, holder, exp, postal, active)
+                onActivateSubscription()
+            },
+            onRefreshSubscription = {
+                showSubscriptionDialog = false
+                onRefreshSubscription()
+            },
+            onManagePlaySubscription = {
+                showSubscriptionDialog = false
+                onManagePlaySubscription()
             }
         )
     }
 }
 
 @Composable
-private fun SubscriptionBillingDialog(
+private fun SubscriptionStatusDialog(
     profile: UserProfile,
+    isBillingBusy: Boolean,
     onDismiss: () -> Unit,
-    onSaveBilling: (cardNumber: String, cardholder: String, expDate: String, postalCode: String, active: Boolean) -> Unit
+    onActivateSubscription: () -> Unit,
+    onRefreshSubscription: () -> Unit,
+    onManagePlaySubscription: () -> Unit
 ) {
-    var cardNumber by remember { mutableStateOf(profile.billingCardNumber.ifBlank { "4532 •••• •••• 4242" }) }
-    var cardholder by remember { mutableStateOf(profile.billingCardholderName.ifBlank { profile.displayName }) }
-    var expDate by remember { mutableStateOf(profile.billingExpDate.ifBlank { "12/28" }) }
-    var postalCode by remember { mutableStateOf(profile.billingPostalCode.ifBlank { "1000" }) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val isSubscriptionActive = profile.subscriptionActive
+    val formattedRenewalDate = remember(profile.subscriptionTrialUntil) {
+        if (profile.subscriptionTrialUntil > 0L) {
+            SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
+                .format(Date(profile.subscriptionTrialUntil))
+        } else {
+            null
+        }
+    }
+    val statusText = when {
+        isSubscriptionActive && formattedRenewalDate != null -> "Активен за 1 месец (до $formattedRenewalDate)"
+        isSubscriptionActive -> "Активен за 1 месец (4,99 € / месец)"
+        else -> "Неактивен абонамент"
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Абонамент и Билинг (4,99 € / мес)") },
+        title = { Text("Абонамент в Google Play") },
         text = {
             Column(
                 modifier = Modifier
@@ -625,80 +736,56 @@ private fun SubscriptionBillingDialog(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                    color = if (isSubscriptionActive) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
-                            text = "1 месец безплатен пробен период",
+                            text = statusText,
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (isSubscriptionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "След изтичане на пробния период, абонаментът е 4,99 € на месец за неограничени обяви и комуникация.",
+                            text = "Цена: 4,99 € / месец. При активиране планът е активен за 1 месец и се подновява автоматично след 1 месец през Google Play, освен ако не го откажете от профила си в Google Play.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-
-                OutlinedTextField(
-                    value = cardNumber,
-                    onValueChange = { cardNumber = it.take(30); errorMsg = null },
-                    label = { Text("Номер на банкова карта") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = cardholder,
-                    onValueChange = { cardholder = it.take(60) },
-                    label = { Text("Име на картодържателя") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = expDate,
-                        onValueChange = { expDate = it.take(10) },
-                        label = { Text("Валидност (MM/YY)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = postalCode,
-                        onValueChange = { postalCode = it.take(20) },
-                        label = { Text("Пощенски код") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (errorMsg != null) {
-                    Text(text = errorMsg.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val cleanCard = cardNumber.trim()
-                    if (cleanCard.length < 4) {
-                        errorMsg = "Моля, въведете валидни данни за картата."
-                    } else {
-                        onSaveBilling(cleanCard, cardholder.trim(), expDate.trim(), postalCode.trim(), true)
-                    }
+            if (!isSubscriptionActive) {
+                Button(
+                    onClick = onActivateSubscription,
+                    enabled = !isBillingBusy
+                ) {
+                    Text("Активирай (4,99 € / мес.)")
                 }
-            ) {
-                Text("Активирай (1 мес. безплатно)")
+            } else {
+                Button(onClick = onManagePlaySubscription) {
+                    Text("Управление в Google Play")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Отказ")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = onRefreshSubscription,
+                    enabled = !isBillingBusy
+                ) {
+                    Text("Провери статус")
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Затвори")
+                }
             }
         }
     )

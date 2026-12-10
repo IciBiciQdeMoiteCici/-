@@ -6,399 +6,295 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isValidCategory(cat) {
-      return cat in [
-        'CONSTRUCTION',
-        'PROGRAMMING',
-        'DESIGN',
-        'PLUMBING_ELECTRIC',
-        'MARKETING',
-        'COPYWRITING',
-        'TUTORING',
-        'HOME_CLEANING',
-        'AUTO_MOVING',
-        'OTHER'
-      ];
-    }
-
-    function isValidRole(role) {
-      return role in ['SEEKER', 'PROVIDER', 'BOTH'];
-    }
-
-    function isValidListingType(listingType) {
-      return listingType in ['OFFER', 'REQUEST'];
-    }
-
-    function isValidImageList(imgs) {
-      return imgs is list &&
-             imgs.size() <= 4 &&
-             (imgs.size() < 1 || (imgs[0] is string && imgs[0].size() <= 200000)) &&
-             (imgs.size() < 2 || (imgs[1] is string && imgs[1].size() <= 200000)) &&
-             (imgs.size() < 3 || (imgs[2] is string && imgs[2].size() <= 200000)) &&
-             (imgs.size() < 4 || (imgs[3] is string && imgs[3].size() <= 200000));
-    }
-
-    function isValidUserProfile(data) {
-      return data.userId is string && data.userId.size() <= 128 &&
-             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
-             data.city is string && data.city.size() >= 1 && data.city.size() <= 40 &&
-             (!('headline' in data) || (data.headline is string && data.headline.size() <= 100)) &&
-             (!('bio' in data) || (data.bio is string && data.bio.size() <= 500)) &&
-             (!('skills' in data) || (data.skills is list && data.skills.size() <= 12 && (data.skills.size() == 0 || data.skills[0] is string))) &&
-             (!('hourlyRateBgn' in data) || (data.hourlyRateBgn is int && data.hourlyRateBgn >= 0 && data.hourlyRateBgn <= 5000)) &&
-             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
-             (!('phoneConfirmed' in data) || data.phoneConfirmed is bool) &&
-             (!('role' in data) || (data.role is string && isValidRole(data.role))) &&
-             (!('interestedCategories' in data) || (data.interestedCategories is list && data.interestedCategories.size() <= 12 && (data.interestedCategories.size() == 0 || data.interestedCategories[0] is string))) &&
-             (!('customServices' in data) || (data.customServices is list && data.customServices.size() <= 12 && (data.customServices.size() == 0 || data.customServices[0] is string))) &&
-             (!('portfolioDescription' in data) || (data.portfolioDescription is string && data.portfolioDescription.size() <= 800)) &&
-             (!('portfolioImages' in data) || isValidImageList(data.portfolioImages)) &&
-             (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
-             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500));
-    }
-
-    function isValidService(data) {
-      return data.ownerId is string && data.ownerId.size() <= 128 &&
-             data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 60 &&
-             (!('ownerTitle' in data) || (data.ownerTitle is string && data.ownerTitle.size() <= 100)) &&
-             data.ownerCity is string && data.ownerCity.size() >= 1 && data.ownerCity.size() <= 40 &&
-             (!('ownerPhone' in data) || (data.ownerPhone is string && data.ownerPhone.size() <= 30)) &&
-             data.title is string && data.title.size() >= 5 && data.title.size() <= 120 &&
-             (!('listingType' in data) || (data.listingType is string && isValidListingType(data.listingType))) &&
-             data.category is string && isValidCategory(data.category) &&
-             (!('customCategory' in data) || (data.customCategory is string && data.customCategory.size() <= 60)) &&
-             data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
-             data.tags is list && data.tags.size() <= 10 && (data.tags.size() == 0 || data.tags[0] is string) &&
-             (!('galleryImages' in data) || isValidImageList(data.galleryImages)) &&
-             data.basicTitle is string && data.basicTitle.size() >= 1 && data.basicTitle.size() <= 60 &&
-             data.basicDesc is string && data.basicDesc.size() >= 1 && data.basicDesc.size() <= 300 &&
-             data.basicPriceBgn is int && data.basicPriceBgn >= 1 && data.basicPriceBgn <= 100000 &&
-             data.basicDays is int && data.basicDays >= 1 && data.basicDays <= 365 &&
-             data.standardTitle is string && data.standardTitle.size() >= 1 && data.standardTitle.size() <= 60 &&
-             data.standardDesc is string && data.standardDesc.size() >= 1 && data.standardDesc.size() <= 300 &&
-             data.standardPriceBgn is int && data.standardPriceBgn >= 1 && data.standardPriceBgn <= 100000 &&
-             data.standardDays is int && data.standardDays >= 1 && data.standardDays <= 365 &&
-             data.premiumTitle is string && data.premiumTitle.size() >= 1 && data.premiumTitle.size() <= 60 &&
-             data.premiumDesc is string && data.premiumDesc.size() >= 1 && data.premiumDesc.size() <= 300 &&
-             data.premiumPriceBgn is int && data.premiumPriceBgn >= 1 && data.premiumPriceBgn <= 100000 &&
-             data.premiumDays is int && data.premiumDays >= 1 && data.premiumDays <= 365 &&
-             data.active is bool;
-    }
-
-    function isValidReview(data) {
-      return data.authorId is string && data.authorId.size() <= 128 &&
-             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60 &&
-             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
-             data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 600;
-    }
-
-    function isValidOrder(data) {
-      return data.serviceId is string && isValidId(data.serviceId) &&
-             data.serviceTitle is string && data.serviceTitle.size() >= 3 && data.serviceTitle.size() <= 120 &&
-             data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
-             data.sellerName is string && data.sellerName.size() >= 2 && data.sellerName.size() <= 60 &&
-             data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
-             data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 60 &&
-             data.participantUids is list && data.participantUids.size() == 2 &&
-             data.packageTier in ['Базов', 'Стандартен', 'Премиум', 'Оферта'] &&
-             data.priceBgn is int && data.priceBgn >= 1 && data.priceBgn <= 100000 &&
-             data.deliveryDays is int && data.deliveryDays >= 1 && data.deliveryDays <= 365 &&
-             data.requirements is string && data.requirements.size() >= 2 && data.requirements.size() <= 1000 &&
-             data.status in ['PENDING', 'IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'CANCELLED'] &&
-             data.reviewed is bool;
-    }
-
-    function isValidThread(data) {
-      return data.participantUids is list && data.participantUids.size() == 2 &&
-             (data.participantUids[0] is string) && (data.participantUids[1] is string) &&
-             data.participantNames is map &&
-             data.serviceTitle is string && data.serviceTitle.size() >= 1 && data.serviceTitle.size() <= 120 &&
-             data.lastMessage is string && data.lastMessage.size() >= 1 && data.lastMessage.size() <= 1000 &&
-             (!('lastSenderId' in data) || (data.lastSenderId is string && data.lastSenderId.size() <= 128)) &&
-             (!('readByUids' in data) || (data.readByUids is list && data.readByUids.size() <= 2));
-    }
-
-    function isValidMessage(data) {
-      return data.senderId is string && data.senderId.size() <= 128 &&
-             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60 &&
-             data.participantUids is list && data.participantUids.size() == 2 &&
-             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000;
-    }
-
     match /users/{userId} {
-      allow get, list: if isSignedIn() && request.auth.uid == userId;
+      allow get, list: if request.auth != null && request.auth.uid == userId;
 
-      allow create: if isSignedIn() &&
-                       isValidId(userId) &&
-                       request.auth.uid == userId &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().keys().hasAll(['userId', 'displayName', 'city', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly([
-                         'userId', 'displayName', 'headline', 'city', 'bio', 'skills',
-                         'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
-                         'interestedCategories', 'customServices', 'portfolioDescription',
-                         'portfolioImages', 'onboardingCompleted', 'photoUrl',
-                         'createdAt', 'updatedAt'
-                       ]) &&
-                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidUserProfile(incoming());
+      allow create, update: if request.auth != null &&
+        request.auth.uid == userId &&
+        request.resource.data.userId == userId &&
+        request.resource.data.displayName is string && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 60 &&
+        request.resource.data.city is string && request.resource.data.city.size() >= 1 && request.resource.data.city.size() <= 40 &&
+        (!('hourlyRateBgn' in request.resource.data) || (request.resource.data.hourlyRateBgn is int && request.resource.data.hourlyRateBgn >= 0 && request.resource.data.hourlyRateBgn <= 5000)) &&
+        (!('role' in request.resource.data) || request.resource.data.role in ['SEEKER', 'PROVIDER', 'BOTH']) &&
+        (!('portfolioImages' in request.resource.data) || (request.resource.data.portfolioImages is list && request.resource.data.portfolioImages.size() <= 4)) &&
+        (!('onboardingCompleted' in request.resource.data) || request.resource.data.onboardingCompleted is bool) &&
+        (!('phoneConfirmed' in request.resource.data) || request.resource.data.phoneConfirmed is bool) &&
+        (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
+        (!('subscriptionTrialUntil' in request.resource.data) || (request.resource.data.subscriptionTrialUntil is int && request.resource.data.subscriptionTrialUntil >= 0)) &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        (
+          resource == null
+            ? (
+                request.resource.data.keys().hasAll(['userId', 'displayName', 'city', 'createdAt', 'updatedAt']) &&
+                request.resource.data.keys().hasOnly([
+                  'userId', 'displayName', 'headline', 'city', 'bio', 'skills',
+                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'interestedCategories', 'customServices', 'portfolioDescription',
+                  'portfolioImages', 'onboardingCompleted', 'photoUrl',
+                  'subscriptionActive', 'subscriptionTrialUntil', 'createdAt', 'updatedAt'
+                ]) &&
+                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+              )
+            : (
+                request.resource.data.createdAt == resource.data.createdAt &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'displayName', 'headline', 'city', 'bio', 'skills',
+                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'interestedCategories', 'customServices', 'portfolioDescription',
+                  'portfolioImages', 'onboardingCompleted', 'photoUrl',
+                  'subscriptionActive', 'subscriptionTrialUntil', 'updatedAt'
+                ])
+              )
+        );
 
-      allow update: if isSignedIn() &&
-                       isValidId(userId) &&
-                       request.auth.uid == userId &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidUserProfile(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName', 'headline', 'city', 'bio', 'skills',
-                         'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
-                         'interestedCategories', 'customServices', 'portfolioDescription',
-                         'portfolioImages', 'onboardingCompleted', 'photoUrl', 'updatedAt'
-                       ]);
-
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow delete: if request.auth != null && request.auth.uid == userId;
 
       match /favorites/{serviceId} {
-        allow get, list: if isSignedIn() && request.auth.uid == userId;
-
-        allow create: if isSignedIn() &&
-                         isValidId(userId) &&
-                         isValidId(serviceId) &&
-                         request.auth.uid == userId &&
-                         incoming().serviceId == serviceId &&
-                         incoming().keys().hasAll(['serviceId', 'createdAt']) &&
-                         incoming().keys().hasOnly(['serviceId', 'createdAt']) &&
-                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                         exists(/databases/$(database)/documents/services/$(serviceId));
-
+        allow get, list: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null &&
+          request.auth.uid == userId &&
+          request.resource.data.serviceId == serviceId &&
+          request.resource.data.keys().hasAll(['serviceId', 'createdAt']) &&
+          request.resource.data.keys().hasOnly(['serviceId', 'createdAt']) &&
+          request.resource.data.createdAt is timestamp &&
+          exists(/databases/$(database)/documents/services/$(serviceId));
         allow update: if false;
-
-        allow delete: if isSignedIn() && isValidId(userId) && isValidId(serviceId) && request.auth.uid == userId;
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
     }
 
     match /publicProfiles/{userId} {
-      allow get: if isSignedIn() && isValidId(userId);
+      allow get: if request.auth != null;
       allow list: if false;
 
-      allow create: if isSignedIn() &&
-                       isValidId(userId) &&
-                       request.auth.uid == userId &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().keys().hasAll(['userId', 'displayName', 'city', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly([
-                         'userId', 'displayName', 'headline', 'city', 'bio', 'skills',
-                         'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
-                         'interestedCategories', 'customServices', 'portfolioDescription',
-                         'portfolioImages', 'onboardingCompleted', 'photoUrl',
-                         'createdAt', 'updatedAt'
-                       ]) &&
-                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidUserProfile(incoming());
+      allow create, update: if request.auth != null &&
+        request.auth.uid == userId &&
+        request.resource.data.userId == userId &&
+        request.resource.data.displayName is string && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 60 &&
+        request.resource.data.city is string && request.resource.data.city.size() >= 1 && request.resource.data.city.size() <= 40 &&
+        (!('hourlyRateBgn' in request.resource.data) || (request.resource.data.hourlyRateBgn is int && request.resource.data.hourlyRateBgn >= 0 && request.resource.data.hourlyRateBgn <= 5000)) &&
+        (!('role' in request.resource.data) || request.resource.data.role in ['SEEKER', 'PROVIDER', 'BOTH']) &&
+        (!('portfolioImages' in request.resource.data) || (request.resource.data.portfolioImages is list && request.resource.data.portfolioImages.size() <= 4)) &&
+        (!('onboardingCompleted' in request.resource.data) || request.resource.data.onboardingCompleted is bool) &&
+        (!('phoneConfirmed' in request.resource.data) || request.resource.data.phoneConfirmed is bool) &&
+        (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
+        (!('subscriptionTrialUntil' in request.resource.data) || (request.resource.data.subscriptionTrialUntil is int && request.resource.data.subscriptionTrialUntil >= 0)) &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        (
+          resource == null
+            ? (
+                request.resource.data.keys().hasAll(['userId', 'displayName', 'city', 'createdAt', 'updatedAt']) &&
+                request.resource.data.keys().hasOnly([
+                  'userId', 'displayName', 'headline', 'city', 'bio', 'skills',
+                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'interestedCategories', 'customServices', 'portfolioDescription',
+                  'portfolioImages', 'onboardingCompleted', 'photoUrl',
+                  'subscriptionActive', 'subscriptionTrialUntil', 'createdAt', 'updatedAt'
+                ]) &&
+                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+              )
+            : (
+                request.resource.data.createdAt == resource.data.createdAt &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'displayName', 'headline', 'city', 'bio', 'skills',
+                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'interestedCategories', 'customServices', 'portfolioDescription',
+                  'portfolioImages', 'onboardingCompleted', 'photoUrl',
+                  'subscriptionActive', 'subscriptionTrialUntil', 'updatedAt'
+                ])
+              )
+        );
 
-      allow update: if isSignedIn() &&
-                       isValidId(userId) &&
-                       request.auth.uid == userId &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidUserProfile(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName', 'headline', 'city', 'bio', 'skills',
-                         'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
-                         'interestedCategories', 'customServices', 'portfolioDescription',
-                         'portfolioImages', 'onboardingCompleted', 'photoUrl', 'updatedAt'
-                       ]);
-
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     match /services/{serviceId} {
-      allow get: if isSignedIn() && isValidId(serviceId) && (resource == null || existing().active == true || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (existing().active == true || existing().ownerId == request.auth.uid);
+      allow get: if request.auth != null && (resource == null || resource.data.active == true || resource.data.ownerId == request.auth.uid);
+      allow list: if request.auth != null && (resource.data.active == true || resource.data.ownerId == request.auth.uid);
 
-      allow create: if isSignedIn() &&
-                       isValidId(serviceId) &&
-                       incoming().ownerId == request.auth.uid &&
-                       incoming().active == true &&
-                       incoming().keys().hasAll([
-                         'ownerId', 'ownerName', 'ownerCity', 'title', 'category', 'description', 'tags',
-                         'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
-                         'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
-                         'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
-                         'active', 'createdAt', 'updatedAt'
-                       ]) &&
-                       incoming().keys().hasOnly([
-                         'ownerId', 'ownerName', 'ownerTitle', 'ownerCity', 'ownerPhone', 'title', 'listingType', 'category',
-                         'customCategory', 'description', 'tags', 'galleryImages',
-                         'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
-                         'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
-                         'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
-                         'active', 'createdAt', 'updatedAt'
-                       ]) &&
-                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidService(incoming());
+      allow create, update: if request.auth != null &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerName is string && request.resource.data.ownerName.size() >= 2 && request.resource.data.ownerName.size() <= 60 &&
+        request.resource.data.ownerCity is string && request.resource.data.ownerCity.size() >= 1 && request.resource.data.ownerCity.size() <= 40 &&
+        request.resource.data.title is string && request.resource.data.title.size() >= 5 && request.resource.data.title.size() <= 120 &&
+        (!('listingType' in request.resource.data) || request.resource.data.listingType in ['OFFER', 'REQUEST']) &&
+        request.resource.data.category in [
+          'CONSTRUCTION', 'PROGRAMMING', 'DESIGN', 'PLUMBING_ELECTRIC',
+          'MARKETING', 'COPYWRITING', 'TUTORING', 'HOME_CLEANING', 'AUTO_MOVING', 'OTHER'
+        ] &&
+        request.resource.data.description is string && request.resource.data.description.size() >= 10 && request.resource.data.description.size() <= 2000 &&
+        request.resource.data.tags is list && request.resource.data.tags.size() <= 10 &&
+        (!('galleryImages' in request.resource.data) || (request.resource.data.galleryImages is list && request.resource.data.galleryImages.size() <= 4)) &&
+        request.resource.data.basicPriceBgn is int && request.resource.data.basicPriceBgn >= 1 && request.resource.data.basicPriceBgn <= 100000 &&
+        request.resource.data.standardPriceBgn is int && request.resource.data.standardPriceBgn >= 1 && request.resource.data.standardPriceBgn <= 100000 &&
+        request.resource.data.premiumPriceBgn is int && request.resource.data.premiumPriceBgn >= 1 && request.resource.data.premiumPriceBgn <= 100000 &&
+        request.resource.data.active is bool &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        (
+          resource == null
+            ? (
+                request.resource.data.active == true &&
+                request.resource.data.keys().hasAll([
+                  'ownerId', 'ownerName', 'ownerCity', 'title', 'category', 'description', 'tags',
+                  'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
+                  'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
+                  'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
+                  'active', 'createdAt', 'updatedAt'
+                ]) &&
+                request.resource.data.keys().hasOnly([
+                  'ownerId', 'ownerName', 'ownerTitle', 'ownerCity', 'ownerPhone', 'title', 'listingType', 'category',
+                  'customCategory', 'description', 'tags', 'galleryImages',
+                  'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
+                  'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
+                  'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
+                  'active', 'createdAt', 'updatedAt'
+                ]) &&
+                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+              )
+            : (
+                resource.data.ownerId == request.auth.uid &&
+                request.resource.data.createdAt == resource.data.createdAt &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'ownerName', 'ownerTitle', 'ownerCity', 'ownerPhone', 'title', 'listingType', 'category',
+                  'customCategory', 'description', 'tags', 'galleryImages',
+                  'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
+                  'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
+                  'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
+                  'active', 'updatedAt'
+                ])
+              )
+        );
 
-      allow update: if isSignedIn() &&
-                       isValidId(serviceId) &&
-                       existing().ownerId == request.auth.uid &&
-                       incoming().ownerId == existing().ownerId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidService(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'ownerName', 'ownerTitle', 'ownerCity', 'ownerPhone', 'title', 'listingType', 'category',
-                         'customCategory', 'description', 'tags', 'galleryImages',
-                         'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
-                         'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
-                         'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
-                         'active', 'updatedAt'
-                       ]);
-
-      allow delete: if isSignedIn() && isValidId(serviceId) && existing().ownerId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
       match /reviews/{reviewId} {
-        allow get: if isSignedIn() && isValidId(serviceId) && isValidId(reviewId) && (resource == null || existing().rating >= 1);
-        allow list: if isSignedIn() && existing().rating >= 1;
+        allow get: if request.auth != null && (resource == null || resource.data.rating >= 1);
+        allow list: if request.auth != null && resource.data.rating >= 1;
 
-        allow create: if isSignedIn() &&
-                         isValidId(serviceId) &&
-                         isValidId(reviewId) &&
-                         incoming().authorId == request.auth.uid &&
-                         incoming().keys().hasAll(['authorId', 'authorName', 'rating', 'comment', 'createdAt']) &&
-                         incoming().keys().hasOnly(['authorId', 'authorName', 'rating', 'comment', 'createdAt']) &&
-                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                         isValidReview(incoming()) &&
-                         exists(/databases/$(database)/documents/services/$(serviceId));
+        allow create: if request.auth != null &&
+          request.resource.data.authorId == request.auth.uid &&
+          request.resource.data.keys().hasAll(['authorId', 'authorName', 'rating', 'comment', 'createdAt']) &&
+          request.resource.data.keys().hasOnly(['authorId', 'authorName', 'rating', 'comment', 'createdAt']) &&
+          request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+          request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5 &&
+          request.resource.data.comment is string && request.resource.data.comment.size() >= 2 && request.resource.data.comment.size() <= 600 &&
+          exists(/databases/$(database)/documents/services/$(serviceId));
 
         allow update: if false;
-        allow delete: if isSignedIn() && isValidId(serviceId) && isValidId(reviewId) && existing().authorId == request.auth.uid;
+        allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
       }
     }
 
     match /orders/{orderId} {
-      allow get: if isSignedIn() && isValidId(orderId) && (resource == null || request.auth.uid in existing().participantUids);
-      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+      allow get: if request.auth != null && (resource == null || request.auth.uid in resource.data.participantUids);
+      allow list: if request.auth != null && request.auth.uid in resource.data.participantUids;
 
-      allow create: if isSignedIn() &&
-                       isValidId(orderId) &&
-                       incoming().buyerId == request.auth.uid &&
-                       incoming().sellerId != request.auth.uid &&
-                       incoming().participantUids is list &&
-                       incoming().participantUids.size() == 2 &&
-                       incoming().buyerId in incoming().participantUids &&
-                       incoming().sellerId in incoming().participantUids &&
-                       incoming().status == 'PENDING' &&
-                       incoming().reviewed == false &&
-                       incoming().keys().hasAll([
-                         'serviceId', 'serviceTitle', 'sellerId', 'sellerName', 'buyerId', 'buyerName',
-                         'participantUids', 'packageTier', 'priceBgn', 'deliveryDays', 'requirements',
-                         'status', 'reviewed', 'createdAt', 'updatedAt'
-                       ]) &&
-                       incoming().keys().hasOnly([
-                         'serviceId', 'serviceTitle', 'sellerId', 'sellerName', 'buyerId', 'buyerName',
-                         'participantUids', 'packageTier', 'priceBgn', 'deliveryDays', 'requirements',
-                         'status', 'reviewed', 'createdAt', 'updatedAt'
-                       ]) &&
-                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidOrder(incoming()) &&
-                       exists(/databases/$(database)/documents/services/$(incoming().serviceId));
-
-      allow update: if isSignedIn() &&
-                       isValidId(orderId) &&
-                       isValidOrder(incoming()) &&
-                       request.auth.uid in existing().participantUids &&
-                       incoming().serviceId == existing().serviceId &&
-                       incoming().sellerId == existing().sellerId &&
-                       incoming().buyerId == existing().buyerId &&
-                       incoming().participantUids == existing().participantUids &&
-                       incoming().priceBgn == existing().priceBgn &&
-                       incoming().deliveryDays == existing().deliveryDays &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       (
-                         (request.auth.uid == existing().sellerId && existing().status == 'PENDING' && incoming().status == 'IN_PROGRESS' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         (request.auth.uid == existing().sellerId && existing().status == 'IN_PROGRESS' && incoming().status == 'DELIVERED' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         (request.auth.uid == existing().buyerId && existing().status == 'DELIVERED' && incoming().status == 'COMPLETED' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         (existing().status == 'PENDING' && incoming().status == 'CANCELLED' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         (request.auth.uid == existing().buyerId && existing().status == 'COMPLETED' && existing().reviewed == false && incoming().reviewed == true && incoming().diff(existing()).affectedKeys().hasOnly(['reviewed', 'updatedAt']))
-                       );
+      allow create, update: if request.auth != null &&
+        request.resource.data.participantUids is list && request.resource.data.participantUids.size() == 2 &&
+        request.resource.data.packageTier in ['Базов', 'Стандартен', 'Премиум', 'Оферта', 'Запитване'] &&
+        request.resource.data.priceBgn is int && request.resource.data.priceBgn >= 1 && request.resource.data.priceBgn <= 100000 &&
+        request.resource.data.deliveryDays is int && request.resource.data.deliveryDays >= 1 && request.resource.data.deliveryDays <= 365 &&
+        request.resource.data.requirements is string && request.resource.data.requirements.size() >= 2 && request.resource.data.requirements.size() <= 1000 &&
+        request.resource.data.status in ['PENDING', 'IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'CANCELLED'] &&
+        request.resource.data.reviewed is bool &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        (
+          resource == null
+            ? (
+                request.resource.data.buyerId == request.auth.uid &&
+                request.resource.data.sellerId != request.auth.uid &&
+                request.resource.data.buyerId in request.resource.data.participantUids &&
+                request.resource.data.sellerId in request.resource.data.participantUids &&
+                request.resource.data.status == 'PENDING' &&
+                request.resource.data.reviewed == false &&
+                request.resource.data.keys().hasAll([
+                  'serviceId', 'serviceTitle', 'sellerId', 'sellerName', 'buyerId', 'buyerName',
+                  'participantUids', 'packageTier', 'priceBgn', 'deliveryDays', 'requirements',
+                  'status', 'reviewed', 'createdAt', 'updatedAt'
+                ]) &&
+                request.resource.data.keys().hasOnly([
+                  'serviceId', 'serviceTitle', 'sellerId', 'sellerName', 'buyerId', 'buyerName',
+                  'participantUids', 'packageTier', 'priceBgn', 'deliveryDays', 'requirements',
+                  'status', 'reviewed', 'createdAt', 'updatedAt'
+                ]) &&
+                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                exists(/databases/$(database)/documents/services/$(request.resource.data.serviceId))
+              )
+            : (
+                request.auth.uid in resource.data.participantUids &&
+                request.resource.data.serviceId == resource.data.serviceId &&
+                request.resource.data.sellerId == resource.data.sellerId &&
+                request.resource.data.buyerId == resource.data.buyerId &&
+                request.resource.data.participantUids == resource.data.participantUids &&
+                request.resource.data.priceBgn == resource.data.priceBgn &&
+                request.resource.data.deliveryDays == resource.data.deliveryDays &&
+                request.resource.data.createdAt == resource.data.createdAt &&
+                (
+                  (
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                    (
+                      (request.auth.uid == resource.data.sellerId && resource.data.status == 'PENDING' && request.resource.data.status == 'IN_PROGRESS') ||
+                      (request.auth.uid == resource.data.sellerId && resource.data.status == 'IN_PROGRESS' && request.resource.data.status == 'DELIVERED') ||
+                      (request.auth.uid == resource.data.buyerId && resource.data.status == 'DELIVERED' && request.resource.data.status == 'COMPLETED') ||
+                      (resource.data.status == 'PENDING' && request.resource.data.status == 'CANCELLED')
+                    )
+                  ) || (
+                    request.auth.uid == resource.data.buyerId &&
+                    resource.data.status == 'COMPLETED' &&
+                    resource.data.reviewed == false &&
+                    request.resource.data.reviewed == true &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reviewed', 'updatedAt'])
+                  )
+                )
+              )
+        );
 
       allow delete: if false;
     }
 
     match /threads/{threadId} {
-      allow get: if isSignedIn() && isValidId(threadId) && (resource == null || request.auth.uid in existing().participantUids);
-      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+      allow get: if request.auth != null && (resource == null || request.auth.uid in resource.data.participantUids);
+      allow list: if request.auth != null && request.auth.uid in resource.data.participantUids;
 
-      allow create: if isSignedIn() &&
-                       isValidId(threadId) &&
-                       request.auth.uid in incoming().participantUids &&
-                       incoming().participantUids is list &&
-                       incoming().participantUids.size() == 2 &&
-                       incoming().keys().hasAll(['participantUids', 'participantNames', 'serviceTitle', 'lastMessage', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['participantUids', 'participantNames', 'serviceTitle', 'lastMessage', 'lastSenderId', 'readByUids', 'createdAt', 'updatedAt']) &&
-                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isValidThread(incoming());
+      allow create: if request.auth != null &&
+        request.auth.uid in request.resource.data.participantUids &&
+        request.resource.data.participantUids is list && request.resource.data.participantUids.size() == 2 &&
+        request.resource.data.keys().hasAll(['participantUids', 'participantNames', 'serviceTitle', 'lastMessage', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['participantUids', 'participantNames', 'serviceTitle', 'lastMessage', 'lastSenderId', 'readByUids', 'createdAt', 'updatedAt']) &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        request.resource.data.lastMessage is string && request.resource.data.lastMessage.size() >= 1 && request.resource.data.lastMessage.size() <= 1000;
 
-      allow update: if isSignedIn() &&
-                       isValidId(threadId) &&
-                       request.auth.uid in existing().participantUids &&
-                       incoming().participantUids == existing().participantUids &&
-                       incoming().createdAt == existing().createdAt &&
-                       isValidThread(incoming()) &&
-                       (
-                         (
-                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['participantNames', 'serviceTitle', 'lastMessage', 'lastSenderId', 'readByUids', 'updatedAt'])
-                         ) ||
-                         (
-                           incoming().updatedAt == existing().updatedAt &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['readByUids'])
-                         )
-                       );
+      allow update: if request.auth != null &&
+        request.auth.uid in resource.data.participantUids &&
+        request.resource.data.participantUids == resource.data.participantUids &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        (
+          (
+            request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantNames', 'serviceTitle', 'lastMessage', 'lastSenderId', 'readByUids', 'updatedAt'])
+          ) || (
+            request.resource.data.updatedAt == resource.data.updatedAt &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByUids'])
+          )
+        );
 
       allow delete: if false;
 
       match /messages/{messageId} {
-        allow get: if isSignedIn() && isValidId(threadId) && isValidId(messageId) && request.auth.uid in existing().participantUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+        allow get: if request.auth != null && request.auth.uid in resource.data.participantUids;
+        allow list: if request.auth != null && request.auth.uid in resource.data.participantUids;
 
-        allow create: if isSignedIn() &&
-                         isValidId(threadId) &&
-                         isValidId(messageId) &&
-                         incoming().senderId == request.auth.uid &&
-                         request.auth.uid in incoming().participantUids &&
-                         incoming().participantUids is list &&
-                         incoming().participantUids.size() == 2 &&
-                         incoming().keys().hasAll(['senderId', 'senderName', 'participantUids', 'text', 'createdAt']) &&
-                         incoming().keys().hasOnly(['senderId', 'senderName', 'participantUids', 'text', 'createdAt']) &&
-                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                         isValidMessage(incoming()) &&
-                         exists(/databases/$(database)/documents/threads/$(threadId)) &&
-                         request.auth.uid in get(/databases/$(database)/documents/threads/$(threadId)).data.participantUids;
+        allow create: if request.auth != null &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.auth.uid in request.resource.data.participantUids &&
+          request.resource.data.participantUids is list && request.resource.data.participantUids.size() == 2 &&
+          request.resource.data.keys().hasAll(['senderId', 'senderName', 'participantUids', 'text', 'createdAt']) &&
+          request.resource.data.keys().hasOnly(['senderId', 'senderName', 'participantUids', 'text', 'createdAt']) &&
+          request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+          request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000 &&
+          exists(/databases/$(database)/documents/threads/$(threadId)) &&
+          request.auth.uid in get(/databases/$(database)/documents/threads/$(threadId)).data.participantUids;
 
         allow update, delete: if false;
       }
