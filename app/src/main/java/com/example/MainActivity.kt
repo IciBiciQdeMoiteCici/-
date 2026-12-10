@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +19,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -32,10 +34,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,17 +60,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HomeRepairService
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -76,11 +79,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -88,6 +93,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -102,6 +108,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -145,7 +152,9 @@ import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.PublicProfileScreen
 import com.example.ui.screens.ServiceDetailScreen
+import com.example.ui.theme.BrandCobaltDeep
 import com.example.ui.theme.UslugiTheme
+import com.example.ui.theme.VibrantBluePrimary
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -159,11 +168,11 @@ private sealed class TopTab(
     val tag: String,
     val index: Int
 ) {
-    data object Home : TopTab("home", "Начало", Icons.Filled.Home, Icons.Outlined.Home, "nav_home", 0)
-    data object Explore : TopTab("explore", "Каталог", Icons.Filled.Explore, Icons.Outlined.Explore, "nav_explore", 1)
-    data object Create : TopTab("create", "Добави", Icons.Filled.Add, Icons.Filled.Add, "nav_create", 2)
-    data object Messages : TopTab("messages", "Съобщения", Icons.Filled.Forum, Icons.Outlined.Forum, "nav_messages", 3)
-    data object Profile : TopTab("profile", "Профил", Icons.Filled.Person, Icons.Outlined.Person, "nav_profile", 4)
+    data object Home : TopTab("home", "Начало", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home", 0)
+    data object Explore : TopTab("explore", "Каталог", Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_explore", 1)
+    data object Create : TopTab("create", "Обява", Icons.Rounded.Add, Icons.Rounded.Add, "nav_create", 2)
+    data object Messages : TopTab("messages", "Съобщения", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages", 3)
+    data object Profile : TopTab("profile", "Профил", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile", 4)
 }
 
 private val TOP_TABS = listOf(TopTab.Home, TopTab.Explore, TopTab.Create, TopTab.Messages, TopTab.Profile)
@@ -204,7 +213,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.WHITE,
+                android.graphics.Color.WHITE
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.WHITE,
+                android.graphics.Color.WHITE
+            )
+        )
         MessageNotificationHelper.ensureChannel(this)
         extractChatNavigation(intent)?.let { pendingChatNavigation.value = it }
 
@@ -237,13 +255,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val prefsRepo = remember(context) { UserPreferencesRepository(context.applicationContext) }
-            val appPrefs by prefsRepo.preferences.collectAsStateWithLifecycle(
-                initialValue = com.example.data.local.AppPreferences()
-            )
-            val useDarkTheme = appPrefs.isDarkTheme ?: isSystemInDarkTheme()
-
-            UslugiTheme(darkTheme = useDarkTheme) {
+            UslugiTheme {
                 val user = currentUser
                 if (user == null) {
                     AuthScreen(
@@ -436,7 +448,6 @@ private fun AuthenticatedMarketplaceApp(
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val priceFilter by viewModel.priceFilter.collectAsStateWithLifecycle()
     val listingTypeFilter by viewModel.listingTypeFilter.collectAsStateWithLifecycle()
-    val appPreferences by viewModel.appPreferences.collectAsStateWithLifecycle()
     val hasActiveSubscription by viewModel.hasActiveSubscription.collectAsStateWithLifecycle()
     var subscriptionPromptMessage by remember { mutableStateOf<String?>(null) }
 
@@ -522,33 +533,79 @@ private fun AuthenticatedMarketplaceApp(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     if (isTopLevelRoute) {
-                        CenterAlignedTopAppBar(
-                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background
-                            ),
-                            title = {
-                                val titleText = when (currentRoute) {
-                                    "explore" -> "Каталог"
-                                    "create" -> "Нова обява"
-                                    "messages" -> "Съобщения"
-                                    "profile" -> "Профил"
-                                    else -> "УслугиБГ"
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            CenterAlignedTopAppBar(
+                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                    containerColor = MaterialTheme.colorScheme.background,
+                                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                                ),
+                                title = {
+                                    val routeKey = currentRoute ?: "home"
+                                    AnimatedContent(
+                                        targetState = routeKey,
+                                        transitionSpec = {
+                                            (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 })
+                                                .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
+                                        },
+                                        label = "topbar_title_transition"
+                                    ) { activeKey ->
+                                        if (activeKey == "home") {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(9.dp),
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                                    ),
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.HomeRepairService,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "УслугиБГ",
+                                                    style = MaterialTheme.typography.titleLarge.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        letterSpacing = (-0.3).sp
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onBackground
+                                                )
+                                            }
+                                        } else {
+                                            val titleText = when (activeKey) {
+                                                "explore" -> "Каталог"
+                                                "create" -> "Нова обява"
+                                                "messages" -> "Съобщения"
+                                                "profile" -> "Профил"
+                                                else -> "УслугиБГ"
+                                            }
+                                            Text(
+                                                text = titleText,
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = (-0.2).sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.onBackground
+                                            )
+                                        }
+                                    }
                                 }
-                                AnimatedContent(
-                                    targetState = titleText,
-                                    transitionSpec = {
-                                        (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 })
-                                            .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
-                                    },
-                                    label = "topbar_title_transition"
-                                ) { label ->
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                }
-                            }
-                        )
+                            )
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        }
                     }
                 },
                 bottomBar = {
@@ -568,13 +625,21 @@ private fun AuthenticatedMarketplaceApp(
                 ) {
                     if (isTopLevelRoute && useRail) {
                         NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                            containerColor = Color.White
                         ) {
+                            Spacer(modifier = Modifier.height(12.dp))
                             TOP_TABS.forEach { tab ->
                                 val selected = currentRoute == tab.route
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = { navigateTopTab(tab.route) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
                                     icon = {
                                         if (tab == TopTab.Messages && unreadThreadsCount > 0) {
                                             BadgedBox(
@@ -599,11 +664,20 @@ private fun AuthenticatedMarketplaceApp(
                                             )
                                         }
                                     },
-                                    label = { Text(tab.label) },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        )
+                                    },
                                     modifier = Modifier.testTag(tab.tag)
                                 )
                             }
                         }
+                        VerticalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
                     }
 
                     NavHost(
@@ -812,8 +886,6 @@ private fun AuthenticatedMarketplaceApp(
                                 ownerRatings = ownerRatingsMap,
                                 favoriteIds = favoriteIds,
                                 messagesCount = totalThreadsCount,
-                                isDarkTheme = appPreferences.isDarkTheme,
-                                onSetDarkTheme = viewModel::setDarkTheme,
                                 onUpdateProfile = viewModel::updateProfile,
                                 isBillingBusy = isBillingBusy,
                                 onActivateSubscription = {
@@ -1063,9 +1135,9 @@ private fun IncomingMessageOverlayBanner(
             ) {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    color = Color.White,
                     shadowElevation = 12.dp,
-                    tonalElevation = 3.dp,
+                    tonalElevation = 0.dp,
                     border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .widthIn(max = 560.dp)
@@ -1166,33 +1238,36 @@ private fun LuxuryFloatingNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 2.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TOP_TABS.forEach { tab ->
                     val selected = currentRoute == tab.route
                     if (tab == TopTab.Create) {
                         FloatingCreateNavButton(
+                            tab = tab,
                             selected = selected,
                             onClick = { onSelectTab(tab) },
-                            modifier = Modifier.testTag(tab.tag)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(tab.tag)
                         )
                     } else {
                         FloatingNavItem(
@@ -1224,8 +1299,8 @@ private fun FloatingNavItem(
 
     val iconScale by animateFloatAsState(
         targetValue = when {
-            isPressed -> 0.88f
-            selected -> 1.12f
+            isPressed -> 0.90f
+            selected -> 1.06f
             else -> 1f
         },
         animationSpec = spring(
@@ -1233,6 +1308,14 @@ private fun FloatingNavItem(
             stiffness = Spring.StiffnessMedium
         ),
         label = "nav_scale_${tab.route}"
+    )
+    val indicatorWidth by animateDpAsState(
+        targetValue = if (selected) 20.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "nav_indicator_${tab.route}"
     )
     val pillColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
@@ -1248,7 +1331,7 @@ private fun FloatingNavItem(
     Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true),
@@ -1260,7 +1343,15 @@ private fun FloatingNavItem(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
+                .width(indicatorWidth)
+                .height(3.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
                 .background(pillColor)
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center
@@ -1284,7 +1375,7 @@ private fun FloatingNavItem(
                         contentDescription = tab.label,
                         tint = contentColor,
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(21.dp)
                             .scale(iconScale)
                     )
                 }
@@ -1294,20 +1385,21 @@ private fun FloatingNavItem(
                     contentDescription = tab.label,
                     tint = contentColor,
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(21.dp)
                         .scale(iconScale)
                 )
             }
         }
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = tab.label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontSize = 11.sp
             ),
             color = contentColor,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -1315,6 +1407,7 @@ private fun FloatingNavItem(
 
 @Composable
 private fun FloatingCreateNavButton(
+    tab: TopTab,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1323,8 +1416,8 @@ private fun FloatingCreateNavButton(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = when {
-            isPressed -> 0.90f
-            selected -> 1.07f
+            isPressed -> 0.92f
+            selected -> 1.05f
             else -> 1f
         },
         animationSpec = spring(
@@ -1333,31 +1426,66 @@ private fun FloatingCreateNavButton(
         ),
         label = "create_nav_scale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "create_nav_bg"
+        label = "create_nav_label"
     )
 
-    Box(
+    Column(
         modifier = modifier
-            .padding(horizontal = 6.dp)
-            .size(50.dp)
-            .scale(scale)
-            .clip(CircleShape)
-            .background(bgColor)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(18.dp))
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = Color.White),
+                indication = ripple(bounded = true),
                 onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
+            )
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = Icons.Filled.Add,
-            contentDescription = "Добави обява",
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(26.dp)
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 34.dp)
+                .scale(scale)
+                .clip(RoundedCornerShape(13.dp))
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(VibrantBluePrimary, BrandCobaltDeep)
+                    )
+                )
+                .then(
+                    if (selected) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(13.dp)
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "Добави обява",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = tab.label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 11.sp
+            ),
+            color = if (selected) MaterialTheme.colorScheme.primary else labelColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

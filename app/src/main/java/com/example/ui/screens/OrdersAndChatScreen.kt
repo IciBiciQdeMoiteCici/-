@@ -291,6 +291,11 @@ fun ChatThreadScreen(
     val bothConfirmed = thread != null &&
         currentUserId in thread.completionConfirmedBy &&
         peerId in thread.completionConfirmedBy
+    LaunchedEffect(bothConfirmed) {
+        if (!bothConfirmed) {
+            showCompletionRatingDialog = false
+        }
+    }
     LaunchedEffect(thread?.id, bothConfirmed, thread?.completionRatedByUids) {
         if (thread != null && bothConfirmed && currentUserId !in thread.completionRatedByUids) {
             showCompletionRatingDialog = true
@@ -513,7 +518,7 @@ fun ChatThreadScreen(
             }
         }
 
-        if (showCompletionRatingDialog) {
+        if (showCompletionRatingDialog && bothConfirmed) {
             ServiceCompletionRatingDialog(
                 peerName = peerName,
                 defaultServiceTitle = thread?.serviceTitle?.takeIf { it.isNotBlank() } ?: serviceTitle,

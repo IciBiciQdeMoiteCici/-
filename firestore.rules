@@ -323,6 +323,17 @@ service cloud.firestore {
         request.resource.data.targetUserId.size() >= 1 &&
         request.resource.data.targetUserId != request.auth.uid &&
         reviewId == request.resource.data.targetUserId + '_' + request.auth.uid &&
+        (
+          (
+            request.resource.data.targetUserId < request.auth.uid &&
+            exists(/databases/$(database)/documents/threads/$(request.resource.data.targetUserId + '_' + request.auth.uid)) &&
+            get(/databases/$(database)/documents/threads/$(request.resource.data.targetUserId + '_' + request.auth.uid)).data.completionConfirmedBy.hasAll([request.auth.uid, request.resource.data.targetUserId])
+          ) || (
+            request.auth.uid < request.resource.data.targetUserId &&
+            exists(/databases/$(database)/documents/threads/$(request.auth.uid + '_' + request.resource.data.targetUserId)) &&
+            get(/databases/$(database)/documents/threads/$(request.auth.uid + '_' + request.resource.data.targetUserId)).data.completionConfirmedBy.hasAll([request.auth.uid, request.resource.data.targetUserId])
+          )
+        ) &&
         request.resource.data.authorName is string &&
         request.resource.data.authorName.size() >= 2 &&
         request.resource.data.authorName.size() <= 60 &&

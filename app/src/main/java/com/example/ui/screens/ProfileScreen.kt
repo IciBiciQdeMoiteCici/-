@@ -107,8 +107,6 @@ fun ProfileScreen(
     ownerRatings: Map<String, UserRatingSummary>,
     favoriteIds: Set<String>,
     messagesCount: Int,
-    isDarkTheme: Boolean?,
-    onSetDarkTheme: (Boolean?) -> Unit,
     onUpdateProfile: (
         displayName: String,
         headline: String,
@@ -485,34 +483,6 @@ fun ProfileScreen(
                                 )
                             }
                         }
-                    }
-                }
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Облик на приложението", style = MaterialTheme.typography.titleSmall)
-                    val themeIndex = when (isDarkTheme) {
-                        null -> 0
-                        false -> 1
-                        true -> 2
-                    }
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = themeIndex == 0,
-                            onClick = { onSetDarkTheme(null) },
-                            shape = SegmentedButtonDefaults.itemShape(0, 3)
-                        ) { Text("Системна") }
-                        SegmentedButton(
-                            selected = themeIndex == 1,
-                            onClick = { onSetDarkTheme(false) },
-                            shape = SegmentedButtonDefaults.itemShape(1, 3)
-                        ) { Text("Светла") }
-                        SegmentedButton(
-                            selected = themeIndex == 2,
-                            onClick = { onSetDarkTheme(true) },
-                            shape = SegmentedButtonDefaults.itemShape(2, 3)
-                        ) { Text("Тъмна") }
                     }
                 }
             }

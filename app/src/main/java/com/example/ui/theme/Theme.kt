@@ -1,10 +1,8 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -37,34 +35,6 @@ private val LightColorScheme = lightColorScheme(
     error = ErrorRed
 )
 
-private val DarkColorScheme = darkColorScheme(
-    primary = DarkBluePrimary,
-    onPrimary = DarkBlueOnPrimary,
-    primaryContainer = DarkBluePrimaryContainer,
-    onPrimaryContainer = DarkBlueOnPrimaryContainer,
-    secondary = DarkCoralSecondary,
-    onSecondary = DarkCoralOnSecondary,
-    secondaryContainer = DarkCoralSecondaryContainer,
-    onSecondaryContainer = DarkCoralOnSecondaryContainer,
-    tertiary = DarkVioletTertiary,
-    onTertiary = DarkVioletOnTertiary,
-    tertiaryContainer = DarkVioletTertiaryContainer,
-    onTertiaryContainer = DarkVioletOnTertiaryContainer,
-    background = DarkBackground,
-    onBackground = DarkOnBackground,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkOnSurfaceVariant,
-    surfaceContainerLowest = DarkSurfaceContainerLowest,
-    surfaceContainerLow = DarkSurfaceContainerLow,
-    surfaceContainer = DarkSurfaceContainer,
-    surfaceContainerHigh = DarkSurfaceContainerHigh,
-    outline = DarkOutline,
-    outlineVariant = DarkOutlineVariant,
-    error = DarkErrorRed
-)
-
 val UslugiShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
@@ -75,13 +45,10 @@ val UslugiShapes = Shapes(
 
 @Composable
 fun UslugiTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = LightColorScheme,
         typography = UslugiTypography,
         shapes = UslugiShapes,
         content = content

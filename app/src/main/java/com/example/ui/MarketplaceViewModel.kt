@@ -871,10 +871,6 @@ class MarketplaceViewModel(
         billingManager.endConnection()
     }
 
-    fun setDarkTheme(isDark: Boolean?) {
-        viewModelScope.launch { preferencesRepository.setDarkTheme(isDark) }
-    }
-
     fun showMessage(message: String) {
         _snackbarMessage.value = message
     }

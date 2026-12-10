@@ -142,11 +142,17 @@ fun PublicProfileScreen(
     val isSelf = targetUserId == currentUserId
     val defaultServiceTitle = fallbackListing?.title ?: "Изпълнена услуга"
 
-    val bothConfirmed = thread != null &&
+    val bothConfirmed = !isSelf && thread != null &&
         currentUserId in thread.completionConfirmedBy &&
         targetUserId in thread.completionConfirmedBy
+    LaunchedEffect(bothConfirmed) {
+        if (!bothConfirmed) {
+            showReviewDialog = false
+            showCompletionRatingDialog = false
+        }
+    }
     LaunchedEffect(thread?.id, bothConfirmed, thread?.completionRatedByUids) {
-        if (!isSelf && thread != null && bothConfirmed && currentUserId !in thread.completionRatedByUids) {
+        if (thread != null && bothConfirmed && currentUserId !in thread.completionRatedByUids) {
             showCompletionRatingDialog = true
         }
     }
@@ -453,9 +459,13 @@ fun PublicProfileScreen(
                 item {
                     ProfileReviewsHeaderCard(
                         summary = ratingSummary,
-                        canWriteReview = !isSelf && targetUserId.isNotBlank(),
+                        canWriteReview = !isSelf && targetUserId.isNotBlank() && bothConfirmed,
                         hasExistingOwnReview = existingOwnReview != null,
-                        onWriteReviewClick = { showReviewDialog = true }
+                        onWriteReviewClick = {
+                            if (bothConfirmed) {
+                                showReviewDialog = true
+                            }
+                        }
                     )
                 }
 
@@ -476,7 +486,7 @@ fun PublicProfileScreen(
                         ProfileReviewCard(
                             review = review,
                             isOwnReview = review.authorId == currentUserId,
-                            onEditClick = if (review.authorId == currentUserId) {
+                            onEditClick = if (bothConfirmed && review.authorId == currentUserId) {
                                 { showReviewDialog = true }
                             } else null,
                             modifier = Modifier.animateItem()
@@ -520,7 +530,7 @@ fun PublicProfileScreen(
             PhotoLightboxDialog(encoded = zooming, onDismiss = { previewPhoto = null })
         }
 
-        if (showCompletionRatingDialog) {
+        if (showCompletionRatingDialog && bothConfirmed) {
             ServiceCompletionRatingDialog(
                 peerName = displayName,
                 defaultServiceTitle = thread?.serviceTitle?.takeIf { it.isNotBlank() } ?: defaultServiceTitle,
@@ -538,7 +548,7 @@ fun PublicProfileScreen(
             )
         }
 
-        if (showReviewDialog) {
+        if (showReviewDialog && bothConfirmed) {
             ProfileReviewDialog(
                 targetName = displayName,
                 existingReview = existingOwnReview,

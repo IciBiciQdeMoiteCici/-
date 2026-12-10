@@ -829,6 +829,14 @@ class FirestoreMarketplaceRepository(
             require(targetUserId.isNotBlank() && targetUserId != uid) {
                 "Не можете да оценявате собствения си профил."
             }
+            val threadId = buildThreadId(uid, targetUserId)
+            val threadSnap = db.collection("threads").document(threadId).get().await()
+            val confirmedBy = (threadSnap.get("completionConfirmedBy") as? List<*>)
+                ?.filterIsInstance<String>()
+                .orEmpty()
+            require(threadSnap.exists() && uid in confirmedBy && targetUserId in confirmedBy) {
+                "Отзив може да се оставя само след като услугата е завършена и потвърдена и от двете страни."
+            }
             val cleanComment = comment.trim().take(600)
             require(cleanComment.length >= 2) {
                 "Напишете кратко описание за поръчката или коректността (поне 2 символа)."

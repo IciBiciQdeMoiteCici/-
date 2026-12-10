@@ -476,6 +476,61 @@ test("Profile reviews: 1-5 stars, no self-review, deterministic ID, update, dele
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
   const now = new Date(Date.now() - 5000);
+  const threadId = `${ALICE_UID}_${BOB_UID}`;
+
+  // Before service completion confirmation, Bob cannot review Alice
+  await assertFails(
+    bobDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).set({
+      targetUserId: ALICE_UID,
+      authorId: BOB_UID,
+      authorName: "Боб",
+      rating: 5,
+      orderContext: "Монтаж на плочки в баня",
+      comment: "Много коректен изпълнител.",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice marks "Свърших услугата" (still awaiting Bob's confirmation) — Bob STILL cannot review
+  await assertSucceeds(
+    aliceDb.collection("threads").doc(threadId).set({
+      participantUids: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Алиса", [BOB_UID]: "Боб" },
+      serviceTitle: "Монтаж на плочки в баня",
+      lastMessage: "✅ Алиса отбеляза: Свърших услугата",
+      lastSenderId: ALICE_UID,
+      readByUids: [ALICE_UID],
+      completionRequestedBy: ALICE_UID,
+      completionConfirmedBy: [ALICE_UID],
+      completionRatedByUids: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).set({
+      targetUserId: ALICE_UID,
+      authorId: BOB_UID,
+      authorName: "Боб",
+      rating: 5,
+      orderContext: "Монтаж на плочки в баня",
+      comment: "Опит за предварителен отзив",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob confirms completion -> both sides confirmed
+  await assertSucceeds(
+    bobDb.collection("threads").doc(threadId).update({
+      lastMessage: "✅ Боб потвърди изпълнението на услугата",
+      lastSenderId: BOB_UID,
+      readByUids: [BOB_UID],
+      completionConfirmedBy: [ALICE_UID, BOB_UID],
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
 
   // Self-review must fail
   await assertFails(
@@ -505,7 +560,7 @@ test("Profile reviews: 1-5 stars, no self-review, deterministic ID, update, dele
     })
   );
 
-  // Valid 5-star profile review from Bob -> Alice succeeds
+  // Valid 5-star profile review from Bob -> Alice succeeds after full confirmation
   await assertSucceeds(
     bobDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).set({
       targetUserId: ALICE_UID,

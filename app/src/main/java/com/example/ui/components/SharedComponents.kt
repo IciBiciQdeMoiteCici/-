@@ -149,7 +149,7 @@ fun ListingTypeSegmentedFilter(
             ListingTypeFilter.entries.forEach { option ->
                 val isSelected = selected == option
                 val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
+                    targetValue = if (isSelected) Color.White else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "filter_pill_bg_${option.name}"
                 )
