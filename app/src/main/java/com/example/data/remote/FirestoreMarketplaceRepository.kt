@@ -118,6 +118,23 @@ class FirestoreMarketplaceRepository(
         )
     }
 
+    fun observeAllProfileReviews(uid: String): Flow<List<ProfileReview>> = flow {
+        require(uid.isNotBlank())
+        val path = "profileReviews"
+        emitAll(
+            db.collection(path)
+                .whereGreaterThanOrEqualTo("rating", 1)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        ProfileReview::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                }
+                .wrapFirestoreCatch(OperationType.LIST, path, uid)
+        )
+    }
+
     fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
         require(uid.isNotBlank())
         val path = "users/$uid"
@@ -194,6 +211,23 @@ class FirestoreMarketplaceRepository(
                     ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
+        )
+    }
+
+    fun observeThread(threadId: String, uid: String): Flow<ChatThread?> = flow {
+        require(threadId.isNotBlank() && uid.isNotBlank())
+        val path = "threads/$threadId"
+        emitAll(
+            db.collection("threads").document(threadId)
+                .snapshots()
+                .map { snap ->
+                    if (!snap.exists()) null
+                    else snap.toObject(
+                        ChatThread::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .wrapFirestoreCatch(OperationType.GET, path, uid)
         )
     }
 
@@ -696,6 +730,11 @@ class FirestoreMarketplaceRepository(
             val cleanComment = comment.trim().take(600)
             require(cleanComment.length >= 2) { "Напишете кратък коментар." }
             val cleanAuthor = authorName.trim().take(60).let { if (it.length < 2) "Клиент" else it }
+            val cleanRating = rating.coerceIn(1, 5)
+
+            val orderSnap = runCatching {
+                db.collection("orders").document(orderId).get().await()
+            }.getOrNull()
 
             val reviewRef = db.collection("services").document(serviceId)
                 .collection("reviews").document()
@@ -703,7 +742,7 @@ class FirestoreMarketplaceRepository(
                 mapOf(
                     "authorId" to uid,
                     "authorName" to cleanAuthor,
-                    "rating" to rating.coerceIn(1, 5),
+                    "rating" to cleanRating,
                     "comment" to cleanComment,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -716,11 +755,116 @@ class FirestoreMarketplaceRepository(
                 )
             ).await()
 
+            val sellerId = orderSnap?.getString("sellerId").orEmpty()
+            val serviceTitle = orderSnap?.getString("serviceTitle").orEmpty()
+            if (sellerId.isNotBlank() && sellerId != uid) {
+                upsertProfileReviewInternal(
+                    targetUserId = sellerId,
+                    authorId = uid,
+                    authorName = cleanAuthor,
+                    rating = cleanRating,
+                    orderContext = serviceTitle,
+                    comment = cleanComment
+                )
+            }
+
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, reviewPath)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun upsertProfileReviewInternal(
+        targetUserId: String,
+        authorId: String,
+        authorName: String,
+        rating: Int,
+        orderContext: String,
+        comment: String
+    ) {
+        val docId = "${targetUserId}_$authorId"
+        val docRef = db.collection("profileReviews").document(docId)
+        val cleanContext = orderContext.trim().take(120)
+        val snap = docRef.get().await()
+        if (!snap.exists()) {
+            docRef.set(
+                mapOf(
+                    "targetUserId" to targetUserId,
+                    "authorId" to authorId,
+                    "authorName" to authorName,
+                    "rating" to rating,
+                    "orderContext" to cleanContext,
+                    "comment" to comment,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            docRef.update(
+                mapOf(
+                    "authorName" to authorName,
+                    "rating" to rating,
+                    "orderContext" to cleanContext,
+                    "comment" to comment,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
+    suspend fun submitProfileReview(
+        targetUserId: String,
+        authorName: String,
+        rating: Int,
+        orderContext: String,
+        comment: String
+    ): Result<Unit> {
+        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
+        val docPath = "profileReviews/${targetUserId}_$uidPreview"
+        return try {
+            val uid = requireUserId()
+            require(targetUserId.isNotBlank() && targetUserId != uid) {
+                "Не можете да оценявате собствения си профил."
+            }
+            val cleanComment = comment.trim().take(600)
+            require(cleanComment.length >= 2) {
+                "Напишете кратко описание за поръчката или коректността (поне 2 символа)."
+            }
+            val cleanAuthor = authorName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
+            val cleanRating = rating.coerceIn(1, 5)
+
+            upsertProfileReviewInternal(
+                targetUserId = targetUserId,
+                authorId = uid,
+                authorName = cleanAuthor,
+                rating = cleanRating,
+                orderContext = orderContext,
+                comment = cleanComment
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteProfileReview(targetUserId: String): Result<Unit> {
+        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
+        val docPath = "profileReviews/${targetUserId}_$uidPreview"
+        return try {
+            val uid = requireUserId()
+            require(targetUserId.isNotBlank())
+            db.collection("profileReviews").document("${targetUserId}_$uid").delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
@@ -807,6 +951,153 @@ class FirestoreMarketplaceRepository(
             val snap = threadRef.get().await()
             if (snap.exists()) {
                 threadRef.update("readByUids", FieldValue.arrayUnion(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markServiceCompletedByMe(
+        peerId: String,
+        peerName: String,
+        myName: String,
+        serviceTitle: String
+    ): Result<String> {
+        var docPath = "threads"
+        return try {
+            val uid = requireUserId()
+            require(peerId.isNotBlank() && peerId != uid) { "Невалиден участник." }
+            val cleanMyName = myName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
+            val cleanPeerName = peerName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
+            val cleanTitle = serviceTitle.trim().take(120).ifEmpty { "Изпълнена услуга" }
+            val statusMessage = "✅ $cleanMyName отбеляза: Свърших услугата"
+
+            val threadId = buildThreadId(uid, peerId)
+            val threadRef = db.collection("threads").document(threadId)
+            docPath = threadRef.path
+            val participants = listOf(uid, peerId).sorted()
+            val namesMap = mapOf(uid to cleanMyName, peerId to cleanPeerName)
+
+            val snap = threadRef.get().await()
+            if (!snap.exists()) {
+                threadRef.set(
+                    mapOf(
+                        "participantUids" to participants,
+                        "participantNames" to namesMap,
+                        "serviceTitle" to cleanTitle,
+                        "lastMessage" to statusMessage,
+                        "lastSenderId" to uid,
+                        "readByUids" to listOf(uid),
+                        "completionRequestedBy" to uid,
+                        "completionConfirmedBy" to listOf(uid),
+                        "completionRatedByUids" to emptyList<String>(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                threadRef.update(
+                    mapOf(
+                        "participantNames" to namesMap,
+                        "serviceTitle" to cleanTitle,
+                        "lastMessage" to statusMessage,
+                        "lastSenderId" to uid,
+                        "readByUids" to listOf(uid),
+                        "completionRequestedBy" to uid,
+                        "completionConfirmedBy" to listOf(uid),
+                        "completionRatedByUids" to emptyList<String>(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            threadRef.collection("messages").document().set(
+                mapOf(
+                    "senderId" to uid,
+                    "senderName" to cleanMyName,
+                    "participantUids" to participants,
+                    "text" to statusMessage,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            Result.success(threadId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun confirmServiceCompletion(
+        peerId: String,
+        peerName: String,
+        myName: String,
+        serviceTitle: String
+    ): Result<String> {
+        var docPath = "threads"
+        return try {
+            val uid = requireUserId()
+            require(peerId.isNotBlank() && peerId != uid) { "Невалиден участник." }
+            val cleanMyName = myName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
+            val cleanPeerName = peerName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
+            val cleanTitle = serviceTitle.trim().take(120).ifEmpty { "Изпълнена услуга" }
+            val statusMessage = "✅ $cleanMyName потвърди изпълнението на услугата"
+
+            val threadId = buildThreadId(uid, peerId)
+            val threadRef = db.collection("threads").document(threadId)
+            docPath = threadRef.path
+            val participants = listOf(uid, peerId).sorted()
+            val namesMap = mapOf(uid to cleanMyName, peerId to cleanPeerName)
+
+            val snap = threadRef.get().await()
+            require(snap.exists()) { "Няма заявено изпълнение на услуга за потвърждаване." }
+
+            threadRef.update(
+                mapOf(
+                    "participantNames" to namesMap,
+                    "serviceTitle" to cleanTitle,
+                    "lastMessage" to statusMessage,
+                    "lastSenderId" to uid,
+                    "readByUids" to listOf(uid),
+                    "completionConfirmedBy" to FieldValue.arrayUnion(uid),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            threadRef.collection("messages").document().set(
+                mapOf(
+                    "senderId" to uid,
+                    "senderName" to cleanMyName,
+                    "participantUids" to participants,
+                    "text" to statusMessage,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            Result.success(threadId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markCompletionPromptHandled(threadId: String): Result<Unit> {
+        val docPath = "threads/$threadId"
+        return try {
+            val uid = requireUserId()
+            require(threadId.isNotBlank())
+            val threadRef = db.collection("threads").document(threadId)
+            val snap = threadRef.get().await()
+            if (snap.exists()) {
+                threadRef.update("completionRatedByUids", FieldValue.arrayUnion(uid)).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

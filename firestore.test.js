@@ -470,3 +470,136 @@ test("Subscription fields succeed on /users and /publicProfiles while bank card 
     })
   );
 });
+
+test("Profile reviews: 1-5 stars, no self-review, deterministic ID, update, delete, and filtered query", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  // Self-review must fail
+  await assertFails(
+    aliceDb.collection("profileReviews").doc(`${ALICE_UID}_${ALICE_UID}`).set({
+      targetUserId: ALICE_UID,
+      authorId: ALICE_UID,
+      authorName: "Алиса",
+      rating: 5,
+      orderContext: "Сама си писах",
+      comment: "Най-добрата съм",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Out-of-range rating (0 or 6) must fail
+  await assertFails(
+    bobDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).set({
+      targetUserId: ALICE_UID,
+      authorId: BOB_UID,
+      authorName: "Боб",
+      rating: 6,
+      orderContext: "Ремонт",
+      comment: "Супер работа",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Valid 5-star profile review from Bob -> Alice succeeds
+  await assertSucceeds(
+    bobDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).set({
+      targetUserId: ALICE_UID,
+      authorId: BOB_UID,
+      authorName: "Боб",
+      rating: 5,
+      orderContext: "Монтаж на плочки в баня",
+      comment: "Много коректен изпълнител, завърши в срок и чисто.",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Filtered query matching Kotlin repository succeeds; unfiltered fails
+  await assertSucceeds(
+    charlieDb.collection("profileReviews").where("rating", ">=", 1).get()
+  );
+  await assertFails(charlieDb.collection("profileReviews").get());
+
+  // Author Bob can update rating/comment while preserving createdAt
+  await assertSucceeds(
+    bobDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).update({
+      authorName: "Боб",
+      rating: 4,
+      orderContext: "Монтаж на плочки в баня",
+      comment: "Добра работа и коректно отношение.",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Non-author (Alice or Charlie) cannot modify or delete Bob's review
+  await assertFails(
+    aliceDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).update({
+      rating: 5,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    charlieDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).delete()
+  );
+
+  // Author Bob can delete their own review
+  await assertSucceeds(
+    bobDb.collection("profileReviews").doc(`${ALICE_UID}_${BOB_UID}`).delete()
+  );
+});
+
+test("Threads: two-party service completion confirmation and rating prompt state", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+  const threadId = `${ALICE_UID}_${BOB_UID}`;
+
+  // Alice marks "Свърших услугата" (creating thread if needed)
+  await assertSucceeds(
+    aliceDb.collection("threads").doc(threadId).set({
+      participantUids: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Алиса", [BOB_UID]: "Боб" },
+      serviceTitle: "Ремонт на баня",
+      lastMessage: "✅ Алиса отбеляза: Свърших услугата",
+      lastSenderId: ALICE_UID,
+      readByUids: [ALICE_UID],
+      completionRequestedBy: ALICE_UID,
+      completionConfirmedBy: [ALICE_UID],
+      completionRatedByUids: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob confirms completion
+  await assertSucceeds(
+    bobDb.collection("threads").doc(threadId).update({
+      lastMessage: "✅ Боб потвърди изпълнението на услугата",
+      lastSenderId: BOB_UID,
+      readByUids: [BOB_UID],
+      completionConfirmedBy: [ALICE_UID, BOB_UID],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Participants can record that they handled the rating prompt without changing updatedAt
+  await assertSucceeds(
+    bobDb.collection("threads").doc(threadId).update({
+      completionRatedByUids: [BOB_UID],
+    })
+  );
+
+  // Outsider Charlie cannot modify completion fields
+  await assertFails(
+    charlieDb.collection("threads").doc(threadId).update({
+      completionConfirmedBy: [ALICE_UID, BOB_UID, CHARLIE_UID],
+    })
+  );
+});
+

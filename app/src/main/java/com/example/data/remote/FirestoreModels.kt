@@ -149,6 +149,9 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+fun UserProfile.hasActiveSubscription(nowMillis: Long = System.currentTimeMillis()): Boolean =
+    subscriptionActive && (subscriptionTrialUntil <= 0L || subscriptionTrialUntil > nowMillis)
+
 @Keep
 @IgnoreExtraProperties
 data class ServiceListing(
@@ -195,6 +198,25 @@ data class Review(
 
 @Keep
 @IgnoreExtraProperties
+data class ProfileReview(
+    @DocumentId val id: String = "",
+    val targetUserId: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val rating: Int = 5,
+    val orderContext: String = "",
+    val comment: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class UserRatingSummary(
+    val averageRating: Double = 0.0,
+    val reviewCount: Int = 0
+)
+
+@Keep
+@IgnoreExtraProperties
 data class Order(
     @DocumentId val id: String = "",
     val serviceId: String = "",
@@ -224,6 +246,9 @@ data class ChatThread(
     val lastMessage: String = "",
     val lastSenderId: String = "",
     val readByUids: List<String> = emptyList(),
+    val completionRequestedBy: String = "",
+    val completionConfirmedBy: List<String> = emptyList(),
+    val completionRatedByUids: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

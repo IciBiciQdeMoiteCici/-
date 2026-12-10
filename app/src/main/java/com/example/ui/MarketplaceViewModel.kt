@@ -14,12 +14,16 @@ import com.example.data.remote.FirestoreMarketplaceRepository
 import com.example.data.remote.ListingType
 import com.example.data.remote.Order
 import com.example.data.remote.OrderStatus
+import com.example.data.remote.ProfileReview
 import com.example.data.remote.Review
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
+import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
 import com.example.data.remote.friendlyFirestoreMessage
+import com.example.data.remote.hasActiveSubscription
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -46,6 +50,7 @@ private const val TAG = "MarketplaceVM"
 private const val STOP_TIMEOUT_MS = 5000L
 
 enum class SortOption(val label: String) {
+    TOP_RATED("Най-висок рейтинг"),
     NEWEST("Най-нови"),
     PRICE_LOW("Най-ниска цена"),
     PRICE_HIGH("Най-висока цена")
@@ -153,6 +158,10 @@ class MarketplaceViewModel(
                 )
             )
 
+    val hasActiveSubscription: StateFlow<Boolean> = userProfile
+        .map { it.hasActiveSubscription() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
     val favoriteIds: StateFlow<Set<String>> =
         repository.observeFavoriteIds(currentUserId)
             .catch { error ->
@@ -174,6 +183,28 @@ class MarketplaceViewModel(
     val appPreferences: StateFlow<AppPreferences> = preferencesRepository.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AppPreferences())
 
+    val allProfileReviewsState: StateFlow<List<ProfileReview>> =
+        repository.observeAllProfileReviews(currentUserId)
+            .catch { error ->
+                if (isPureCancellation(error)) throw error
+                Log.w(TAG, "Profile reviews stream error", error)
+                emit(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val ownerRatingsMap: StateFlow<Map<String, UserRatingSummary>> =
+        allProfileReviewsState
+            .map { reviews ->
+                reviews.groupBy { it.targetUserId }
+                    .mapValues { (_, list) ->
+                        UserRatingSummary(
+                            averageRating = list.map { it.rating }.average(),
+                            reviewCount = list.size
+                        )
+                    }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -183,7 +214,7 @@ class MarketplaceViewModel(
     private val _selectedCity = MutableStateFlow("Всички градове")
     val selectedCity: StateFlow<String> = _selectedCity.asStateFlow()
 
-    private val _sortOption = MutableStateFlow(SortOption.NEWEST)
+    private val _sortOption = MutableStateFlow(SortOption.TOP_RATED)
     val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
 
     private val _priceFilter = MutableStateFlow(PriceRangeFilter.ALL)
@@ -220,8 +251,9 @@ class MarketplaceViewModel(
 
     val filteredServicesState: StateFlow<UiState<List<ServiceListing>>> = combine(
         servicesState,
-        filterCriteria
-    ) { state, criteria ->
+        filterCriteria,
+        ownerRatingsMap
+    ) { state, criteria, ratings ->
         when (state) {
             is UiState.Loading -> UiState.Loading
             is UiState.Error -> state
@@ -253,6 +285,12 @@ class MarketplaceViewModel(
                     matchesType && matchesCategory && matchesCity && matchesPrice && matchesQuery
                 }
                 val sorted = when (criteria.sort) {
+                    SortOption.TOP_RATED -> filtered.sortedWith(
+                        compareByDescending<ServiceListing> { (ratings[it.ownerId]?.reviewCount ?: 0) > 0 }
+                            .thenByDescending { ratings[it.ownerId]?.averageRating ?: 0.0 }
+                            .thenByDescending { ratings[it.ownerId]?.reviewCount ?: 0 }
+                            .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    )
                     SortOption.NEWEST -> filtered
                     SortOption.PRICE_LOW -> filtered.sortedBy { it.basicPriceBgn }
                     SortOption.PRICE_HIGH -> filtered.sortedByDescending { it.basicPriceBgn }
@@ -361,7 +399,7 @@ class MarketplaceViewModel(
                 _profileInitState.value = ProfileInitState.Ready
                 runCatching {
                     billingManager.syncExistingSubscriptions(
-                        deactivateIfMissing = false,
+                        deactivateIfMissing = true,
                         showFeedback = false
                     )
                 }
@@ -414,6 +452,16 @@ class MarketplaceViewModel(
                 emit(emptyList())
             }
 
+    fun observeProfileReviews(targetUserId: String): Flow<List<ProfileReview>> =
+        allProfileReviewsState.map { list -> list.filter { it.targetUserId == targetUserId } }
+
+    fun observeThread(threadId: String): Flow<ChatThread?> =
+        repository.observeThread(threadId, currentUserId)
+            .catch { error ->
+                if (isPureCancellation(error)) throw error
+                emit(null)
+            }
+
     fun observeMessages(threadId: String): Flow<List<ChatMessage>> =
         repository.observeMessages(threadId, currentUserId)
             .catch { error ->
@@ -453,7 +501,7 @@ class MarketplaceViewModel(
         _searchQuery.value = ""
         _selectedCategory.value = null
         _selectedCity.value = "Всички градове"
-        _sortOption.value = SortOption.NEWEST
+        _sortOption.value = SortOption.TOP_RATED
         _priceFilter.value = PriceRangeFilter.ALL
         _listingTypeFilter.value = ListingTypeFilter.ALL
     }
@@ -531,8 +579,13 @@ class MarketplaceViewModel(
         onSaved: (String) -> Unit
     ) {
         viewModelScope.launch {
-            _isSaving.value = true
             val profile = userProfile.value
+            if (existingId.isNullOrBlank() && !profile.hasActiveSubscription()) {
+                _snackbarMessage.value =
+                    "Нужен е активен абонамент или пробен период в профила (4,99 € / месец), за да публикувате нови обяви."
+                return@launch
+            }
+            _isSaving.value = true
             val effectivePhone = ownerPhone.trim().ifBlank { profile.phone.trim() }
             val res = repository.saveService(
                 existingId = existingId,
@@ -595,6 +648,11 @@ class MarketplaceViewModel(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
+            if (!userProfile.value.hasActiveSubscription()) {
+                _snackbarMessage.value =
+                    "Нужен е активен абонамент или пробен период в профила (4,99 € / месец), за да изпращате запитвания и оферти."
+                return@launch
+            }
             _isSaving.value = true
             val res = repository.placeOrder(
                 service = service,
@@ -643,8 +701,50 @@ class MarketplaceViewModel(
         }
     }
 
+    fun submitProfileReview(
+        targetUserId: String,
+        rating: Int,
+        orderContext: String,
+        comment: String
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.submitProfileReview(
+                targetUserId = targetUserId,
+                authorName = userProfile.value.displayName,
+                rating = rating,
+                orderContext = orderContext,
+                comment = comment
+            )
+            _isSaving.value = false
+            res.onSuccess {
+                _snackbarMessage.value = "Отзивът е публикуван!"
+            }.onFailure { err ->
+                _snackbarMessage.value = friendlyFirestoreMessage(err)
+            }
+        }
+    }
+
+    fun deleteProfileReview(targetUserId: String) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.deleteProfileReview(targetUserId)
+            _isSaving.value = false
+            res.onSuccess {
+                _snackbarMessage.value = "Отзивът е изтрит."
+            }.onFailure { err ->
+                _snackbarMessage.value = friendlyFirestoreMessage(err)
+            }
+        }
+    }
+
     fun sendMessage(peerId: String, peerName: String, serviceTitle: String, text: String) {
         viewModelScope.launch {
+            if (!userProfile.value.hasActiveSubscription()) {
+                _snackbarMessage.value =
+                    "Нужен е активен абонамент или пробен период в профила (4,99 € / месец), за да пишете съобщения."
+                return@launch
+            }
             val res = repository.sendMessage(
                 peerId = peerId,
                 peerName = peerName,
@@ -655,6 +755,48 @@ class MarketplaceViewModel(
             res.onFailure { err ->
                 _snackbarMessage.value = friendlyFirestoreMessage(err)
             }
+        }
+    }
+
+    fun markServiceCompletedByMe(peerId: String, peerName: String, serviceTitle: String) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.markServiceCompletedByMe(
+                peerId = peerId,
+                peerName = peerName,
+                myName = userProfile.value.displayName,
+                serviceTitle = serviceTitle
+            )
+            _isSaving.value = false
+            res.onSuccess {
+                _snackbarMessage.value = "Отбелязахте „Свърших услугата“. Изчаква се потвърждение от $peerName."
+            }.onFailure { err ->
+                _snackbarMessage.value = friendlyFirestoreMessage(err)
+            }
+        }
+    }
+
+    fun confirmServiceCompletion(peerId: String, peerName: String, serviceTitle: String) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.confirmServiceCompletion(
+                peerId = peerId,
+                peerName = peerName,
+                myName = userProfile.value.displayName,
+                serviceTitle = serviceTitle
+            )
+            _isSaving.value = false
+            res.onSuccess {
+                _snackbarMessage.value = "Изпълнението е потвърдено и от двете страни!"
+            }.onFailure { err ->
+                _snackbarMessage.value = friendlyFirestoreMessage(err)
+            }
+        }
+    }
+
+    fun markCompletionPromptHandled(threadId: String) {
+        viewModelScope.launch {
+            repository.markCompletionPromptHandled(threadId)
         }
     }
 

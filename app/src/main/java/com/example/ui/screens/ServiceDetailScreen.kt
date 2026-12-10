@@ -77,9 +77,11 @@ import com.example.data.remote.Review
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
+import com.example.data.remote.UserRatingSummary
 import com.example.ui.components.Base64Photo
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PhotoLightboxDialog
+import com.example.ui.components.RatingSummaryPill
 import com.example.ui.components.SellerAvatar
 import com.example.ui.components.VibrantGradientButton
 import com.example.ui.components.categoryAccentColor
@@ -95,8 +97,11 @@ fun ServiceDetailScreen(
     currentUserId: String,
     service: ServiceListing?,
     ownerPublicProfile: UserProfile?,
+    ownerRating: UserRatingSummary?,
     reviews: List<Review>,
     isFavorite: Boolean,
+    hasActiveSubscription: Boolean = true,
+    onRequireSubscription: (String) -> Unit = {},
     isSavingOrder: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -193,7 +198,11 @@ fun ServiceDetailScreen(
                         } else {
                             OutlinedButton(
                                 onClick = {
-                                    if (contactPhone.isBlank()) {
+                                    if (!hasActiveSubscription) {
+                                        onRequireSubscription(
+                                            "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да се обаждате."
+                                        )
+                                    } else if (contactPhone.isBlank()) {
                                         onShowMessage("Авторът на обявата не е посочил телефонен номер.")
                                     } else if (!dialPhoneNumber(context, contactPhone)) {
                                         onShowMessage("Неуспешно отваряне на телефонния указател.")
@@ -211,7 +220,15 @@ fun ServiceDetailScreen(
                             }
                             VibrantGradientButton(
                                 text = "Съобщение",
-                                onClick = { onOpenChat(service.ownerId, service.ownerName, service.title) },
+                                onClick = {
+                                    if (!hasActiveSubscription) {
+                                        onRequireSubscription(
+                                            "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да пишете съобщения."
+                                        )
+                                    } else {
+                                        onOpenChat(service.ownerId, service.ownerName, service.title)
+                                    }
+                                },
                                 enabled = !isSavingOrder,
                                 isLoading = isSavingOrder,
                                 loadingText = "Изпращане...",
@@ -412,6 +429,10 @@ fun ServiceDetailScreen(
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                         }
+                                        if (ownerRating != null && ownerRating.reviewCount > 0) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            RatingSummaryPill(summary = ownerRating)
+                                        }
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
@@ -433,7 +454,15 @@ fun ServiceDetailScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { dialPhoneNumber(context, contactPhone) }
+                                            .clickable {
+                                                if (!hasActiveSubscription && service.ownerId != currentUserId) {
+                                                    onRequireSubscription(
+                                                        "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да виждате номера и да се обаждате."
+                                                    )
+                                                } else {
+                                                    dialPhoneNumber(context, contactPhone)
+                                                }
+                                            }
                                             .padding(vertical = 2.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -447,9 +476,17 @@ fun ServiceDetailScreen(
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = contactPhone,
+                                                text = if (hasActiveSubscription || service.ownerId == currentUserId) {
+                                                    contactPhone
+                                                } else {
+                                                    "Нужен е абонамент"
+                                                },
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = if (hasActiveSubscription || service.ownerId == currentUserId) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
                                             )
                                         }
                                         Surface(
@@ -457,7 +494,7 @@ fun ServiceDetailScreen(
                                             color = MaterialTheme.colorScheme.primaryContainer
                                         ) {
                                             Text(
-                                                text = "Обади се",
+                                                text = if (hasActiveSubscription || service.ownerId == currentUserId) "Обади се" else "Активирай",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -551,8 +588,14 @@ fun ServiceDetailScreen(
                                 if (service.ownerId != currentUserId) {
                                     OutlinedButton(
                                         onClick = {
-                                            orderError = null
-                                            showOrderDialog = true
+                                            if (!hasActiveSubscription) {
+                                                onRequireSubscription(
+                                                    "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да изпращате запитвания и оферти."
+                                                )
+                                            } else {
+                                                orderError = null
+                                                showOrderDialog = true
+                                            }
                                         },
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier

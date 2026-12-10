@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
+import com.example.data.remote.UserRatingSummary
 import com.example.ui.ListingTypeFilter
 import com.example.ui.UiState
 import com.example.ui.components.EmptyStateCard
@@ -55,6 +56,7 @@ fun HomeScreen(
     servicesState: UiState<List<ServiceListing>>,
     filteredServicesState: UiState<List<ServiceListing>>,
     favoriteIds: Set<String>,
+    ownerRatings: Map<String, UserRatingSummary>,
     selectedCategory: ServiceCategory?,
     selectedCity: String,
     listingTypeFilter: ListingTypeFilter,
@@ -292,6 +294,7 @@ fun HomeScreen(
                                 isOwnListing = service.ownerId == currentUserId,
                                 onClick = { onServiceClick(service.id) },
                                 onToggleFavorite = { onToggleFavorite(service.id) },
+                                ownerRating = ownerRatings[service.ownerId],
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp)
                                     .animateItem()

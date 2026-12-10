@@ -29,8 +29,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,10 +61,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.ChatMessage
 import com.example.data.remote.ChatThread
+import com.example.data.remote.ProfileReview
 import com.example.ui.UiState
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.SellerAvatar
+import com.example.ui.components.ServiceCompletionBanner
+import com.example.ui.components.ServiceCompletionRatingDialog
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -261,17 +266,36 @@ fun ChatThreadScreen(
     peerId: String,
     peerName: String,
     serviceTitle: String,
+    thread: ChatThread? = null,
+    existingOwnReview: ProfileReview? = null,
     messages: List<ChatMessage>,
+    hasActiveSubscription: Boolean = true,
+    isBusy: Boolean = false,
+    onOpenSubscription: () -> Unit = {},
     onBack: () -> Unit,
     onOpenPeerProfile: (String) -> Unit,
     onMarkAsRead: () -> Unit,
     onSendMessage: (String) -> Unit,
+    onMarkServiceCompleted: () -> Unit = {},
+    onConfirmServiceCompletion: () -> Unit = {},
+    onMarkCompletionPromptHandled: () -> Unit = {},
+    onSubmitCompletionRating: (rating: Int, orderContext: String, comment: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
 
     var messageInput by remember { mutableStateOf("") }
+    var showCompletionRatingDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    val bothConfirmed = thread != null &&
+        currentUserId in thread.completionConfirmedBy &&
+        peerId in thread.completionConfirmedBy
+    LaunchedEffect(thread?.id, bothConfirmed, thread?.completionRatedByUids) {
+        if (thread != null && bothConfirmed && currentUserId !in thread.completionRatedByUids) {
+            showCompletionRatingDialog = true
+        }
+    }
 
     LaunchedEffect(peerId, messages.size) {
         onMarkAsRead()
@@ -321,42 +345,74 @@ fun ChatThreadScreen(
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .imePadding()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = messageInput,
-                        onValueChange = { if (it.length <= 1000) messageInput = it },
-                        placeholder = { Text("Напишете съобщение...") },
-                        singleLine = false,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(16.dp),
+                if (!hasActiveSubscription) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("chat_message_input")
-                    )
-                    IconButton(
-                        onClick = {
-                            val clean = messageInput.trim()
-                            if (clean.isNotEmpty()) {
-                                onSendMessage(clean)
-                                messageInput = ""
-                            }
-                        },
-                        enabled = messageInput.isNotBlank(),
-                        modifier = Modifier.testTag("chat_send_btn")
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Изпрати",
-                            tint = if (messageInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
+                        Text(
+                            text = "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да пишете съобщения.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = onOpenSubscription,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("chat_activate_subscription_btn")
+                        ) {
+                            Text("Профил", maxLines = 1, softWrap = false)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .imePadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = messageInput,
+                            onValueChange = { if (it.length <= 1000) messageInput = it },
+                            placeholder = { Text("Напишете съобщение...") },
+                            singleLine = false,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chat_message_input")
+                        )
+                        IconButton(
+                            onClick = {
+                                val clean = messageInput.trim()
+                                if (clean.isNotEmpty()) {
+                                    onSendMessage(clean)
+                                    messageInput = ""
+                                }
+                            },
+                            enabled = messageInput.isNotBlank(),
+                            modifier = Modifier.testTag("chat_send_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Изпрати",
+                                tint = if (messageInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -368,66 +424,86 @@ fun ChatThreadScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            if (messages.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 720.dp)
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyStateCard(
-                        icon = Icons.Filled.Forum,
-                        title = "Начало на разговора",
-                        subtitle = "Изпратете съобщение до $peerName относно подробностите и сроковете."
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 720.dp)
+                    .fillMaxSize()
+            ) {
+                if (peerId.isNotBlank() && peerId != currentUserId && (hasActiveSubscription || thread != null)) {
+                    ServiceCompletionBanner(
+                        currentUserId = currentUserId,
+                        peerId = peerId,
+                        peerName = peerName,
+                        thread = thread,
+                        isBusy = isBusy,
+                        onMarkCompleted = onMarkServiceCompleted,
+                        onConfirmCompletion = onConfirmServiceCompletion,
+                        onOpenRatingDialog = { showCompletionRatingDialog = true },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
-            } else {
-                val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .widthIn(max = 720.dp)
-                        .fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(messages, key = { it.id }) { msg ->
-                        val isMine = msg.senderId == currentUserId
-                        val bubbleShape = RoundedCornerShape(
-                            topStart = 18.dp,
-                            topEnd = 18.dp,
-                            bottomStart = if (isMine) 18.dp else 4.dp,
-                            bottomEnd = if (isMine) 4.dp else 18.dp
+
+                if (messages.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EmptyStateCard(
+                            icon = Icons.Filled.Forum,
+                            title = "Начало на разговора",
+                            subtitle = "Изпратете съобщение до $peerName относно подробностите и сроковете."
                         )
-                        val timeText = msg.createdAt?.toDate()?.let { timeFormat.format(it) }.orEmpty()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .widthIn(max = 320.dp)
-                                    .clip(bubbleShape)
-                                    .background(
-                                        if (isMine) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.surfaceContainerLow
-                                    )
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    }
+                } else {
+                    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(messages, key = { it.id }) { msg ->
+                            val isMine = msg.senderId == currentUserId
+                            val bubbleShape = RoundedCornerShape(
+                                topStart = 18.dp,
+                                topEnd = 18.dp,
+                                bottomStart = if (isMine) 18.dp else 4.dp,
+                                bottomEnd = if (isMine) 4.dp else 18.dp
+                            )
+                            val timeText = msg.createdAt?.toDate()?.let { timeFormat.format(it) }.orEmpty()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = msg.text,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (timeText.isNotBlank()) {
-                                        Text(
-                                            text = timeText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isMine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.align(Alignment.End)
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(max = 320.dp)
+                                        .clip(bubbleShape)
+                                        .background(
+                                            if (isMine) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceContainerLow
                                         )
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = msg.text,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (timeText.isNotBlank()) {
+                                            Text(
+                                                text = timeText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isMine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.align(Alignment.End)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -435,6 +511,24 @@ fun ChatThreadScreen(
                     }
                 }
             }
+        }
+
+        if (showCompletionRatingDialog) {
+            ServiceCompletionRatingDialog(
+                peerName = peerName,
+                defaultServiceTitle = thread?.serviceTitle?.takeIf { it.isNotBlank() } ?: serviceTitle,
+                existingReview = existingOwnReview,
+                isSaving = isBusy,
+                onSkip = {
+                    showCompletionRatingDialog = false
+                    onMarkCompletionPromptHandled()
+                },
+                onSubmit = { rating, orderContext, comment ->
+                    showCompletionRatingDialog = false
+                    onSubmitCompletionRating(rating, orderContext, comment)
+                    onMarkCompletionPromptHandled()
+                }
+            )
         }
     }
 }

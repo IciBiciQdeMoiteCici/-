@@ -39,9 +39,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WorkOutline
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -83,6 +85,8 @@ fun CreateServiceScreen(
     defaultCity: String,
     defaultPhone: String = "",
     userCustomServices: List<String> = emptyList(),
+    hasActiveSubscription: Boolean = true,
+    onOpenSubscription: () -> Unit = {},
     isSaving: Boolean,
     onSave: (
         existingId: String?,
@@ -114,6 +118,66 @@ fun CreateServiceScreen(
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
+    }
+
+    if (editingService == null && !hasActiveSubscription) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .testTag("create_subscription_gate_card"),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(56.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Нужен е активен абонамент",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = "С неактивен абонамент можете свободно да разглеждате обяви и профили. За да публикувате нови обяви или заявки, активирайте безплатния пробен период или месечния абонамент (4,99 € / месец) в профила си.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    VibrantGradientButton(
+                        text = "Активирай в Профил",
+                        onClick = onOpenSubscription,
+                        leadingIcon = Icons.Filled.WorkspacePremium,
+                        height = 50.dp,
+                        cornerRadius = 14.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("create_gate_go_profile_btn")
+                    )
+                }
+            }
+        }
+        return
     }
 
     val initialCity = remember(defaultCity, editingService?.id) {

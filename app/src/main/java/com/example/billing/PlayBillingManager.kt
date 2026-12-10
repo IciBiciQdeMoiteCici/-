@@ -242,7 +242,11 @@ class PlayBillingManager(
         }
 
         val productDetails = productDetailsList.firstOrNull()
-        val offerToken = productDetails?.subscriptionOfferDetails?.firstOrNull()?.offerToken
+        val offers = productDetails?.subscriptionOfferDetails.orEmpty()
+        val selectedOffer = offers.firstOrNull { offer ->
+            offer.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L }
+        } ?: offers.firstOrNull()
+        val offerToken = selectedOffer?.offerToken
         if (productDetails == null || offerToken.isNullOrBlank()) {
             onBillingMessage(
                 "Абонаментният план (4,99 € / месец) все още не е активиран в Google Play Console за ID „$SUBSCRIPTION_PRODUCT_ID“."
@@ -303,7 +307,7 @@ class PlayBillingManager(
         val validUntil = baseTime + THIRTY_DAYS_MS
         onSubscriptionSynced(true, validUntil)
         if (notifyActivation) {
-            onBillingMessage("Абонаментът е активен за 1 месец (4,99 € / мес.) с автоматично подновяване през Google Play.")
+            onBillingMessage("Абонаментът (пробен период / 4,99 € на месец) е активиран през Google Play с автоматично подновяване след 1 месец.")
         }
     }
 

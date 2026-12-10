@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
+import com.example.data.remote.UserRatingSummary
 import com.example.ui.ListingTypeFilter
 import com.example.ui.PriceRangeFilter
 import com.example.ui.SortOption
@@ -68,6 +69,7 @@ fun ExploreScreen(
     listingTypeFilter: ListingTypeFilter,
     filteredServicesState: UiState<List<ServiceListing>>,
     favoriteIds: Set<String>,
+    ownerRatings: Map<String, UserRatingSummary>,
     onSearchQueryChange: (String) -> Unit,
     onSelectCategory: (ServiceCategory?) -> Unit,
     onSelectCity: (String) -> Unit,
@@ -87,7 +89,7 @@ fun ExploreScreen(
     val hasActiveFilters = searchQuery.isNotBlank() ||
         selectedCategory != null ||
         selectedCity != "Всички градове" ||
-        sortOption != SortOption.NEWEST ||
+        sortOption != SortOption.TOP_RATED ||
         priceFilter != PriceRangeFilter.ALL ||
         listingTypeFilter != ListingTypeFilter.ALL
 
@@ -212,7 +214,7 @@ fun ExploreScreen(
                         item {
                             Box {
                                 FilterChip(
-                                    selected = sortOption != SortOption.NEWEST,
+                                    selected = sortOption != SortOption.TOP_RATED,
                                     onClick = { sortMenuExpanded = true },
                                     label = { Text(sortOption.label) },
                                     leadingIcon = {
@@ -351,6 +353,7 @@ fun ExploreScreen(
                                 isOwnListing = service.ownerId == currentUserId,
                                 onClick = { onServiceClick(service.id) },
                                 onToggleFavorite = { onToggleFavorite(service.id) },
+                                ownerRating = ownerRatings[service.ownerId],
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp)
                                     .animateItem()

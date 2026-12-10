@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.AlertDialog
@@ -68,12 +69,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.remote.ProfileReview
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
+import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
 import com.example.ui.UiState
 import com.example.ui.components.BULGARIAN_CITIES
@@ -82,6 +86,9 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PhotoLightboxDialog
 import com.example.ui.components.PhotoPickerSection
+import com.example.ui.components.ProfileReviewCard
+import com.example.ui.components.ProfileReviewsHeaderCard
+import com.example.ui.components.RatingSummaryPill
 import com.example.ui.components.SellerAvatar
 import com.example.ui.components.ServiceListingCard
 import java.text.SimpleDateFormat
@@ -96,6 +103,8 @@ fun ProfileScreen(
     profile: UserProfile,
     myServicesState: UiState<List<ServiceListing>>,
     allServicesState: UiState<List<ServiceListing>>,
+    profileReviews: List<ProfileReview>,
+    ownerRatings: Map<String, UserRatingSummary>,
     favoriteIds: Set<String>,
     messagesCount: Int,
     isDarkTheme: Boolean?,
@@ -136,6 +145,13 @@ fun ProfileScreen(
     val favoriteServices = remember(allServicesState, favoriteIds) {
         val all = (allServicesState as? UiState.Success)?.data.orEmpty()
         all.filter { it.id in favoriteIds }
+    }
+    val myRatingSummary = remember(profileReviews) {
+        if (profileReviews.isEmpty()) UserRatingSummary()
+        else UserRatingSummary(
+            averageRating = profileReviews.map { it.rating }.average(),
+            reviewCount = profileReviews.size
+        )
     }
     val userRole = UserRole.fromKey(profile.role)
 
@@ -213,6 +229,10 @@ fun ProfileScreen(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
+                        }
+
+                        if (myRatingSummary.reviewCount > 0) {
+                            RatingSummaryPill(summary = myRatingSummary)
                         }
 
                         // Calm 3-column stats strip
@@ -331,7 +351,9 @@ fun ProfileScreen(
             }
 
             item {
-                val isSubscriptionActive = profile.subscriptionActive
+                val nowMillis = System.currentTimeMillis()
+                val isSubscriptionActive = profile.subscriptionActive &&
+                    (profile.subscriptionTrialUntil <= 0L || profile.subscriptionTrialUntil > nowMillis)
                 val formattedRenewalDate = remember(profile.subscriptionTrialUntil) {
                     if (profile.subscriptionTrialUntil > 0L) {
                         SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
@@ -391,7 +413,7 @@ fun ProfileScreen(
                                     "Активен за 1 месец с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
                                 }
                             } else {
-                                "Неактивен абонамент. Активира се ръчно за 1 месец (4,99 € / месец) с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
+                                "Акаунтът е неактивен по отношение на абонамента (без аванси или автоматично пускане), докато не активирате първия безплатен пробен период или не платите 4,99 € / месец през Google Play."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -422,7 +444,12 @@ fun ProfileScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Свързване...")
                                     } else {
-                                        Text("Активирай абонамент")
+                                        Text(
+                                            text = "Активирай / Пробен период",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2
+                                        )
                                     }
                                 }
                             } else {
@@ -496,18 +523,41 @@ fun ProfileScreen(
                     SegmentedButton(
                         selected = selectedSection == 0,
                         onClick = { selectedSection = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        shape = SegmentedButtonDefaults.itemShape(0, 3),
                         modifier = Modifier.testTag("profile_my_services_tab")
                     ) {
-                        Text(if (myCount > 0) "Моите обяви ($myCount)" else "Моите обяви")
+                        Text(
+                            text = if (myCount > 0) "Обяви ($myCount)" else "Обяви",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     SegmentedButton(
                         selected = selectedSection == 1,
                         onClick = { selectedSection = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        shape = SegmentedButtonDefaults.itemShape(1, 3),
                         modifier = Modifier.testTag("profile_favorites_tab")
                     ) {
-                        Text(if (favoriteServices.isNotEmpty()) "Любими (${favoriteServices.size})" else "Любими")
+                        Text(
+                            text = if (favoriteServices.isNotEmpty()) "Любими (${favoriteServices.size})" else "Любими",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    SegmentedButton(
+                        selected = selectedSection == 2,
+                        onClick = { selectedSection = 2 },
+                        shape = SegmentedButtonDefaults.itemShape(2, 3),
+                        modifier = Modifier.testTag("profile_reviews_tab")
+                    ) {
+                        Text(
+                            text = if (profileReviews.isNotEmpty()) "Отзиви (${profileReviews.size})" else "Отзиви",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -546,7 +596,8 @@ fun ProfileScreen(
                                         isFavorite = service.id in favoriteIds,
                                         isOwnListing = true,
                                         onClick = { onServiceClick(service.id) },
-                                        onToggleFavorite = { onToggleFavorite(service.id) }
+                                        onToggleFavorite = { onToggleFavorite(service.id) },
+                                        ownerRating = ownerRatings[service.ownerId]
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -572,7 +623,7 @@ fun ProfileScreen(
                         }
                     }
                 }
-            } else {
+            } else if (selectedSection == 1) {
                 if (favoriteServices.isEmpty()) {
                     item {
                         EmptyStateCard(
@@ -589,6 +640,33 @@ fun ProfileScreen(
                             isOwnListing = service.ownerId == currentUserId,
                             onClick = { onServiceClick(service.id) },
                             onToggleFavorite = { onToggleFavorite(service.id) },
+                            ownerRating = ownerRatings[service.ownerId],
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+            } else {
+                item {
+                    ProfileReviewsHeaderCard(
+                        summary = myRatingSummary,
+                        canWriteReview = false,
+                        hasExistingOwnReview = false,
+                        onWriteReviewClick = {}
+                    )
+                }
+                if (profileReviews.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Filled.RateReview,
+                            title = "Все още нямате отзиви",
+                            subtitle = "Клиентите и изпълнителите могат да оставят оценка от 1 до 5 звезди за вашата коректност и работа."
+                        )
+                    }
+                } else {
+                    items(profileReviews, key = { it.id }) { review ->
+                        ProfileReviewCard(
+                            review = review,
+                            isOwnReview = false,
                             modifier = Modifier.animateItem()
                         )
                     }
@@ -709,7 +787,9 @@ private fun SubscriptionStatusDialog(
     onRefreshSubscription: () -> Unit,
     onManagePlaySubscription: () -> Unit
 ) {
-    val isSubscriptionActive = profile.subscriptionActive
+    val nowMillis = System.currentTimeMillis()
+    val isSubscriptionActive = profile.subscriptionActive &&
+        (profile.subscriptionTrialUntil <= 0L || profile.subscriptionTrialUntil > nowMillis)
     val formattedRenewalDate = remember(profile.subscriptionTrialUntil) {
         if (profile.subscriptionTrialUntil > 0L) {
             SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
@@ -753,7 +833,7 @@ private fun SubscriptionStatusDialog(
                             color = if (isSubscriptionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Цена: 4,99 € / месец. При активиране планът е активен за 1 месец и се подновява автоматично след 1 месец през Google Play, освен ако не го откажете от профила си в Google Play.",
+                            text = "Цена: 4,99 € / месец. Докато не активирате първия безплатен пробен период или не платите абонамента, статусът остава неактивен без аванси. След активиране планът се подновява автоматично всеки месец през Google Play, освен ако не го откажете.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -109,8 +109,22 @@
         "status", "reviewed", "createdAt", "updatedAt"
       ]
     },
+    "ProfileReview": {
+      "description": "User-to-user profile review with 1-5 stars and order/fairness feedback",
+      "properties": {
+        "targetUserId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "orderContext": { "type": "string" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUserId", "authorId", "authorName", "rating", "comment", "createdAt", "updatedAt"]
+    },
     "ChatThread": {
-      "description": "Direct conversation thread between two participants with unread tracking",
+      "description": "Direct conversation thread between two participants with unread and completion tracking",
       "properties": {
         "participantUids": { "type": "array", "items": { "type": "string" } },
         "participantNames": { "type": "object" },
@@ -118,6 +132,9 @@
         "lastMessage": { "type": "string" },
         "lastSenderId": { "type": "string" },
         "readByUids": { "type": "array", "items": { "type": "string" } },
+        "completionRequestedBy": { "type": "string" },
+        "completionConfirmedBy": { "type": "array", "items": { "type": "string" } },
+        "completionRatedByUids": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -141,6 +158,7 @@
     "/users/{userId}/favorites/{serviceId}": { "schema": "Favorite", "description": "Saved favorite services" },
     "/services/{serviceId}": { "schema": "ServiceListing", "description": "Published service listings" },
     "/services/{serviceId}/reviews/{reviewId}": { "schema": "Review", "description": "Service reviews" },
+    "/profileReviews/{reviewId}": { "schema": "ProfileReview", "description": "Profile reviews for clients and providers" },
     "/orders/{orderId}": { "schema": "Order", "description": "Marketplace orders" },
     "/threads/{threadId}": { "schema": "ChatThread", "description": "Chat threads" },
     "/threads/{threadId}/messages/{messageId}": { "schema": "ChatMessage", "description": "Chat messages" }

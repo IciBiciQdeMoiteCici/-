@@ -134,6 +134,7 @@ import com.example.ui.MarketplaceViewModel
 import com.example.ui.ProfileInitState
 import com.example.ui.UiState
 import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.SubscriptionRequiredDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChatThreadScreen
 import com.example.ui.screens.CreateServiceScreen
@@ -424,6 +425,7 @@ private fun AuthenticatedMarketplaceApp(
     val servicesState by viewModel.servicesState.collectAsStateWithLifecycle()
     val myServicesState by viewModel.myServicesState.collectAsStateWithLifecycle()
     val filteredServicesState by viewModel.filteredServicesState.collectAsStateWithLifecycle()
+    val ownerRatingsMap by viewModel.ownerRatingsMap.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val threadsState by viewModel.threadsState.collectAsStateWithLifecycle()
     val unreadThreadsCount by viewModel.unreadThreadsCount.collectAsStateWithLifecycle()
@@ -435,6 +437,8 @@ private fun AuthenticatedMarketplaceApp(
     val priceFilter by viewModel.priceFilter.collectAsStateWithLifecycle()
     val listingTypeFilter by viewModel.listingTypeFilter.collectAsStateWithLifecycle()
     val appPreferences by viewModel.appPreferences.collectAsStateWithLifecycle()
+    val hasActiveSubscription by viewModel.hasActiveSubscription.collectAsStateWithLifecycle()
+    var subscriptionPromptMessage by remember { mutableStateOf<String?>(null) }
 
     var hasNotificationPermission by remember {
         mutableStateOf(MessageNotificationHelper.hasNotificationPermission(context))
@@ -650,6 +654,7 @@ private fun AuthenticatedMarketplaceApp(
                                 servicesState = servicesState,
                                 filteredServicesState = filteredServicesState,
                                 favoriteIds = favoriteIds,
+                                ownerRatings = ownerRatingsMap,
                                 selectedCategory = selectedCategory,
                                 selectedCity = selectedCity,
                                 listingTypeFilter = listingTypeFilter,
@@ -675,6 +680,7 @@ private fun AuthenticatedMarketplaceApp(
                                 listingTypeFilter = listingTypeFilter,
                                 filteredServicesState = filteredServicesState,
                                 favoriteIds = favoriteIds,
+                                ownerRatings = ownerRatingsMap,
                                 onSearchQueryChange = viewModel::setSearchQuery,
                                 onSelectCategory = viewModel::selectCategory,
                                 onSelectCity = viewModel::selectCity,
@@ -694,6 +700,8 @@ private fun AuthenticatedMarketplaceApp(
                                 defaultCity = userProfile.city,
                                 defaultPhone = userProfile.phone,
                                 userCustomServices = userProfile.customServices,
+                                hasActiveSubscription = hasActiveSubscription,
+                                onOpenSubscription = { navigateTopTab("profile") },
                                 isSaving = isSaving,
                                 onSave = { existingId, city, phone, title, listingType, cat, customCat, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, onReset ->
                                     viewModel.saveService(
@@ -790,12 +798,18 @@ private fun AuthenticatedMarketplaceApp(
                         }
 
                         composable("profile") {
+                            val myProfileReviews by remember {
+                                viewModel.observeProfileReviews(viewModel.currentUserId)
+                            }.collectAsStateWithLifecycle(initialValue = emptyList())
+
                             ProfileScreen(
                                 currentUserId = viewModel.currentUserId,
                                 userEmail = user.email,
                                 profile = userProfile,
                                 myServicesState = myServicesState,
                                 allServicesState = servicesState,
+                                profileReviews = myProfileReviews,
+                                ownerRatings = ownerRatingsMap,
                                 favoriteIds = favoriteIds,
                                 messagesCount = totalThreadsCount,
                                 isDarkTheme = appPreferences.isDarkTheme,
@@ -842,8 +856,11 @@ private fun AuthenticatedMarketplaceApp(
                                 currentUserId = viewModel.currentUserId,
                                 service = resolvedService,
                                 ownerPublicProfile = ownerPublicProfile,
+                                ownerRating = ownerRatingsMap[ownerId],
                                 reviews = reviews,
                                 isFavorite = serviceId in favoriteIds,
+                                hasActiveSubscription = hasActiveSubscription,
+                                onRequireSubscription = { msg -> subscriptionPromptMessage = msg },
                                 isSavingOrder = isSaving,
                                 onBack = { navController.popBackStack() },
                                 onToggleFavorite = viewModel::toggleFavorite,
@@ -875,22 +892,48 @@ private fun AuthenticatedMarketplaceApp(
                                 if (targetUserId.isNotBlank()) viewModel.observePublicProfile(targetUserId) else flowOf(null)
                             }
                             val publicProfile by profileFlow.collectAsStateWithLifecycle(initialValue = null)
+                            val profileReviewsFlow = remember(targetUserId) {
+                                if (targetUserId.isNotBlank()) viewModel.observeProfileReviews(targetUserId) else flowOf(emptyList())
+                            }
+                            val profileReviews by profileReviewsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
                             val userListings = remember(servicesState, myServicesState, targetUserId) {
                                 val all = (servicesState as? UiState.Success)?.data.orEmpty()
                                 val mine = (myServicesState as? UiState.Success)?.data.orEmpty()
                                 (all + mine).distinctBy { it.id }.filter { it.ownerId == targetUserId }
                             }
 
+                            val profileThreadId = remember(targetUserId) {
+                                if (targetUserId.isNotBlank()) viewModel.buildThreadId(targetUserId) else ""
+                            }
+                            val profileThread by remember(profileThreadId) {
+                                if (profileThreadId.isNotBlank()) viewModel.observeThread(profileThreadId) else flowOf(null)
+                            }.collectAsStateWithLifecycle(initialValue = null)
+
                             PublicProfileScreen(
                                 currentUserId = viewModel.currentUserId,
                                 targetUserId = targetUserId,
                                 publicProfile = publicProfile ?: if (targetUserId == viewModel.currentUserId) userProfile else null,
                                 userListings = userListings,
+                                profileReviews = profileReviews,
+                                ownerRatings = ownerRatingsMap,
                                 favoriteIds = favoriteIds,
+                                thread = profileThread,
+                                hasActiveSubscription = hasActiveSubscription,
+                                onRequireSubscription = { msg -> subscriptionPromptMessage = msg },
+                                isSavingReview = isSaving,
                                 onBack = { navController.popBackStack() },
                                 onServiceClick = { id -> navController.navigate("service/$id") },
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onOpenChat = ::openChat,
+                                onMarkServiceCompleted = viewModel::markServiceCompletedByMe,
+                                onConfirmServiceCompletion = viewModel::confirmServiceCompletion,
+                                onMarkCompletionPromptHandled = viewModel::markCompletionPromptHandled,
+                                onSubmitProfileReview = { rating, orderContext, comment ->
+                                    viewModel.submitProfileReview(targetUserId, rating, orderContext, comment)
+                                },
+                                onDeleteProfileReview = {
+                                    viewModel.deleteProfileReview(targetUserId)
+                                },
                                 onShowMessage = viewModel::showMessage
                             )
                         }
@@ -907,6 +950,15 @@ private fun AuthenticatedMarketplaceApp(
                             val peerName = Uri.decode(entry.arguments?.getString("peerName") ?: "Потребител")
                             val serviceTitle = Uri.decode(entry.arguments?.getString("serviceTitle") ?: "Услуга")
                             val threadId = remember(peerId) { viewModel.buildThreadId(peerId) }
+                            val thread by remember(threadId) {
+                                viewModel.observeThread(threadId)
+                            }.collectAsStateWithLifecycle(initialValue = null)
+                            val peerReviews by remember(peerId) {
+                                if (peerId.isNotBlank()) viewModel.observeProfileReviews(peerId) else flowOf(emptyList())
+                            }.collectAsStateWithLifecycle(initialValue = emptyList())
+                            val existingOwnReview = remember(peerReviews) {
+                                peerReviews.firstOrNull { it.authorId == viewModel.currentUserId }
+                            }
                             val messages by viewModel.observeMessages(threadId)
                                 .collectAsStateWithLifecycle(initialValue = emptyList())
 
@@ -915,7 +967,15 @@ private fun AuthenticatedMarketplaceApp(
                                 peerId = peerId,
                                 peerName = peerName,
                                 serviceTitle = serviceTitle,
+                                thread = thread,
+                                existingOwnReview = existingOwnReview,
                                 messages = messages,
+                                hasActiveSubscription = hasActiveSubscription,
+                                isBusy = isSaving,
+                                onOpenSubscription = {
+                                    navController.popBackStack()
+                                    navigateTopTab("profile")
+                                },
                                 onBack = { navController.popBackStack() },
                                 onOpenPeerProfile = { uid ->
                                     if (uid.isNotBlank()) navController.navigate("user/$uid")
@@ -923,6 +983,18 @@ private fun AuthenticatedMarketplaceApp(
                                 onMarkAsRead = { viewModel.markThreadAsRead(threadId) },
                                 onSendMessage = { text ->
                                     viewModel.sendMessage(peerId, peerName, serviceTitle, text)
+                                },
+                                onMarkServiceCompleted = {
+                                    viewModel.markServiceCompletedByMe(peerId, peerName, serviceTitle)
+                                },
+                                onConfirmServiceCompletion = {
+                                    viewModel.confirmServiceCompletion(peerId, peerName, serviceTitle)
+                                },
+                                onMarkCompletionPromptHandled = {
+                                    viewModel.markCompletionPromptHandled(threadId)
+                                },
+                                onSubmitCompletionRating = { rating, orderContext, comment ->
+                                    viewModel.submitProfileReview(peerId, rating, orderContext, comment)
                                 }
                             )
                         }
@@ -941,6 +1013,19 @@ private fun AuthenticatedMarketplaceApp(
             onDismiss = viewModel::dismissIncomingBanner,
             modifier = Modifier.align(Alignment.TopCenter)
         )
+
+        val promptMsg = subscriptionPromptMessage
+        if (promptMsg != null) {
+            SubscriptionRequiredDialog(
+                message = promptMsg,
+                onDismiss = { subscriptionPromptMessage = null },
+                onGoToProfile = {
+                    subscriptionPromptMessage = null
+                    navController.popBackStack("home", inclusive = false)
+                    navigateTopTab("profile")
+                }
+            )
+        }
     }
 }
 

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,8 +74,11 @@ import androidx.compose.ui.unit.dp
 import com.example.data.remote.ListingType
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
+import com.example.data.remote.UserRatingSummary
 import com.example.ui.ListingTypeFilter
+import com.example.ui.theme.RatingGold
 import com.example.ui.theme.RoseAccent
+import java.util.Locale
 
 val BULGARIAN_CITIES = listOf(
     "Всички градове",
@@ -218,7 +222,8 @@ fun ServiceListingCard(
     isOwnListing: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ownerRating: UserRatingSummary? = null
 ) {
     val category = ServiceCategory.fromKey(service.category)
     val categoryLabel = service.customCategory.takeIf { it.isNotBlank() } ?: category.shortName
@@ -496,14 +501,39 @@ fun ServiceListingCard(
                                     text = service.ownerName,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
+                                if (ownerRating != null && ownerRating.reviewCount > 0) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = Icons.Filled.Star,
+                                        contentDescription = null,
+                                        tint = RatingGold,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Text(
+                                        text = String.format(
+                                            Locale.US,
+                                            "%.1f (%d)",
+                                            ownerRating.averageRating,
+                                            ownerRating.reviewCount
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                                 if (isOwnListing) {
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
                                         text = "· Моя",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
