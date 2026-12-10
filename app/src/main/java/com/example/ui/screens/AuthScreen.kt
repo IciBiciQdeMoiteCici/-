@@ -92,7 +92,7 @@ fun AuthScreen(
                         Surface(
                             modifier = Modifier.size(84.dp),
                             shape = RoundedCornerShape(22.dp),
-                            color = Color(0xFF194FCD),
+                            color = MaterialTheme.colorScheme.primary,
                             border = BorderStroke(2.dp, Color.White.copy(alpha = 0.7f)),
                             shadowElevation = 10.dp
                         ) {
@@ -160,7 +160,7 @@ fun AuthScreen(
                         Button(
                             onClick = onGoogleSignInClick,
                             enabled = !isLoading,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary

@@ -228,12 +228,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
-                android.graphics.Color.WHITE,
-                android.graphics.Color.WHITE
+                0xFFF4F6F9.toInt(),
+                0xFFF4F6F9.toInt()
             ),
             navigationBarStyle = SystemBarStyle.light(
-                android.graphics.Color.WHITE,
-                android.graphics.Color.WHITE
+                0xFFF4F6F9.toInt(),
+                0xFFF4F6F9.toInt()
             )
         )
         MessageNotificationHelper.ensureChannel(this)
@@ -479,6 +479,18 @@ private fun AuthenticatedMarketplaceApp(
                     isOnProfileRoute = latestRoute == "profile"
                 )
             }
+        }
+    }
+
+    val isTrialBannerVisible = showTrialPromoBanner &&
+        incomingBanner == null &&
+        !hasActiveSubscription &&
+        currentRoute != "profile"
+
+    LaunchedEffect(isTrialBannerVisible) {
+        if (isTrialBannerVisible) {
+            delay(1500L)
+            viewModel.markTrialPromoPresented()
         }
     }
 
@@ -750,6 +762,7 @@ private fun AuthenticatedMarketplaceApp(
                             .fillMaxSize()
                     ) {
                         composable("home") {
+                            val myCount = (myServicesState as? UiState.Success)?.data?.size ?: 0
                             HomeScreen(
                                 currentUserId = viewModel.currentUserId,
                                 profile = userProfile,
@@ -760,6 +773,9 @@ private fun AuthenticatedMarketplaceApp(
                                 selectedCategory = selectedCategory,
                                 selectedCity = selectedCity,
                                 listingTypeFilter = listingTypeFilter,
+                                myServicesCount = myCount,
+                                unreadMessagesCount = unreadThreadsCount,
+                                hasActiveSubscription = hasActiveSubscription,
                                 onSelectCategory = viewModel::selectCategory,
                                 onSelectCity = viewModel::selectCity,
                                 onSelectListingTypeFilter = viewModel::selectListingTypeFilter,
@@ -767,7 +783,9 @@ private fun AuthenticatedMarketplaceApp(
                                 onServiceClick = { id -> navController.navigate("service/$id") },
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onNavigateToExplore = { navigateTopTab("explore") },
-                                onNavigateToCreate = { navigateTopTab("create") }
+                                onNavigateToCreate = { navigateTopTab("create") },
+                                onNavigateToMessages = { navigateTopTab("messages") },
+                                onNavigateToProfile = { navigateTopTab("profile") }
                             )
                         }
 
@@ -1121,7 +1139,7 @@ private fun AuthenticatedMarketplaceApp(
 
         // One-time animated 1-minute free trial prompt for new users without an active subscription
         TrialPromoOverlayBanner(
-            visible = showTrialPromoBanner && incomingBanner == null && !hasActiveSubscription && currentRoute != "profile",
+            visible = isTrialBannerVisible,
             onGoToProfile = {
                 viewModel.dismissTrialPromoBanner()
                 navController.popBackStack("home", inclusive = false)
@@ -1595,7 +1613,8 @@ private fun FloatingNavItem(
             text = tab.label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 11.sp
+                fontSize = 10.5.sp,
+                letterSpacing = (-0.2).sp
             ),
             color = contentColor,
             maxLines = 1,
@@ -1680,7 +1699,8 @@ private fun FloatingCreateNavButton(
             text = tab.label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = 11.sp
+                fontSize = 10.5.sp,
+                letterSpacing = (-0.2).sp
             ),
             color = if (selected) MaterialTheme.colorScheme.primary else labelColor,
             maxLines = 1,

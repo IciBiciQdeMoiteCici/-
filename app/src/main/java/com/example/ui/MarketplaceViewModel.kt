@@ -50,6 +50,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "MarketplaceVM"
@@ -190,8 +192,9 @@ class MarketplaceViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AppPreferences())
 
     val trialPromptPrefs: StateFlow<TrialPromptPrefs> = preferencesRepository.observeTrialPromptPrefs(currentUserId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TrialPromptPrefs())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TrialPromptPrefs())
 
+    private val trialDwellMutex = Mutex()
     private val _showTrialPromoBanner = MutableStateFlow(false)
     val showTrialPromoBanner: StateFlow<Boolean> = _showTrialPromoBanner.asStateFlow()
 
@@ -281,6 +284,7 @@ class MarketplaceViewModel(
                     val matchesCategory = criteria.category == null || svc.category == criteria.category.name
                     val svcCities = svc.resolvedCities()
                     val matchesCity = criteria.city == "Всички градове" ||
+                        criteria.city == "Цяла България" ||
                         "Цяла България" in svcCities ||
                         svcCities.any { it.equals(criteria.city, ignoreCase = true) }
                     val matchesPrice = when (criteria.priceFilter) {
@@ -382,6 +386,16 @@ class MarketplaceViewModel(
         viewModelScope.launch {
             profileState.collect { state ->
                 val loaded = (state as? UiState.Success)?.data ?: return@collect
+                trialDwellMutex.withLock {
+                    preferencesRepository.syncTrialProfileCycle(
+                        uid = currentUserId,
+                        profileCreatedEpochSec = loaded.createdAt?.seconds ?: 0L,
+                        onboardingCompleted = loaded.onboardingCompleted
+                    )
+                    if (!loaded.onboardingCompleted || loaded.hasActiveSubscription()) {
+                        _showTrialPromoBanner.value = false
+                    }
+                }
                 if (loaded.isSubscriptionExpired() && !isExpiringSubscription) {
                     checkAndExpireSubscriptionIfNeeded()
                 }
@@ -520,15 +534,27 @@ class MarketplaceViewModel(
 
     fun incrementTrialDwellTime(deltaSeconds: Int, isOnProfileRoute: Boolean) {
         if (deltaSeconds <= 0) return
-        val prefs = trialPromptPrefs.value
-        if (prefs.promptShown || hasActiveSubscription.value || userProfile.value.usedPromoCode.isNotBlank()) {
+        val loaded = (profileState.value as? UiState.Success)?.data ?: return
+        if (!loaded.onboardingCompleted || loaded.hasActiveSubscription() || loaded.usedPromoCode.isNotBlank()) {
             return
         }
         viewModelScope.launch {
-            preferencesRepository.addActiveSeconds(currentUserId, deltaSeconds)
-            val updatedSeconds = prefs.activeSeconds + deltaSeconds
-            if (updatedSeconds >= 60 && !isOnProfileRoute && !hasActiveSubscription.value) {
-                _showTrialPromoBanner.value = true
+            trialDwellMutex.withLock {
+                val latestLoaded = (profileState.value as? UiState.Success)?.data ?: return@withLock
+                if (!latestLoaded.onboardingCompleted || latestLoaded.hasActiveSubscription() || latestLoaded.usedPromoCode.isNotBlank()) {
+                    return@withLock
+                }
+                val updated = preferencesRepository.addActiveSeconds(currentUserId, deltaSeconds)
+                if (!updated.promptShown && updated.activeSeconds >= 60 && !isOnProfileRoute) {
+                    _showTrialPromoBanner.value = true
+                }
+            }
+        }
+    }
+
+    fun markTrialPromoPresented() {
+        viewModelScope.launch {
+            trialDwellMutex.withLock {
                 preferencesRepository.markTrialPromptShown(currentUserId)
             }
         }
@@ -537,7 +563,9 @@ class MarketplaceViewModel(
     fun dismissTrialPromoBanner() {
         _showTrialPromoBanner.value = false
         viewModelScope.launch {
-            preferencesRepository.markTrialPromptShown(currentUserId)
+            trialDwellMutex.withLock {
+                preferencesRepository.markTrialPromptShown(currentUserId)
+            }
         }
     }
 

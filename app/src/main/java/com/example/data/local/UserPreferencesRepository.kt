@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HIDE_GOOGLE_BANNER = booleanPreferencesKey("hide_google_banner")
         fun activeSeconds(uid: String) = intPreferencesKey("trial_active_seconds_$uid")
         fun trialPromptShown(uid: String) = booleanPreferencesKey("trial_prompt_shown_$uid")
+        fun profileEpoch(uid: String) = longPreferencesKey("trial_profile_epoch_$uid")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -45,15 +47,54 @@ class UserPreferencesRepository(private val context: Context) {
         )
     }
 
-    suspend fun addActiveSeconds(uid: String, deltaSeconds: Int) {
-        if (uid.isBlank() || deltaSeconds <= 0) return
+    suspend fun syncTrialProfileCycle(
+        uid: String,
+        profileCreatedEpochSec: Long,
+        onboardingCompleted: Boolean
+    ) {
+        if (uid.isBlank()) return
         context.dataStore.edit { prefs ->
-            val key = Keys.activeSeconds(uid)
-            val current = prefs[key] ?: 0
-            if (current < 120) {
-                prefs[key] = current + deltaSeconds
+            val secKey = Keys.activeSeconds(uid)
+            val shownKey = Keys.trialPromptShown(uid)
+            val epochKey = Keys.profileEpoch(uid)
+            if (!onboardingCompleted) {
+                prefs[secKey] = 0
+                prefs[shownKey] = false
+                if (profileCreatedEpochSec > 0L) {
+                    prefs[epochKey] = profileCreatedEpochSec
+                }
+                return@edit
+            }
+            if (profileCreatedEpochSec > 0L) {
+                val storedEpoch = prefs[epochKey] ?: 0L
+                if (storedEpoch == 0L) {
+                    prefs[epochKey] = profileCreatedEpochSec
+                } else if (storedEpoch != profileCreatedEpochSec) {
+                    prefs[epochKey] = profileCreatedEpochSec
+                    prefs[secKey] = 0
+                    prefs[shownKey] = false
+                }
             }
         }
+    }
+
+    suspend fun addActiveSeconds(uid: String, deltaSeconds: Int): TrialPromptPrefs {
+        if (uid.isBlank() || deltaSeconds <= 0) return TrialPromptPrefs()
+        var result = TrialPromptPrefs()
+        context.dataStore.edit { prefs ->
+            val secKey = Keys.activeSeconds(uid)
+            val shownKey = Keys.trialPromptShown(uid)
+            val current = prefs[secKey] ?: 0
+            val next = (current + deltaSeconds).coerceAtMost(120)
+            if (next != current) {
+                prefs[secKey] = next
+            }
+            result = TrialPromptPrefs(
+                activeSeconds = next,
+                promptShown = prefs[shownKey] ?: false
+            )
+        }
+        return result
     }
 
     suspend fun markTrialPromptShown(uid: String) {

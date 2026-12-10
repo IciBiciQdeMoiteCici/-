@@ -164,7 +164,7 @@ fun ListingTypeSegmentedFilter(
                     label = "filter_pill_scale_${option.name}"
                 )
                 val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else Color.Transparent,
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "filter_pill_bg_${option.name}"
                 )
@@ -181,7 +181,7 @@ fun ListingTypeSegmentedFilter(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = bgColor,
-                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) else null,
+                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)) else null,
                     shadowElevation = if (isSelected) 2.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
@@ -196,7 +196,7 @@ fun ListingTypeSegmentedFilter(
                         .testTag("listing_type_filter_${option.name}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -204,16 +204,17 @@ fun ListingTypeSegmentedFilter(
                             imageVector = optionIcon,
                             contentDescription = null,
                             tint = fgColor,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = option.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = fgColor,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -305,14 +306,14 @@ fun ServiceListingCard(
                 indication = androidx.compose.material3.ripple(),
                 onClick = onClick
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isRequest) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant
+            color = if (isRequest) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Column {
@@ -350,12 +351,12 @@ fun ServiceListingCard(
                         if (isRequest) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.tertiary
                             ) {
                                 Text(
                                     text = "Търся",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = MaterialTheme.colorScheme.onTertiary,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
@@ -445,14 +446,14 @@ fun ServiceListingCard(
                         ) {
                             if (isRequest) {
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primary
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.tertiary
                                 ) {
                                     Text(
                                         text = "Търся",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        color = MaterialTheme.colorScheme.onTertiary,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -624,10 +625,11 @@ fun EmptyStateCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
@@ -668,9 +670,9 @@ fun EmptyStateCard(
                 VibrantGradientButton(
                     text = actionLabel,
                     onClick = onAction,
-                    height = 46.dp,
-                    cornerRadius = 12.dp,
-                    modifier = Modifier.fillMaxWidth(0.75f)
+                    height = 48.dp,
+                    cornerRadius = 999.dp,
+                    modifier = Modifier.fillMaxWidth(0.78f)
                 )
             }
         }
