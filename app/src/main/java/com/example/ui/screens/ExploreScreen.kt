@@ -1,16 +1,22 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payments
@@ -32,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -152,6 +160,7 @@ fun ExploreScreen(
                                 FilterChip(
                                     selected = selectedCity != "Всички градове",
                                     onClick = { cityMenuExpanded = true },
+                                    shape = RoundedCornerShape(999.dp),
                                     label = { Text(if (selectedCity == "Всички градове") "Град" else selectedCity) },
                                     leadingIcon = {
                                         Icon(
@@ -160,6 +169,11 @@ fun ExploreScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     modifier = Modifier.testTag("city_dropdown_button")
                                 )
                                 DropdownMenu(
@@ -184,6 +198,7 @@ fun ExploreScreen(
                                 FilterChip(
                                     selected = priceFilter != PriceRangeFilter.ALL,
                                     onClick = { priceMenuExpanded = true },
+                                    shape = RoundedCornerShape(999.dp),
                                     label = { Text(if (priceFilter == PriceRangeFilter.ALL) "Цена" else priceFilter.label) },
                                     leadingIcon = {
                                         Icon(
@@ -192,6 +207,11 @@ fun ExploreScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     modifier = Modifier.testTag("price_dropdown_button")
                                 )
                                 DropdownMenu(
@@ -216,6 +236,7 @@ fun ExploreScreen(
                                 FilterChip(
                                     selected = sortOption != SortOption.TOP_RATED,
                                     onClick = { sortMenuExpanded = true },
+                                    shape = RoundedCornerShape(999.dp),
                                     label = { Text(sortOption.label) },
                                     leadingIcon = {
                                         Icon(
@@ -224,6 +245,11 @@ fun ExploreScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     modifier = Modifier.testTag("sort_dropdown_button")
                                 )
                                 DropdownMenu(
@@ -243,8 +269,12 @@ fun ExploreScreen(
                             }
                         }
 
-                        if (hasActiveFilters) {
-                            item {
+                        item {
+                            AnimatedVisibility(
+                                visible = hasActiveFilters,
+                                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.9f),
+                                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.9f)
+                            ) {
                                 TextButton(
                                     onClick = onClearFilters,
                                     modifier = Modifier.testTag("clear_all_filters_btn")
@@ -264,13 +294,25 @@ fun ExploreScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
+                        val allSelected = selectedCategory == null
                         FilterChip(
-                            selected = selectedCategory == null,
+                            selected = allSelected,
                             onClick = { onSelectCategory(null) },
+                            shape = RoundedCornerShape(999.dp),
                             label = { Text("Всички") },
+                            leadingIcon = if (allSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                             )
                         )
                     }
@@ -279,10 +321,11 @@ fun ExploreScreen(
                         FilterChip(
                             selected = isSelected,
                             onClick = { onSelectCategory(if (isSelected) null else category) },
+                            shape = RoundedCornerShape(999.dp),
                             label = { Text(category.shortName) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = categoryIcon(category),
+                                    imageVector = if (isSelected) Icons.Filled.Check else categoryIcon(category),
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -339,12 +382,24 @@ fun ExploreScreen(
                         }
                     } else {
                         item {
-                            Text(
-                                text = if (listings.size == 1) "1 резултат" else "${listings.size} резултата",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
+                            AnimatedContent(
+                                targetState = listings.size,
+                                transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
+                                label = "explore_count"
+                            ) { count ->
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                ) {
+                                    Text(
+                                        text = if (count == 1) "1 резултат" else "$count резултата",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                         }
                         items(listings, key = { it.id }) { service ->
                             ServiceListingCard(

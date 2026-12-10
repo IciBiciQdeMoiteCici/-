@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.billing.PlayBillingManager
 import com.example.data.local.AppPreferences
+import com.example.data.local.TrialPromptPrefs
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.ChatMessage
 import com.example.data.remote.ChatThread
@@ -15,14 +16,19 @@ import com.example.data.remote.ListingType
 import com.example.data.remote.Order
 import com.example.data.remote.OrderStatus
 import com.example.data.remote.ProfileReview
+import com.example.data.remote.PromoCodeException
 import com.example.data.remote.Review
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
+import com.example.data.remote.effectiveSubscriptionExpiresAt
+import com.example.data.remote.formatOwnerCitySummary
 import com.example.data.remote.friendlyFirestoreMessage
 import com.example.data.remote.hasActiveSubscription
+import com.example.data.remote.isSubscriptionExpired
+import com.example.data.remote.resolvedCities
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -183,6 +189,12 @@ class MarketplaceViewModel(
     val appPreferences: StateFlow<AppPreferences> = preferencesRepository.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AppPreferences())
 
+    val trialPromptPrefs: StateFlow<TrialPromptPrefs> = preferencesRepository.observeTrialPromptPrefs(currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TrialPromptPrefs())
+
+    private val _showTrialPromoBanner = MutableStateFlow(false)
+    val showTrialPromoBanner: StateFlow<Boolean> = _showTrialPromoBanner.asStateFlow()
+
     val allProfileReviewsState: StateFlow<List<ProfileReview>> =
         repository.observeAllProfileReviews(currentUserId)
             .catch { error ->
@@ -267,8 +279,10 @@ class MarketplaceViewModel(
                         ListingTypeFilter.REQUEST -> svcType == ListingType.REQUEST
                     }
                     val matchesCategory = criteria.category == null || svc.category == criteria.category.name
+                    val svcCities = svc.resolvedCities()
                     val matchesCity = criteria.city == "Всички градове" ||
-                        svc.ownerCity.equals(criteria.city, ignoreCase = true)
+                        "Цяла България" in svcCities ||
+                        svcCities.any { it.equals(criteria.city, ignoreCase = true) }
                     val matchesPrice = when (criteria.priceFilter) {
                         PriceRangeFilter.ALL -> true
                         PriceRangeFilter.UNDER_100 -> svc.basicPriceBgn <= 100
@@ -280,6 +294,7 @@ class MarketplaceViewModel(
                         svc.description.lowercase().contains(q) ||
                         svc.ownerName.lowercase().contains(q) ||
                         svc.customCategory.lowercase().contains(q) ||
+                        svcCities.any { it.lowercase().contains(q) } ||
                         svc.tags.any { it.lowercase().contains(q) } ||
                         ServiceCategory.fromKey(svc.category).displayName.lowercase().contains(q)
                     matchesType && matchesCategory && matchesCity && matchesPrice && matchesQuery
@@ -324,12 +339,28 @@ class MarketplaceViewModel(
     private val _isBillingBusy = MutableStateFlow(false)
     val isBillingBusy: StateFlow<Boolean> = _isBillingBusy.asStateFlow()
 
+    private val _isPromoBusy = MutableStateFlow(false)
+    val isPromoBusy: StateFlow<Boolean> = _isPromoBusy.asStateFlow()
+
+    private val _promoErrorMessage = MutableStateFlow<String?>(null)
+    val promoErrorMessage: StateFlow<String?> = _promoErrorMessage.asStateFlow()
+
+    private var isExpiringSubscription = false
+
     private val billingManager = PlayBillingManager(
         context = appContext.applicationContext,
         userId = currentUserId,
         scope = viewModelScope,
         onSubscriptionSynced = { active, validUntil ->
             viewModelScope.launch {
+                if (!active) {
+                    val current = userProfile.value
+                    if (current.usedPromoCode.isNotBlank() &&
+                        current.effectiveSubscriptionExpiresAt() > System.currentTimeMillis()
+                    ) {
+                        return@launch
+                    }
+                }
                 val res = repository.updateSubscriptionStatus(active, validUntil)
                 res.onFailure { err ->
                     _snackbarMessage.value = friendlyFirestoreMessage(err)
@@ -348,6 +379,14 @@ class MarketplaceViewModel(
 
     init {
         retryProfileInitialization(triggerStreamReload = false)
+        viewModelScope.launch {
+            profileState.collect { state ->
+                val loaded = (state as? UiState.Success)?.data ?: return@collect
+                if (loaded.isSubscriptionExpired() && !isExpiringSubscription) {
+                    checkAndExpireSubscriptionIfNeeded()
+                }
+            }
+        }
         viewModelScope.launch {
             threadsState.collect { state ->
                 val threads = (state as? UiState.Success)?.data ?: return@collect
@@ -397,6 +436,7 @@ class MarketplaceViewModel(
                     profileState.first { (it as? UiState.Success)?.data != null }
                 }
                 _profileInitState.value = ProfileInitState.Ready
+                checkAndExpireSubscriptionIfNeeded()
                 runCatching {
                     billingManager.syncExistingSubscriptions(
                         deactivateIfMissing = true,
@@ -411,6 +451,62 @@ class MarketplaceViewModel(
         }
     }
 
+    fun checkAndExpireSubscriptionIfNeeded() {
+        val current = (profileState.value as? UiState.Success)?.data ?: userProfile.value
+        if (current.isSubscriptionExpired() && !isExpiringSubscription) {
+            viewModelScope.launch {
+                isExpiringSubscription = true
+                try {
+                    repository.deactivateExpiredSubscription()
+                } finally {
+                    isExpiringSubscription = false
+                }
+            }
+        }
+    }
+
+    fun redeemPromoCode(code: String) {
+        if (_isPromoBusy.value) return
+        val clean = code.trim().uppercase().filterNot(Char::isWhitespace)
+        if (clean.isEmpty()) {
+            _promoErrorMessage.value = "Въведете промокод."
+            return
+        }
+        viewModelScope.launch {
+            _isPromoBusy.value = true
+            _promoErrorMessage.value = null
+            val res = repository.redeemPromoCode(clean)
+            _isPromoBusy.value = false
+            res.onSuccess { redemption ->
+                val msg = when {
+                    redemption.durationDays in 178L..186L ->
+                        "Промокодът е активиран! Имате пълен достъп за 6 месеца."
+                    redemption.durationDays % 30L == 0L && redemption.durationDays >= 30L -> {
+                        val months = redemption.durationDays / 30L
+                        if (months == 1L) "Промокодът е активиран! Имате пълен достъп за 1 месец."
+                        else "Промокодът е активиран! Имате пълен достъп за $months месеца."
+                    }
+                    else ->
+                        "Промокодът е активиран! Имате пълен достъп за ${redemption.durationDays} дни."
+                }
+                _promoErrorMessage.value = null
+                _snackbarMessage.value = msg
+            }.onFailure { err ->
+                val msg = if (err is PromoCodeException) {
+                    err.message ?: "Невалиден или изчерпан промокод."
+                } else {
+                    friendlyFirestoreMessage(err)
+                }
+                _promoErrorMessage.value = msg
+                _snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun clearPromoError() {
+        _promoErrorMessage.value = null
+    }
+
     fun setActiveChatThreadId(threadId: String?) {
         _activeChatThreadId.value = threadId
         if (threadId != null && _incomingMessageBanner.value?.threadId == threadId) {
@@ -420,6 +516,29 @@ class MarketplaceViewModel(
 
     fun dismissIncomingBanner() {
         _incomingMessageBanner.value = null
+    }
+
+    fun incrementTrialDwellTime(deltaSeconds: Int, isOnProfileRoute: Boolean) {
+        if (deltaSeconds <= 0) return
+        val prefs = trialPromptPrefs.value
+        if (prefs.promptShown || hasActiveSubscription.value || userProfile.value.usedPromoCode.isNotBlank()) {
+            return
+        }
+        viewModelScope.launch {
+            preferencesRepository.addActiveSeconds(currentUserId, deltaSeconds)
+            val updatedSeconds = prefs.activeSeconds + deltaSeconds
+            if (updatedSeconds >= 60 && !isOnProfileRoute && !hasActiveSubscription.value) {
+                _showTrialPromoBanner.value = true
+                preferencesRepository.markTrialPromptShown(currentUserId)
+            }
+        }
+    }
+
+    fun dismissTrialPromoBanner() {
+        _showTrialPromoBanner.value = false
+        viewModelScope.launch {
+            preferencesRepository.markTrialPromptShown(currentUserId)
+        }
     }
 
     fun markThreadAsRead(threadId: String) {
@@ -555,7 +674,7 @@ class MarketplaceViewModel(
 
     fun saveService(
         existingId: String?,
-        ownerCity: String,
+        ownerCities: List<String>,
         ownerPhone: String,
         title: String,
         listingType: ListingType,
@@ -587,11 +706,15 @@ class MarketplaceViewModel(
             }
             _isSaving.value = true
             val effectivePhone = ownerPhone.trim().ifBlank { profile.phone.trim() }
+            val cleanCities = ownerCities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                .ifEmpty { listOf(profile.city.ifBlank { "София" }) }
+            val summaryCity = formatOwnerCitySummary(cleanCities, fallback = profile.city.ifBlank { "София" })
             val res = repository.saveService(
                 existingId = existingId,
                 ownerName = profile.displayName,
                 ownerTitle = profile.headline,
-                ownerCity = ownerCity,
+                ownerCity = summaryCity,
+                ownerCities = cleanCities,
                 ownerPhone = effectivePhone,
                 title = title,
                 listingType = listingType,

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -46,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandCobaltDeep
 import com.example.ui.theme.BrandIndigoSoft
 import com.example.ui.theme.VibrantBluePrimary
+import com.example.ui.theme.VioletTertiary
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -158,17 +163,30 @@ fun VibrantGradientButton(
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
     height: Dp = 52.dp,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = 999.dp,
     gradientColors: List<Color> = emptyList()
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        targetValue = if (isPressed && enabled && !isLoading) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "btn_press_scale"
     )
     val shape = RoundedCornerShape(cornerRadius)
+    val activeColors = if (gradientColors.size >= 2) {
+        gradientColors
+    } else {
+        listOf(VibrantBluePrimary, VioletTertiary)
+    }
+    val brush = if (enabled && !isLoading) {
+        Brush.horizontalGradient(activeColors)
+    } else {
+        Brush.horizontalGradient(activeColors.map { it.copy(alpha = 0.45f) })
+    }
 
     Button(
         onClick = onClick,
@@ -176,53 +194,67 @@ fun VibrantGradientButton(
         interactionSource = interactionSource,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
+            containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
         ),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = if (enabled && !isLoading) 3.dp else 0.dp,
+            pressedElevation = 1.dp,
+            disabledElevation = 0.dp
+        ),
+        contentPadding = PaddingValues(0.dp),
         modifier = modifier
             .scale(scale)
             .height(height)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .background(brush)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center
         ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.2.dp
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = loadingText,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                )
-            } else {
-                if (leadingIcon != null) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.2.dp
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1
-                )
-                if (trailingIcon != null) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = trailingIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = loadingText,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                     )
+                } else {
+                    if (leadingIcon != null) {
+                        Icon(
+                            imageVector = leadingIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1
+                    )
+                    if (trailingIcon != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = trailingIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

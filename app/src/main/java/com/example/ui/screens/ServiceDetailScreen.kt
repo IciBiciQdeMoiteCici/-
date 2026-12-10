@@ -78,6 +78,7 @@ import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
+import com.example.data.remote.resolvedCities
 import com.example.ui.components.Base64Photo
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PhotoLightboxDialog
@@ -424,7 +425,7 @@ fun ServiceDetailScreen(
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = service.ownerCity,
+                                                text = service.resolvedCities().joinToString(", ").ifBlank { service.ownerCity },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -577,10 +578,10 @@ fun ServiceDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isRequest) {
-                                            "Желан срок: ${formatDays(service.basicDays)}"
-                                        } else {
-                                            "Срок за изпълнение: ${formatDays(service.basicDays)}"
+                                        text = when {
+                                            service.basicDays <= 0 -> "Срок: Без срок (постоянна обява)"
+                                            isRequest -> "Желан срок: ${formatDays(service.basicDays)}"
+                                            else -> "Срок за изпълнение: ${formatDays(service.basicDays)}"
                                         },
                                         style = MaterialTheme.typography.labelLarge
                                     )

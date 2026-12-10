@@ -45,6 +45,26 @@ function validServicePayload(ownerId, overrides = {}) {
   };
 }
 
+async function seedUser(uid, overrides = {}) {
+  const now = new Date(Date.now() - 10000);
+  const futureMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("users").doc(uid).set({
+      userId: uid,
+      displayName: "Тест Потребител",
+      city: "София",
+      subscriptionActive: true,
+      subscriptionTrialUntil: futureMs,
+      subscriptionStatus: "active",
+      subscriptionExpiresAt: futureMs,
+      usedPromoCode: "",
+      createdAt: now,
+      updatedAt: now,
+      ...overrides,
+    });
+  });
+}
+
 before(async () => {
   const rules = fs.readFileSync("./firestore.rules", "utf8");
   testEnv = await initializeTestEnvironment({
@@ -102,6 +122,7 @@ test("User profiles isolate PII strictly to owner", async () => {
 });
 
 test("Services: create, active query, owner update, and cross-user denial", async () => {
+  await seedUser(ALICE_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
 
@@ -135,6 +156,8 @@ test("Services: create, active query, owner update, and cross-user denial", asyn
 });
 
 test("Orders: buyer creates, seller progresses, terminal state locks", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
@@ -240,6 +263,17 @@ test("Onboarding fields, OTHER customCategory, and image gallery bounds", async 
     })
   );
 
+  // Grant active subscription so Alice can publish services
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      subscriptionActive: true,
+      subscriptionStatus: "active",
+      subscriptionTrialUntil: Date.now() + 86400000,
+      subscriptionExpiresAt: Date.now() + 86400000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
   // Accept OTHER category with customCategory and galleryImages
   await assertSucceeds(
     aliceDb.collection("services").doc("svc_custom").set(
@@ -262,6 +296,8 @@ test("Onboarding fields, OTHER customCategory, and image gallery bounds", async 
 });
 
 test("ListingType OFFER/REQUEST validation and missing-doc get safety", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
@@ -338,6 +374,8 @@ test("ListingType OFFER/REQUEST validation and missing-doc get safety", async ()
 });
 
 test("Public profiles, ownerPhone on services, and thread unread tracking", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const now = new Date(Date.now() - 5000);
@@ -472,6 +510,8 @@ test("Subscription fields succeed on /users and /publicProfiles while bank card 
 });
 
 test("Profile reviews: 1-5 stars, no self-review, deterministic ID, update, delete, and filtered query", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
@@ -609,6 +649,8 @@ test("Profile reviews: 1-5 stars, no self-review, deterministic ID, update, dele
 });
 
 test("Threads: two-party service completion confirmation and rating prompt state", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
@@ -657,4 +699,188 @@ test("Threads: two-party service completion confirmation and rating prompt state
     })
   );
 });
+
+test("Promo codes: single-use redemption unlocks services/messages and expired/inactive accounts are blocked", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  // Seed promo codes and inactive Alice
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("promo_codes").doc("TEST6M").set({
+      active: true,
+      usedCount: 0,
+      maxUses: 2,
+      durationDays: 180,
+    });
+    await db.collection("promo_codes").doc("EXHAUSTED").set({
+      active: true,
+      usedCount: 5,
+      maxUses: 5,
+      durationDays: 180,
+    });
+    await db.collection("promo_codes").doc("DISABLED").set({
+      active: false,
+      usedCount: 0,
+      maxUses: 10,
+      durationDays: 180,
+    });
+  });
+
+  await seedUser(ALICE_UID, {
+    subscriptionActive: false,
+    subscriptionTrialUntil: 0,
+    subscriptionStatus: "inactive",
+    subscriptionExpiresAt: 0,
+    usedPromoCode: "",
+  });
+
+  // Unauthenticated cannot read or update promo_codes
+  await assertFails(unauthDb.collection("promo_codes").doc("TEST6M").get());
+  await assertFails(unauthDb.collection("promo_codes").doc("TEST6M").update({ usedCount: 1 }));
+
+  // Logged-in user can get promo code doc by ID, cannot list collection or create/delete
+  await assertSucceeds(aliceDb.collection("promo_codes").doc("TEST6M").get());
+  await assertFails(aliceDb.collection("promo_codes").get());
+  await assertFails(aliceDb.collection("promo_codes").doc("TEST6M").delete());
+
+  // Inactive user CANNOT create a listing or start a chat message
+  await assertFails(aliceDb.collection("services").doc("svc_blocked").set(validServicePayload(ALICE_UID)));
+  const threadId = `${ALICE_UID}_${BOB_UID}`;
+  await assertFails(
+    aliceDb.collection("threads").doc(threadId).set({
+      participantUids: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Алиса", [BOB_UID]: "Боб" },
+      serviceTitle: "Ремонт",
+      lastMessage: "Здравейте",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Cannot directly increment promo_codes without redeeming on own user document
+  await assertFails(aliceDb.collection("promo_codes").doc("TEST6M").update({ usedCount: 1 }));
+
+  // Cannot redeem exhausted or inactive promo code
+  const exhaustedBatch = aliceDb.batch();
+  exhaustedBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    subscriptionStatus: "active",
+    subscriptionActive: true,
+    subscriptionExpiresAt: Date.now() + 180 * 86400000,
+    subscriptionTrialUntil: Date.now() + 180 * 86400000,
+    usedPromoCode: "EXHAUSTED",
+    updatedAt: new Date(Date.now() - 1000),
+  });
+  exhaustedBatch.update(aliceDb.collection("promo_codes").doc("EXHAUSTED"), { usedCount: 6 });
+  await assertFails(exhaustedBatch.commit());
+
+  const disabledBatch = aliceDb.batch();
+  disabledBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    subscriptionStatus: "active",
+    subscriptionActive: true,
+    subscriptionExpiresAt: Date.now() + 180 * 86400000,
+    subscriptionTrialUntil: Date.now() + 180 * 86400000,
+    usedPromoCode: "DISABLED",
+    updatedAt: new Date(Date.now() - 1000),
+  });
+  disabledBatch.update(aliceDb.collection("promo_codes").doc("DISABLED"), { usedCount: 1 });
+  await assertFails(disabledBatch.commit());
+
+  // Valid single-use promo redemption batch succeeds!
+  const expiresAt = Date.now() + 180 * 24 * 60 * 60 * 1000;
+  const validBatch = aliceDb.batch();
+  validBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    subscriptionStatus: "active",
+    subscriptionActive: true,
+    subscriptionExpiresAt: expiresAt,
+    subscriptionTrialUntil: expiresAt,
+    usedPromoCode: "TEST6M",
+    updatedAt: new Date(Date.now() - 1000),
+  });
+  validBatch.update(aliceDb.collection("promo_codes").doc("TEST6M"), { usedCount: 1 });
+  await assertSucceeds(validBatch.commit());
+
+  // Now Alice has active access and CAN create a service listing and a thread/message
+  await assertSucceeds(aliceDb.collection("services").doc("svc_unlocked").set(validServicePayload(ALICE_UID)));
+  await assertSucceeds(
+    aliceDb.collection("threads").doc(threadId).set({
+      participantUids: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Алиса", [BOB_UID]: "Боб" },
+      serviceTitle: "Ремонт",
+      lastMessage: "Здравейте, вече имам достъп!",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("threads").doc(threadId).collection("messages").doc("msg_1").set({
+      senderId: ALICE_UID,
+      senderName: "Алиса",
+      participantUids: [ALICE_UID, BOB_UID],
+      text: "Здравейте, вече имам достъп!",
+      createdAt: now,
+    })
+  );
+
+  // Alice CANNOT redeem a promo code a second time on the same account
+  const secondBatch = aliceDb.batch();
+  secondBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    usedPromoCode: "TEST6M",
+    updatedAt: new Date(Date.now() - 500),
+  });
+  secondBatch.update(aliceDb.collection("promo_codes").doc("TEST6M"), { usedCount: 2 });
+  await assertFails(secondBatch.commit());
+
+  // Expired user CANNOT create a listing or message
+  await seedUser(BOB_UID, {
+    subscriptionActive: true,
+    subscriptionTrialUntil: Date.now() - 60000,
+    subscriptionStatus: "active",
+    subscriptionExpiresAt: Date.now() - 60000,
+    usedPromoCode: "TEST6M",
+  });
+  await assertFails(bobDb.collection("services").doc("svc_expired").set(validServicePayload(BOB_UID)));
+  await assertFails(
+    bobDb.collection("threads").doc(threadId).collection("messages").doc("msg_expired").set({
+      senderId: BOB_UID,
+      senderName: "Боб",
+      participantUids: [ALICE_UID, BOB_UID],
+      text: "Изтекъл абонамент",
+      createdAt: now,
+    })
+  );
+});
+
+test("Services support multi-city ownerCities, nationwide scope, and 0-day unlimited deadline", async () => {
+  await seedUser(ALICE_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_multi_city").set(
+      validServicePayload(ALICE_UID, {
+        ownerCity: "София, Пловдив +1",
+        ownerCities: ["София", "Пловдив", "Варна"],
+        basicDays: 0,
+        standardDays: 0,
+        premiumDays: 0,
+      })
+    )
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_nationwide").set(
+      validServicePayload(ALICE_UID, {
+        ownerCity: "Цяла България",
+        ownerCities: ["Цяла България"],
+        basicDays: 0,
+        standardDays: 0,
+        premiumDays: 0,
+      })
+    )
+  );
+});
+
+
 

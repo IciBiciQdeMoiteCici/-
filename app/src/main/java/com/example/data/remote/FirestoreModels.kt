@@ -145,12 +145,31 @@ data class UserProfile(
     val photoUrl: String = "",
     val subscriptionActive: Boolean = false,
     val subscriptionTrialUntil: Long = 0L,
+    val subscriptionStatus: String = "inactive",
+    val subscriptionExpiresAt: Long = 0L,
+    val usedPromoCode: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
-fun UserProfile.hasActiveSubscription(nowMillis: Long = System.currentTimeMillis()): Boolean =
-    subscriptionActive && (subscriptionTrialUntil <= 0L || subscriptionTrialUntil > nowMillis)
+fun UserProfile.effectiveSubscriptionExpiresAt(): Long =
+    maxOf(subscriptionExpiresAt, subscriptionTrialUntil)
+
+fun UserProfile.hasActiveSubscription(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    val markedActive = subscriptionStatus.equals("active", ignoreCase = true) ||
+        (subscriptionActive && subscriptionStatus.isBlank())
+    if (!markedActive) return false
+    val expiresAt = effectiveSubscriptionExpiresAt()
+    return expiresAt > nowMillis
+}
+
+fun UserProfile.isSubscriptionExpired(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    val markedActive = subscriptionStatus.equals("active", ignoreCase = true) ||
+        (subscriptionActive && subscriptionStatus.isBlank())
+    if (!markedActive) return false
+    val expiresAt = effectiveSubscriptionExpiresAt()
+    return expiresAt in 1L..nowMillis
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -160,6 +179,7 @@ data class ServiceListing(
     val ownerName: String = "",
     val ownerTitle: String = "",
     val ownerCity: String = "София",
+    val ownerCities: List<String> = emptyList(),
     val ownerPhone: String = "",
     val title: String = "",
     val listingType: String = ListingType.OFFER.name,
@@ -171,19 +191,43 @@ data class ServiceListing(
     val basicTitle: String = "",
     val basicDesc: String = "",
     val basicPriceBgn: Int = 0,
-    val basicDays: Int = 1,
+    val basicDays: Int = 0,
     val standardTitle: String = "",
     val standardDesc: String = "",
     val standardPriceBgn: Int = 0,
-    val standardDays: Int = 1,
+    val standardDays: Int = 0,
     val premiumTitle: String = "",
     val premiumDesc: String = "",
     val premiumPriceBgn: Int = 0,
-    val premiumDays: Int = 1,
+    val premiumDays: Int = 0,
     val active: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun ServiceListing.resolvedCities(): List<String> =
+    ownerCities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        .ifEmpty { listOfNotNull(ownerCity.trim().takeIf { it.isNotEmpty() }) }
+
+fun ServiceListing.citiesDisplayText(): String =
+    formatOwnerCitySummary(resolvedCities(), fallback = ownerCity.ifBlank { "София" })
+
+fun formatOwnerCitySummary(cities: List<String>, fallback: String = "София"): String {
+    val clean = cities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    return when {
+        clean.isEmpty() -> fallback
+        "Цяла България" in clean -> "Цяла България"
+        clean.size == 1 -> clean.first()
+        clean.size == 2 -> {
+            val joined = clean.joinToString(", ")
+            if (joined.length <= 40) joined else "${clean[0]} +1"
+        }
+        else -> {
+            val two = "${clean[0]}, ${clean[1]} +${clean.size - 2}"
+            if (two.length <= 40) two else "${clean[0]} +${clean.size - 1}"
+        }
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

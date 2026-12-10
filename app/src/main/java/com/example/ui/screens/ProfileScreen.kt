@@ -1,7 +1,19 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +37,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,18 +56,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -64,9 +76,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +95,8 @@ import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
+import com.example.data.remote.effectiveSubscriptionExpiresAt
+import com.example.data.remote.hasActiveSubscription
 import com.example.ui.UiState
 import com.example.ui.components.BULGARIAN_CITIES
 import com.example.ui.components.Base64Photo
@@ -91,6 +109,7 @@ import com.example.ui.components.ProfileReviewsHeaderCard
 import com.example.ui.components.RatingSummaryPill
 import com.example.ui.components.SellerAvatar
 import com.example.ui.components.ServiceListingCard
+import com.example.ui.theme.SuccessGreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -122,9 +141,14 @@ fun ProfileScreen(
         portfolioImages: List<String>
     ) -> Unit,
     isBillingBusy: Boolean,
+    isPromoBusy: Boolean,
+    promoErrorMessage: String?,
     onActivateSubscription: () -> Unit,
     onRefreshSubscription: () -> Unit,
     onManagePlaySubscription: () -> Unit,
+    onRedeemPromoCode: (String) -> Unit,
+    onClearPromoError: () -> Unit,
+    onCheckSubscriptionExpiration: () -> Unit,
     onServiceClick: (String) -> Unit,
     onEditService: (String) -> Unit,
     onDeleteService: (String) -> Unit,
@@ -133,12 +157,17 @@ fun ProfileScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    LaunchedEffect(Unit) {
+        onCheckSubscriptionExpiration()
+    }
+
     var selectedSection by remember { mutableIntStateOf(0) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var deleteCandidateId by remember { mutableStateOf<String?>(null) }
     var previewPhoto by remember { mutableStateOf<String?>(null) }
     var showSubscriptionDialog by remember { mutableStateOf(false) }
+    var promoCodeInput by remember { mutableStateOf("") }
 
     val favoriteServices = remember(allServicesState, favoriteIds) {
         val all = (allServicesState as? UiState.Success)?.data.orEmpty()
@@ -349,15 +378,20 @@ fun ProfileScreen(
             }
 
             item {
-                val nowMillis = System.currentTimeMillis()
-                val isSubscriptionActive = profile.subscriptionActive &&
-                    (profile.subscriptionTrialUntil <= 0L || profile.subscriptionTrialUntil > nowMillis)
-                val formattedRenewalDate = remember(profile.subscriptionTrialUntil) {
-                    if (profile.subscriptionTrialUntil > 0L) {
+                val isSubscriptionActive = profile.hasActiveSubscription()
+                val effectiveExpiresAt = profile.effectiveSubscriptionExpiresAt()
+                val isPromoSubscription = isSubscriptionActive && profile.usedPromoCode.isNotBlank()
+                val formattedRenewalDate = remember(effectiveExpiresAt) {
+                    if (effectiveExpiresAt > 0L) {
                         SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
-                            .format(Date(profile.subscriptionTrialUntil))
+                            .format(Date(effectiveExpiresAt))
                     } else {
                         null
+                    }
+                }
+                LaunchedEffect(isSubscriptionActive) {
+                    if (isSubscriptionActive) {
+                        promoCodeInput = ""
                     }
                 }
                 Card(
@@ -383,16 +417,21 @@ fun ProfileScreen(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (isSubscriptionActive) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    SuccessGreen.copy(alpha = 0.14f)
                                 } else {
                                     MaterialTheme.colorScheme.errorContainer
+                                },
+                                border = if (isSubscriptionActive) {
+                                    BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.35f))
+                                } else {
+                                    null
                                 }
                             ) {
                                 Text(
                                     text = if (isSubscriptionActive) "Активен" else "Неактивен",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (isSubscriptionActive) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                        Color(0xFF047857)
                                     } else {
                                         MaterialTheme.colorScheme.onErrorContainer
                                     },
@@ -404,17 +443,21 @@ fun ProfileScreen(
                         }
 
                         Text(
-                            text = if (isSubscriptionActive) {
-                                if (formattedRenewalDate != null) {
+                            text = when {
+                                isPromoSubscription && formattedRenewalDate != null ->
+                                    "Активен (Промокод) до $formattedRenewalDate"
+                                isPromoSubscription ->
+                                    "Активен (Промокод)"
+                                isSubscriptionActive && formattedRenewalDate != null ->
                                     "Активен за 1 месец (до $formattedRenewalDate) с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
-                                } else {
+                                isSubscriptionActive ->
                                     "Активен за 1 месец с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
-                                }
-                            } else {
-                                "Акаунтът е неактивен по отношение на абонамента (без аванси или автоматично пускане), докато не активирате първия безплатен пробен период или не платите 4,99 € / месец през Google Play."
+                                else ->
+                                    "Акаунтът е неактивен по отношение на абонамента (без аванси или автоматично пускане), докато не активирате първия безплатен пробен период или не платите 4,99 € / месец през Google Play."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isPromoSubscription) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (isPromoSubscription) FontWeight.Medium else FontWeight.Normal
                         )
 
                         Row(
@@ -425,9 +468,9 @@ fun ProfileScreen(
                             if (!isSubscriptionActive) {
                                 Button(
                                     onClick = onActivateSubscription,
-                                    enabled = !isBillingBusy,
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    enabled = !isBillingBusy && !isPromoBusy,
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -453,8 +496,8 @@ fun ProfileScreen(
                             } else {
                                 OutlinedButton(
                                     onClick = onManagePlaySubscription,
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -471,7 +514,8 @@ fun ProfileScreen(
                             TextButton(
                                 onClick = { showSubscriptionDialog = true },
                                 enabled = !isBillingBusy,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("manage_subscription_btn")
@@ -483,51 +527,162 @@ fun ProfileScreen(
                                 )
                             }
                         }
+
+                        AnimatedVisibility(
+                            visible = !isSubscriptionActive,
+                            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                            exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Text(
+                                    text = "Промокод за безплатен достъп",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                OutlinedTextField(
+                                    value = promoCodeInput,
+                                    onValueChange = { raw ->
+                                        val normalized = raw.uppercase().filterNot(Char::isWhitespace).take(40)
+                                        promoCodeInput = normalized
+                                        if (promoErrorMessage != null) {
+                                            onClearPromoError()
+                                        }
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            text = "Въведете промокод (напр. TEST6M)",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    singleLine = true,
+                                    enabled = !isPromoBusy,
+                                    isError = promoErrorMessage != null,
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = KeyboardCapitalization.Characters,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (promoCodeInput.isNotBlank() && !isPromoBusy) {
+                                                onRedeemPromoCode(promoCodeInput)
+                                            }
+                                        }
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("promo_code_input")
+                                )
+                                AnimatedVisibility(visible = promoErrorMessage != null) {
+                                    Text(
+                                        text = promoErrorMessage.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.testTag("promo_code_error")
+                                    )
+                                }
+                                Button(
+                                    onClick = { onRedeemPromoCode(promoCodeInput) },
+                                    enabled = !isPromoBusy && promoCodeInput.isNotBlank(),
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("apply_promo_code_btn")
+                                ) {
+                                    if (isPromoBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Проверка...")
+                                    } else {
+                                        Text("Приложи")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
 
             item {
                 val myCount = (myServicesState as? UiState.Success)?.data?.size ?: 0
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = selectedSection == 0,
-                        onClick = { selectedSection = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(0, 3),
-                        modifier = Modifier.testTag("profile_my_services_tab")
+                val tabItems = listOf(
+                    Triple(0, if (myCount > 0) "Обяви ($myCount)" else "Обяви", "profile_my_services_tab"),
+                    Triple(1, if (favoriteServices.isNotEmpty()) "Любими (${favoriteServices.size})" else "Любими", "profile_favorites_tab"),
+                    Triple(2, if (profileReviews.isNotEmpty()) "Отзиви (${profileReviews.size})" else "Отзиви", "profile_reviews_tab")
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = if (myCount > 0) "Обяви ($myCount)" else "Обяви",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    SegmentedButton(
-                        selected = selectedSection == 1,
-                        onClick = { selectedSection = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(1, 3),
-                        modifier = Modifier.testTag("profile_favorites_tab")
-                    ) {
-                        Text(
-                            text = if (favoriteServices.isNotEmpty()) "Любими (${favoriteServices.size})" else "Любими",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    SegmentedButton(
-                        selected = selectedSection == 2,
-                        onClick = { selectedSection = 2 },
-                        shape = SegmentedButtonDefaults.itemShape(2, 3),
-                        modifier = Modifier.testTag("profile_reviews_tab")
-                    ) {
-                        Text(
-                            text = if (profileReviews.isNotEmpty()) "Отзиви (${profileReviews.size})" else "Отзиви",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        tabItems.forEach { (idx, label, tag) ->
+                            val isSelected = selectedSection == idx
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val isPressed by interactionSource.collectIsPressedAsState()
+                            val scale by animateFloatAsState(
+                                targetValue = if (isPressed) 0.96f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "profile_tab_scale_$idx"
+                            )
+                            val bgColor by animateColorAsState(
+                                targetValue = if (isSelected) Color.White else Color.Transparent,
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "profile_tab_bg_$idx"
+                            )
+                            val fgColor by animateColorAsState(
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "profile_tab_fg_$idx"
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = bgColor,
+                                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) else null,
+                                shadowElevation = if (isSelected) 2.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .scale(scale)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = androidx.compose.material3.ripple(),
+                                        onClick = { selectedSection = idx }
+                                    )
+                                    .testTag(tag)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = fgColor,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -648,7 +803,7 @@ fun ProfileScreen(
                 OutlinedButton(
                     onClick = { showSignOutConfirm = true },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -757,18 +912,20 @@ private fun SubscriptionStatusDialog(
     onRefreshSubscription: () -> Unit,
     onManagePlaySubscription: () -> Unit
 ) {
-    val nowMillis = System.currentTimeMillis()
-    val isSubscriptionActive = profile.subscriptionActive &&
-        (profile.subscriptionTrialUntil <= 0L || profile.subscriptionTrialUntil > nowMillis)
-    val formattedRenewalDate = remember(profile.subscriptionTrialUntil) {
-        if (profile.subscriptionTrialUntil > 0L) {
+    val isSubscriptionActive = profile.hasActiveSubscription()
+    val effectiveExpiresAt = profile.effectiveSubscriptionExpiresAt()
+    val isPromoSubscription = isSubscriptionActive && profile.usedPromoCode.isNotBlank()
+    val formattedRenewalDate = remember(effectiveExpiresAt) {
+        if (effectiveExpiresAt > 0L) {
             SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
-                .format(Date(profile.subscriptionTrialUntil))
+                .format(Date(effectiveExpiresAt))
         } else {
             null
         }
     }
     val statusText = when {
+        isPromoSubscription && formattedRenewalDate != null -> "Активен (Промокод) до $formattedRenewalDate"
+        isPromoSubscription -> "Активен (Промокод)"
         isSubscriptionActive && formattedRenewalDate != null -> "Активен за 1 месец (до $formattedRenewalDate)"
         isSubscriptionActive -> "Активен за 1 месец (4,99 € / месец)"
         else -> "Неактивен абонамент"
@@ -787,7 +944,7 @@ private fun SubscriptionStatusDialog(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (isSubscriptionActive) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        SuccessGreen.copy(alpha = 0.14f)
                     } else {
                         MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
                     },
@@ -800,10 +957,10 @@ private fun SubscriptionStatusDialog(
                         Text(
                             text = statusText,
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isSubscriptionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            color = if (isSubscriptionActive) Color(0xFF047857) else MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Цена: 4,99 € / месец. Докато не активирате първия безплатен пробен период или не платите абонамента, статусът остава неактивен без аванси. След активиране планът се подновява автоматично всеки месец през Google Play, освен ако не го откажете.",
+                            text = "Цена: 4,99 € / месец. Докато не активирате първия безплатен пробен период, не платите абонамента или не приложите промокод, статусът остава неактивен без аванси. След активиране през Google Play планът се подновява автоматично всеки месец, освен ако не го откажете.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

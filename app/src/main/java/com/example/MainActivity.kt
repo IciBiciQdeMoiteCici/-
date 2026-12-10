@@ -18,9 +18,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -50,6 +55,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -62,11 +68,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
@@ -103,6 +111,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,8 +127,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -152,12 +164,13 @@ import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.PublicProfileScreen
 import com.example.ui.screens.ServiceDetailScreen
-import com.example.ui.theme.BrandCobaltDeep
 import com.example.ui.theme.UslugiTheme
 import com.example.ui.theme.VibrantBluePrimary
+import com.example.ui.theme.VioletTertiary
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 
 private sealed class TopTab(
@@ -327,6 +340,8 @@ private fun AuthenticatedMarketplaceApp(
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val isBillingBusy by viewModel.isBillingBusy.collectAsStateWithLifecycle()
+    val isPromoBusy by viewModel.isPromoBusy.collectAsStateWithLifecycle()
+    val promoErrorMessage by viewModel.promoErrorMessage.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -449,7 +464,29 @@ private fun AuthenticatedMarketplaceApp(
     val priceFilter by viewModel.priceFilter.collectAsStateWithLifecycle()
     val listingTypeFilter by viewModel.listingTypeFilter.collectAsStateWithLifecycle()
     val hasActiveSubscription by viewModel.hasActiveSubscription.collectAsStateWithLifecycle()
+    val showTrialPromoBanner by viewModel.showTrialPromoBanner.collectAsStateWithLifecycle()
     var subscriptionPromptMessage by remember { mutableStateOf<String?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestRoute by rememberUpdatedState(currentRoute)
+
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(1000L)
+                viewModel.incrementTrialDwellTime(
+                    deltaSeconds = 1,
+                    isOnProfileRoute = latestRoute == "profile"
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(currentRoute, hasActiveSubscription, showTrialPromoBanner) {
+        if (showTrialPromoBanner && (currentRoute == "profile" || hasActiveSubscription)) {
+            viewModel.dismissTrialPromoBanner()
+        }
+    }
 
     var hasNotificationPermission by remember {
         mutableStateOf(MessageNotificationHelper.hasNotificationPermission(context))
@@ -544,56 +581,45 @@ private fun AuthenticatedMarketplaceApp(
                                     AnimatedContent(
                                         targetState = routeKey,
                                         transitionSpec = {
-                                            (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 })
-                                                .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
+                                            (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.94f))
+                                                .togetherWith(fadeOut(tween(150)))
                                         },
                                         label = "topbar_title_transition"
                                     ) { activeKey ->
-                                        if (activeKey == "home") {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        val (titleText, titleIcon) = when (activeKey) {
+                                            "explore" -> "Каталог" to Icons.Rounded.Explore
+                                            "create" -> "Нова обява" to Icons.Rounded.AddCircle
+                                            "messages" -> "Съобщения" to Icons.Rounded.ChatBubble
+                                            "profile" -> "Профил" to Icons.Rounded.Person
+                                            else -> "УслугиБГ" to Icons.Rounded.HomeRepairService
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                ),
+                                                modifier = Modifier.size(30.dp)
                                             ) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(9.dp),
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-                                                    ),
-                                                    modifier = Modifier.size(28.dp)
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.HomeRepairService,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = titleIcon,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
                                                 }
-                                                Text(
-                                                    text = "УслугиБГ",
-                                                    style = MaterialTheme.typography.titleLarge.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        letterSpacing = (-0.3).sp
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.onBackground
-                                                )
-                                            }
-                                        } else {
-                                            val titleText = when (activeKey) {
-                                                "explore" -> "Каталог"
-                                                "create" -> "Нова обява"
-                                                "messages" -> "Съобщения"
-                                                "profile" -> "Профил"
-                                                else -> "УслугиБГ"
                                             }
                                             Text(
                                                 text = titleText,
                                                 style = MaterialTheme.typography.titleLarge.copy(
                                                     fontWeight = FontWeight.Bold,
-                                                    letterSpacing = (-0.2).sp
+                                                    letterSpacing = (-0.3).sp
                                                 ),
                                                 color = MaterialTheme.colorScheme.onBackground
                                             )
@@ -688,12 +714,13 @@ private fun AuthenticatedMarketplaceApp(
                             val toIdx = topTabIndex(targetState.destination.route)
                             if (fromIdx >= 0 && toIdx >= 0) {
                                 val dir = if (toIdx >= fromIdx) 1 else -1
-                                slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { dir * it / 6 } +
-                                    fadeIn(tween(220))
-                            } else {
-                                slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 } +
+                                slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { dir * it / 5 } +
                                     fadeIn(tween(240)) +
                                     scaleIn(tween(260), initialScale = 0.98f)
+                            } else {
+                                slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 4 } +
+                                    fadeIn(tween(240)) +
+                                    scaleIn(tween(280), initialScale = 0.97f)
                             }
                         },
                         exitTransition = {
@@ -701,21 +728,22 @@ private fun AuthenticatedMarketplaceApp(
                             val toIdx = topTabIndex(targetState.destination.route)
                             if (fromIdx >= 0 && toIdx >= 0) {
                                 val dir = if (toIdx >= fromIdx) 1 else -1
-                                slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -dir * it / 6 } +
-                                    fadeOut(tween(170))
-                            } else {
-                                slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 8 } +
+                                slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -dir * it / 6 } +
                                     fadeOut(tween(180))
+                            } else {
+                                slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 7 } +
+                                    fadeOut(tween(190))
                             }
                         },
                         popEnterTransition = {
-                            slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 6 } +
-                                fadeIn(tween(220))
+                            slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 5 } +
+                                fadeIn(tween(240)) +
+                                scaleIn(tween(260), initialScale = 0.98f)
                         },
                         popExitTransition = {
-                            slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 4 } +
+                            slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 } +
                                 fadeOut(tween(200)) +
-                                scaleOut(tween(240), targetScale = 0.98f)
+                                scaleOut(tween(260), targetScale = 0.97f)
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -777,10 +805,10 @@ private fun AuthenticatedMarketplaceApp(
                                 hasActiveSubscription = hasActiveSubscription,
                                 onOpenSubscription = { navigateTopTab("profile") },
                                 isSaving = isSaving,
-                                onSave = { existingId, city, phone, title, listingType, cat, customCat, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, onReset ->
+                                onSave = { existingId, cities, phone, title, listingType, cat, customCat, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, onReset ->
                                     viewModel.saveService(
                                         existingId = existingId,
-                                        ownerCity = city,
+                                        ownerCities = cities,
                                         ownerPhone = phone,
                                         title = title,
                                         listingType = listingType,
@@ -825,10 +853,10 @@ private fun AuthenticatedMarketplaceApp(
                                 defaultPhone = userProfile.phone,
                                 userCustomServices = userProfile.customServices,
                                 isSaving = isSaving,
-                                onSave = { existingId, city, phone, title, listingType, cat, customCat, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, _ ->
+                                onSave = { existingId, cities, phone, title, listingType, cat, customCat, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, _ ->
                                     viewModel.saveService(
                                         existingId = existingId,
-                                        ownerCity = city,
+                                        ownerCities = cities,
                                         ownerPhone = phone,
                                         title = title,
                                         listingType = listingType,
@@ -888,6 +916,8 @@ private fun AuthenticatedMarketplaceApp(
                                 messagesCount = totalThreadsCount,
                                 onUpdateProfile = viewModel::updateProfile,
                                 isBillingBusy = isBillingBusy,
+                                isPromoBusy = isPromoBusy,
+                                promoErrorMessage = promoErrorMessage,
                                 onActivateSubscription = {
                                     viewModel.startGooglePlaySubscription(context.findActivity())
                                 },
@@ -895,6 +925,9 @@ private fun AuthenticatedMarketplaceApp(
                                 onManagePlaySubscription = {
                                     PlayBillingManager.openManageSubscriptions(context)
                                 },
+                                onRedeemPromoCode = viewModel::redeemPromoCode,
+                                onClearPromoError = viewModel::clearPromoError,
+                                onCheckSubscriptionExpiration = viewModel::checkAndExpireSubscriptionIfNeeded,
                                 onServiceClick = { id -> navController.navigate("service/$id") },
                                 onEditService = { id -> navController.navigate("edit/$id") },
                                 onDeleteService = { id -> viewModel.deleteService(id) },
@@ -1086,6 +1119,18 @@ private fun AuthenticatedMarketplaceApp(
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
+        // One-time animated 1-minute free trial prompt for new users without an active subscription
+        TrialPromoOverlayBanner(
+            visible = showTrialPromoBanner && incomingBanner == null && !hasActiveSubscription && currentRoute != "profile",
+            onGoToProfile = {
+                viewModel.dismissTrialPromoBanner()
+                navController.popBackStack("home", inclusive = false)
+                navigateTopTab("profile")
+            },
+            onDismiss = viewModel::dismissTrialPromoBanner,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
         val promptMsg = subscriptionPromptMessage
         if (promptMsg != null) {
             SubscriptionRequiredDialog(
@@ -1097,6 +1142,148 @@ private fun AuthenticatedMarketplaceApp(
                     navigateTopTab("profile")
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun TrialPromoOverlayBanner(
+    visible: Boolean,
+    onGoToProfile: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "trial_promo_pulse")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.09f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "trial_badge_pulse"
+    )
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        ) { -it } + fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.92f),
+        exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f),
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Surface(
+                onClick = onGoToProfile,
+                shape = RoundedCornerShape(24.dp),
+                color = Color.White,
+                shadowElevation = 14.dp,
+                tonalElevation = 0.dp,
+                border = BorderStroke(
+                    width = 1.5.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(VibrantBluePrimary, VioletTertiary)
+                    )
+                ),
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .testTag("trial_promo_banner")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .scale(pulseScale)
+                                .clip(CircleShape)
+                                .background(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(VibrantBluePrimary, VioletTertiary)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.WorkspacePremium,
+                                contentDescription = "Безплатен пробен период",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Спечели 1 месец безплатен пробен период!",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Можеш да го вземеш, като натиснеш на „Профил“.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("trial_promo_dismiss_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Затвори предложението",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Button(
+                            onClick = onGoToProfile,
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("trial_promo_go_profile_btn")
+                        ) {
+                            Text(
+                                text = "Към Профил",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1245,10 +1432,10 @@ private fun LuxuryFloatingNavBar(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = Color.White,
             tonalElevation = 0.dp,
-            shadowElevation = 12.dp,
+            shadowElevation = 14.dp,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Row(
@@ -1299,8 +1486,8 @@ private fun FloatingNavItem(
 
     val iconScale by animateFloatAsState(
         targetValue = when {
-            isPressed -> 0.90f
-            selected -> 1.06f
+            isPressed -> 0.88f
+            selected -> 1.10f
             else -> 1f
         },
         animationSpec = spring(
@@ -1309,8 +1496,16 @@ private fun FloatingNavItem(
         ),
         label = "nav_scale_${tab.route}"
     )
+    val iconLift by animateDpAsState(
+        targetValue = if (selected) (-1.5).dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "nav_lift_${tab.route}"
+    )
     val indicatorWidth by animateDpAsState(
-        targetValue = if (selected) 20.dp else 0.dp,
+        targetValue = if (selected) 24.dp else 0.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -1346,12 +1541,17 @@ private fun FloatingNavItem(
                 .width(indicatorWidth)
                 .height(3.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(MaterialTheme.colorScheme.primary)
+                .background(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(VibrantBluePrimary, VioletTertiary)
+                    )
+                )
         )
         Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .offset(y = iconLift)
+                .clip(RoundedCornerShape(999.dp))
                 .background(pillColor)
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center
@@ -1416,8 +1616,8 @@ private fun FloatingCreateNavButton(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = when {
-            isPressed -> 0.92f
-            selected -> 1.05f
+            isPressed -> 0.90f
+            selected -> 1.07f
             else -> 1f
         },
         animationSpec = spring(
@@ -1447,12 +1647,12 @@ private fun FloatingCreateNavButton(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 48.dp, height = 34.dp)
+                .size(width = 50.dp, height = 34.dp)
                 .scale(scale)
-                .clip(RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(999.dp))
                 .background(
                     brush = Brush.linearGradient(
-                        colors = listOf(VibrantBluePrimary, BrandCobaltDeep)
+                        colors = listOf(VibrantBluePrimary, VioletTertiary)
                     )
                 )
                 .then(
@@ -1460,7 +1660,7 @@ private fun FloatingCreateNavButton(
                         Modifier.border(
                             width = 2.dp,
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(13.dp)
+                            shape = RoundedCornerShape(999.dp)
                         )
                     } else {
                         Modifier

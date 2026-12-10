@@ -21,10 +21,23 @@
         "photoUrl": { "type": "string" },
         "subscriptionActive": { "type": "boolean" },
         "subscriptionTrialUntil": { "type": "integer" },
+        "subscriptionStatus": { "type": "string" },
+        "subscriptionExpiresAt": { "type": "integer" },
+        "usedPromoCode": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "displayName", "city", "createdAt", "updatedAt"]
+    },
+    "PromoCode": {
+      "description": "Promotional access code allowing single-use free subscription access per account",
+      "properties": {
+        "active": { "type": "boolean" },
+        "usedCount": { "type": "integer" },
+        "maxUses": { "type": "integer" },
+        "durationDays": { "type": "integer" }
+      },
+      "required": ["active", "usedCount", "maxUses", "durationDays"]
     },
     "ServiceListing": {
       "description": "Real user-published service listing with standard or custom category, photos, and 3 pricing tiers",
@@ -33,6 +46,7 @@
         "ownerName": { "type": "string" },
         "ownerTitle": { "type": "string" },
         "ownerCity": { "type": "string" },
+        "ownerCities": { "type": "array", "items": { "type": "string" } },
         "ownerPhone": { "type": "string" },
         "title": { "type": "string" },
         "listingType": { "type": "string" },
@@ -155,6 +169,7 @@
   "firestore": {
     "/users/{userId}": { "schema": "UserProfile", "description": "Private user profile document" },
     "/publicProfiles/{userId}": { "schema": "UserProfile", "description": "Public marketplace profile viewable from listings" },
+    "/promo_codes/{code}": { "schema": "PromoCode", "description": "Promotional access codes" },
     "/users/{userId}/favorites/{serviceId}": { "schema": "Favorite", "description": "Saved favorite services" },
     "/services/{serviceId}": { "schema": "ServiceListing", "description": "Published service listings" },
     "/services/{serviceId}/reviews/{reviewId}": { "schema": "Review", "description": "Service reviews" },

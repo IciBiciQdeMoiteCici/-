@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Code
@@ -41,8 +42,10 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -75,6 +78,7 @@ import com.example.data.remote.ListingType
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserRatingSummary
+import com.example.data.remote.citiesDisplayText
 import com.example.ui.ListingTypeFilter
 import com.example.ui.theme.RatingGold
 import com.example.ui.theme.RoseAccent
@@ -111,7 +115,11 @@ fun categoryAccentColor(category: ServiceCategory): Color = MaterialTheme.colorS
 @Composable
 fun categorySecondaryColor(category: ServiceCategory): Color = MaterialTheme.colorScheme.tertiary
 
-fun formatDays(days: Int): String = if (days == 1) "1 ден" else "$days дни"
+fun formatDays(days: Int): String = when {
+    days <= 0 -> "Без срок"
+    days == 1 -> "1 ден"
+    else -> "$days дни"
+}
 
 fun sanitizeDialNumber(raw: String): String =
     raw.trim().filter { it.isDigit() || it == '+' }
@@ -135,7 +143,7 @@ fun ListingTypeSegmentedFilter(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(999.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth()
@@ -143,11 +151,18 @@ fun ListingTypeSegmentedFilter(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             ListingTypeFilter.entries.forEach { option ->
                 val isSelected = selected == option
+                val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = if (isPressed) 0.96f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "filter_pill_scale_${option.name}"
+                )
                 val bgColor by animateColorAsState(
                     targetValue = if (isSelected) Color.White else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -158,22 +173,44 @@ fun ListingTypeSegmentedFilter(
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "filter_pill_fg_${option.name}"
                 )
+                val optionIcon = when (option) {
+                    ListingTypeFilter.ALL -> Icons.Filled.Apps
+                    ListingTypeFilter.OFFER -> Icons.Filled.WorkOutline
+                    ListingTypeFilter.REQUEST -> Icons.Filled.Search
+                }
                 Surface(
-                    shape = RoundedCornerShape(11.dp),
+                    shape = RoundedCornerShape(999.dp),
                     color = bgColor,
-                    shadowElevation = if (isSelected) 1.5.dp else 0.dp,
+                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) else null,
+                    shadowElevation = if (isSelected) 2.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .clickable { onSelect(option) }
+                        .scale(scale)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = { onSelect(option) }
+                        )
                         .testTag("listing_type_filter_${option.name}")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = optionIcon,
+                            contentDescription = null,
+                            tint = fgColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = option.label,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = fgColor,
                             maxLines = 1,
@@ -546,7 +583,7 @@ fun ServiceListingCard(
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
-                                    text = "${service.ownerCity} · ${formatDays(service.basicDays)}",
+                                    text = "${service.citiesDisplayText()} · ${formatDays(service.basicDays)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -559,14 +596,15 @@ fun ServiceListingCard(
                     Spacer(modifier = Modifier.width(10.dp))
 
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
                     ) {
                         Text(
                             text = if (isRequest) "Бюджет ${service.basicPriceBgn} €" else "${service.basicPriceBgn} €",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -679,14 +717,23 @@ fun GoogleSignInActionButton(
     outlined: Boolean = false,
     label: String = "Вход с Google"
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !isLoading) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "google_btn_scale"
+    )
     if (outlined) {
         OutlinedButton(
             onClick = onClick,
             enabled = !isLoading,
+            interactionSource = interactionSource,
             modifier = modifier
+                .scale(scale)
                 .minimumInteractiveComponentSize()
                 .testTag("google_signin_button"),
-            shape = MaterialTheme.shapes.medium
+            shape = RoundedCornerShape(999.dp)
         ) {
             if (isLoading) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -700,10 +747,12 @@ fun GoogleSignInActionButton(
         Button(
             onClick = onClick,
             enabled = !isLoading,
+            interactionSource = interactionSource,
             modifier = modifier
+                .scale(scale)
                 .minimumInteractiveComponentSize()
                 .testTag("google_signin_button"),
-            shape = MaterialTheme.shapes.medium,
+            shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
             if (isLoading) {

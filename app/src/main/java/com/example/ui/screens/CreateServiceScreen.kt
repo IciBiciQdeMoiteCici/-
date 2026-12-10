@@ -5,16 +5,20 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,9 +42,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -54,6 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -73,10 +85,15 @@ import androidx.compose.ui.unit.dp
 import com.example.data.remote.ListingType
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
+import com.example.data.remote.resolvedCities
 import com.example.ui.components.BULGARIAN_CITIES
 import com.example.ui.components.PhotoPickerSection
 import com.example.ui.components.VibrantGradientButton
 import com.example.ui.components.categoryIcon
+import com.example.ui.components.formatDays
+import com.example.ui.theme.SuccessGreen
+
+private const val NATIONWIDE_LABEL = "Цяла България"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -90,7 +107,7 @@ fun CreateServiceScreen(
     isSaving: Boolean,
     onSave: (
         existingId: String?,
-        ownerCity: String,
+        ownerCities: List<String>,
         ownerPhone: String,
         title: String,
         listingType: ListingType,
@@ -180,10 +197,13 @@ fun CreateServiceScreen(
         return
     }
 
-    val initialCity = remember(defaultCity, editingService?.id) {
-        editingService?.ownerCity?.takeIf { it.isNotBlank() }
-            ?: defaultCity.takeIf { it != "Всички градове" }
-            ?: "София"
+    val initialCities = remember(defaultCity, editingService?.id) {
+        val existing = editingService?.resolvedCities().orEmpty()
+        when {
+            existing.isNotEmpty() -> existing
+            defaultCity.isNotBlank() && defaultCity != "Всички градове" -> listOf(defaultCity)
+            else -> listOf("София")
+        }
     }
     val initialPhone = remember(defaultPhone, editingService?.id) {
         editingService?.ownerPhone?.takeIf { it.isNotBlank() }
@@ -198,14 +218,17 @@ fun CreateServiceScreen(
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(ServiceCategory.CONSTRUCTION) }
     var customCategory by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf(initialCity) }
+    var isNationwide by remember(editingService?.id) { mutableStateOf(NATIONWIDE_LABEL in initialCities) }
+    var selectedCities by remember(editingService?.id) {
+        mutableStateOf(if (NATIONWIDE_LABEL in initialCities) emptyList() else initialCities)
+    }
     var contactPhone by remember(initialPhone) { mutableStateOf(initialPhone) }
     var description by remember { mutableStateOf("") }
     var tagsInput by remember { mutableStateOf("") }
     var galleryImages by remember { mutableStateOf<List<String>>(emptyList()) }
 
     var basicPrice by remember { mutableStateOf("50") }
-    var basicDays by remember { mutableStateOf("2") }
+    var basicDays by remember { mutableStateOf("") }
 
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -215,13 +238,15 @@ fun CreateServiceScreen(
             title = editingService.title
             category = ServiceCategory.fromKey(editingService.category)
             customCategory = editingService.customCategory
-            city = editingService.ownerCity.ifBlank { "София" }
+            val existingCities = editingService.resolvedCities()
+            isNationwide = NATIONWIDE_LABEL in existingCities
+            selectedCities = if (isNationwide) emptyList() else existingCities.ifEmpty { listOf("София") }
             contactPhone = editingService.ownerPhone.ifBlank { defaultPhone.trim() }
             description = editingService.description
             tagsInput = editingService.tags.joinToString(", ")
             galleryImages = editingService.galleryImages
             basicPrice = editingService.basicPriceBgn.toString()
-            basicDays = editingService.basicDays.toString()
+            basicDays = if (editingService.basicDays > 0) editingService.basicDays.toString() else ""
         }
     }
 
@@ -343,10 +368,11 @@ fun CreateServiceScreen(
                                     category = cat
                                     validationError = null
                                 },
+                                shape = RoundedCornerShape(999.dp),
                                 label = { Text(cat.shortName) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = categoryIcon(cat),
+                                        imageVector = if (selected) Icons.Filled.Check else categoryIcon(cat),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -394,14 +420,197 @@ fun CreateServiceScreen(
                         }
                     }
 
-                    Text("Град", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(publishCities, key = { it }) { itemCity ->
-                            FilterChip(
-                                selected = city == itemCity,
-                                onClick = { city = itemCity },
-                                label = { Text(itemCity) }
+                    Text("Град / Обхват", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    // Prominent Nationwide toggle pill
+                    val nationwideInteraction = remember { MutableInteractionSource() }
+                    val nationwidePressed by nationwideInteraction.collectIsPressedAsState()
+                    val nationwideScale by animateFloatAsState(
+                        targetValue = if (nationwidePressed) 0.96f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        label = "nationwide_scale"
+                    )
+                    val nationwideBg by animateColorAsState(
+                        targetValue = if (isNationwide) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "nationwide_bg"
+                    )
+                    val nationwideFg by animateColorAsState(
+                        targetValue = if (isNationwide) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "nationwide_fg"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = nationwideBg,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isNationwide) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        shadowElevation = if (isNationwide) 3.dp else 0.dp,
+                        modifier = Modifier
+                            .scale(nationwideScale)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(
+                                interactionSource = nationwideInteraction,
+                                indication = androidx.compose.material3.ripple(),
+                                onClick = {
+                                    isNationwide = !isNationwide
+                                    if (isNationwide) {
+                                        selectedCities = emptyList()
+                                    }
+                                    validationError = null
+                                }
                             )
+                            .testTag("create_city_nationwide")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isNationwide) Icons.Filled.CheckCircle else Icons.Filled.Public,
+                                contentDescription = null,
+                                tint = if (isNationwide) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = NATIONWIDE_LABEL,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isNationwide) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = nationwideFg
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        publishCities.forEach { itemCity ->
+                            val selected = !isNationwide && itemCity in selectedCities
+                            val chipBg by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                label = "city_chip_bg_$itemCity"
+                            )
+                            val chipFg by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                label = "city_chip_fg_$itemCity"
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = chipBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                shadowElevation = if (selected) 2.dp else 0.dp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        isNationwide = false
+                                        selectedCities = if (itemCity in selectedCities) {
+                                            selectedCities - itemCity
+                                        } else {
+                                            selectedCities + itemCity
+                                        }
+                                        validationError = null
+                                    }
+                                    .testTag("create_city_$itemCity")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) Icons.Filled.Check else Icons.Filled.LocationOn,
+                                        contentDescription = null,
+                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = itemCity,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = chipFg
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isNationwide || selectedCities.isNotEmpty(),
+                        enter = expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)) + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("create_selected_cities_summary")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isNationwide) {
+                                        "Избрано: $NATIONWIDE_LABEL"
+                                    } else {
+                                        "Избрани: ${selectedCities.joinToString(", ")}"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val removable = if (isNationwide) listOf(NATIONWIDE_LABEL) else selectedCities
+                                    removable.forEach { chosen ->
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color.White,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable {
+                                                    if (chosen == NATIONWIDE_LABEL) {
+                                                        isNationwide = false
+                                                    } else {
+                                                        selectedCities = selectedCities - chosen
+                                                    }
+                                                }
+                                                .testTag("remove_city_$chosen")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = chosen,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = "Премахни $chosen",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -462,11 +671,12 @@ fun CreateServiceScreen(
                 }
             }
 
-            // Primary Price/Budget & Deadline Card
+            // Primary Price/Budget & Optional Deadline Card
             item {
+                val parsedDaysPreview = basicDays.trim().toIntOrNull() ?: 0
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
                 ) {
@@ -475,7 +685,7 @@ fun CreateServiceScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = if (isRequest) "Бюджет и желан срок" else "Цена и срок",
+                            text = if (isRequest) "Бюджет и срок (по избор)" else "Цена и срок (по избор)",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Row(
@@ -488,7 +698,7 @@ fun CreateServiceScreen(
                                 label = { Text(if (isRequest) "Бюджет (€)" else "Цена (€)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("basic_price_input")
@@ -497,13 +707,74 @@ fun CreateServiceScreen(
                                 value = basicDays,
                                 onValueChange = { basicDays = it.filter(Char::isDigit).take(3); validationError = null },
                                 label = { Text(if (isRequest) "Желан срок (дни)" else "Срок (дни)") },
+                                placeholder = { Text("Без срок") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                trailingIcon = {
+                                    if (basicDays.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { basicDays = "" },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Close,
+                                                contentDescription = "Направи без срок",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("basic_days_input")
                             )
+                        }
+
+                        AnimatedContent(
+                            targetState = parsedDaysPreview > 0,
+                            transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
+                            label = "deadline_status_badge"
+                        ) { hasExplicitDays ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (hasExplicitDays) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                } else {
+                                    SuccessGreen.copy(alpha = 0.12f)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (hasExplicitDays) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    } else {
+                                        SuccessGreen.copy(alpha = 0.30f)
+                                    }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (hasExplicitDays) Icons.Filled.Schedule else Icons.Filled.AllInclusive,
+                                        contentDescription = null,
+                                        tint = if (hasExplicitDays) MaterialTheme.colorScheme.primary else Color(0xFF047857),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (hasExplicitDays) {
+                                            "Зададен срок: ${formatDays(parsedDaysPreview)} (изчистете за постоянна обява)"
+                                        } else {
+                                            "Без срок (постоянна обява) — остава активна неограничено"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        color = if (hasExplicitDays) MaterialTheme.colorScheme.onSurface else Color(0xFF047857)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -558,13 +829,16 @@ fun CreateServiceScreen(
                         val cleanDesc = description.trim()
                         val cleanCustomCat = if (category == ServiceCategory.OTHER) customCategory.trim() else ""
                         val bPrice = basicPrice.toIntOrNull() ?: 0
-                        val bDays = basicDays.toIntOrNull() ?: 0
+                        val bDays = basicDays.trim().toIntOrNull() ?: 0
+                        val effectiveCities = if (isNationwide) listOf(NATIONWIDE_LABEL) else selectedCities
 
                         when {
                             cleanTitle.length < 5 ->
                                 validationError = "Заглавието трябва да е поне 5 символа."
                             category == ServiceCategory.OTHER && cleanCustomCat.length < 2 ->
                                 validationError = "Въведете име за категорията (поне 2 символа)."
+                            effectiveCities.isEmpty() ->
+                                validationError = "Изберете поне един град или „Цяла България“."
                             cleanDesc.length < 10 ->
                                 validationError = "Описанието трябва да е поне 10 символа."
                             bPrice !in 1..100000 ->
@@ -573,8 +847,8 @@ fun CreateServiceScreen(
                                 } else {
                                     "Цената трябва да е между 1 € и 100 000 €."
                                 }
-                            bDays !in 1..365 ->
-                                validationError = "Срокът трябва да е между 1 и 365 дни."
+                            basicDays.isNotBlank() && bDays !in 0..365 ->
+                                validationError = "Срокът може да е между 1 и 365 дни или празно за без срок."
                             else -> {
                                 val parsedTags = tagsInput.split(",")
                                     .map { it.trim() }
@@ -584,7 +858,7 @@ fun CreateServiceScreen(
                                 val summary = if (isRequest) "Бюджет и желан срок по заявката" else "Цена и срок за изпълнение"
                                 onSave(
                                     editingService?.id,
-                                    city,
+                                    effectiveCities,
                                     contactPhone.trim().ifBlank { defaultPhone.trim() },
                                     cleanTitle,
                                     listingType,
@@ -613,7 +887,7 @@ fun CreateServiceScreen(
                                         customCategory = ""
                                         galleryImages = emptyList()
                                         basicPrice = "50"
-                                        basicDays = "2"
+                                        basicDays = ""
                                     }
                                 }
                             }
@@ -623,8 +897,8 @@ fun CreateServiceScreen(
                     isLoading = isSaving,
                     loadingText = "Публикуване...",
                     leadingIcon = Icons.Filled.Check,
-                    height = 52.dp,
-                    cornerRadius = 14.dp,
+                    height = 54.dp,
+                    cornerRadius = 18.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("publish_service_btn")
@@ -641,7 +915,7 @@ private fun ListingTypeSectionSwitcher(
     onSelect: (ListingType) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(999.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
@@ -682,6 +956,13 @@ private fun SectionSwitchPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "section_pill_scale"
+    )
     val containerColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -693,15 +974,16 @@ private fun SectionSwitchPill(
         label = "section_pill_fg"
     )
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(999.dp),
         color = containerColor,
-        shadowElevation = if (selected) 2.dp else 0.dp,
+        shadowElevation = if (selected) 3.dp else 0.dp,
         modifier = modifier
+            .scale(scale)
             .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(999.dp))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
                 onClick = onClick
             )
     ) {

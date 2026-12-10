@@ -20,6 +20,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
+class PromoCodeException(message: String) : IllegalStateException(message)
+
+data class PromoRedemptionResult(
+    val durationDays: Long,
+    val expiresAtMillis: Long
+)
+
 class FirestoreMarketplaceRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
@@ -297,18 +304,36 @@ class FirestoreMarketplaceRepository(
                     "onboardingCompleted" to false,
                     "photoUrl" to (user.photoUrl?.toString()?.take(500) ?: ""),
                     "subscriptionActive" to false,
-                    "subscriptionTrialUntil" to 0L
+                    "subscriptionTrialUntil" to 0L,
+                    "subscriptionStatus" to "inactive",
+                    "subscriptionExpiresAt" to 0L
                 )
-                val payload = baseFields + mapOf(
+                val userCreatePayload = baseFields + mapOf(
                     "userId" to uid,
+                    "usedPromoCode" to "",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                docRef.set(payload).await()
+                docRef.set(userCreatePayload).await()
                 syncPublicProfile(uid, baseFields + ("updatedAt" to FieldValue.serverTimestamp()), baseFields)
             } else {
                 val existing = snap.toObject(UserProfile::class.java)
                 if (existing != null) {
+                    val expired = existing.isSubscriptionExpired()
+                    val effectiveActive = if (expired) false else existing.hasActiveSubscription()
+                    val effectiveStatus = if (effectiveActive) "active" else "inactive"
+                    val effectiveExpiresAt = existing.effectiveSubscriptionExpiresAt()
+                    if (expired) {
+                        runCatching {
+                            docRef.update(
+                                mapOf(
+                                    "subscriptionStatus" to "inactive",
+                                    "subscriptionActive" to false,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        }
+                    }
                     val existingFields = mapOf(
                         "displayName" to existing.displayName.take(60).let { if (it.length < 2) safeName else it },
                         "headline" to existing.headline.take(100),
@@ -325,8 +350,10 @@ class FirestoreMarketplaceRepository(
                         "portfolioImages" to existing.portfolioImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4),
                         "onboardingCompleted" to existing.onboardingCompleted,
                         "photoUrl" to existing.photoUrl.take(500),
-                        "subscriptionActive" to existing.subscriptionActive,
-                        "subscriptionTrialUntil" to existing.subscriptionTrialUntil.coerceAtLeast(0L)
+                        "subscriptionActive" to effectiveActive,
+                        "subscriptionTrialUntil" to existing.subscriptionTrialUntil.coerceAtLeast(0L),
+                        "subscriptionStatus" to effectiveStatus,
+                        "subscriptionExpiresAt" to effectiveExpiresAt.coerceAtLeast(0L)
                     )
                     syncPublicProfile(uid, existingFields + ("updatedAt" to FieldValue.serverTimestamp()), existingFields)
                 }
@@ -416,6 +443,8 @@ class FirestoreMarketplaceRepository(
             val updateFields = mapOf(
                 "subscriptionActive" to active,
                 "subscriptionTrialUntil" to resolvedUntil,
+                "subscriptionStatus" to if (active) "active" else "inactive",
+                "subscriptionExpiresAt" to resolvedUntil,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             val docRef = db.collection("users").document(uid)
@@ -427,6 +456,104 @@ class FirestoreMarketplaceRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun deactivateExpiredSubscription(): Result<Unit> {
+        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
+        val path = "users/$uidPreview"
+        return try {
+            val uid = requireUserId()
+            val updateFields = mapOf(
+                "subscriptionActive" to false,
+                "subscriptionStatus" to "inactive",
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("users").document(uid).update(updateFields).await()
+            syncPublicProfile(uid, updateFields)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun redeemPromoCode(rawCode: String): Result<PromoRedemptionResult> {
+        val code = rawCode.trim().uppercase().filterNot(Char::isWhitespace)
+        if (code.isEmpty()) {
+            return Result.failure(PromoCodeException("Въведете промокод."))
+        }
+        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
+        val path = "promo_codes/$code"
+        return try {
+            val uid = requireUserId()
+            val userRef = db.collection("users").document(uid)
+            val promoRef = db.collection("promo_codes").document(code)
+
+            val result = db.runTransaction { transaction ->
+                val userSnap = transaction.get(userRef)
+                val promoSnap = transaction.get(promoRef)
+
+                val existingPromo = userSnap.getString("usedPromoCode")?.trim().orEmpty()
+                if (existingPromo.isNotEmpty()) {
+                    throw PromoCodeException("Вече сте използвали промокод за този акаунт.")
+                }
+
+                val isActive = promoSnap.getBoolean("active") == true
+                val usedCount = (promoSnap.get("usedCount") as? Number)?.toLong() ?: -1L
+                val maxUses = (promoSnap.get("maxUses") as? Number)?.toLong() ?: 0L
+                val durationDays = (promoSnap.get("durationDays") as? Number)?.toLong() ?: 0L
+
+                if (!promoSnap.exists() || !isActive || usedCount < 0L || maxUses <= 0L || usedCount >= maxUses || durationDays <= 0L) {
+                    throw PromoCodeException("Невалиден или изчерпан промокод.")
+                }
+
+                val expiresAtMillis = System.currentTimeMillis() + durationDays * 24L * 60L * 60L * 1000L
+
+                transaction.update(
+                    userRef,
+                    mapOf(
+                        "subscriptionStatus" to "active",
+                        "subscriptionActive" to true,
+                        "subscriptionExpiresAt" to expiresAtMillis,
+                        "subscriptionTrialUntil" to expiresAtMillis,
+                        "usedPromoCode" to code,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                transaction.update(
+                    promoRef,
+                    mapOf("usedCount" to usedCount + 1L)
+                )
+
+                PromoRedemptionResult(durationDays = durationDays, expiresAtMillis = expiresAtMillis)
+            }.await()
+
+            syncPublicProfile(
+                uid = uid,
+                mutableFields = mapOf(
+                    "subscriptionStatus" to "active",
+                    "subscriptionActive" to true,
+                    "subscriptionExpiresAt" to result.expiresAtMillis,
+                    "subscriptionTrialUntil" to result.expiresAtMillis,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            Result.success(result)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val promoError = generateSequence(e as Throwable) { it.cause }
+                .filterIsInstance<PromoCodeException>()
+                .firstOrNull()
+            if (promoError != null) {
+                Result.failure(promoError)
+            } else {
+                handleFirestoreError(e, OperationType.WRITE, path)
+                Result.failure(e)
+            }
         }
     }
 
@@ -491,6 +618,7 @@ class FirestoreMarketplaceRepository(
         ownerName: String,
         ownerTitle: String,
         ownerCity: String,
+        ownerCities: List<String> = emptyList(),
         ownerPhone: String,
         title: String,
         listingType: ListingType = ListingType.OFFER,
@@ -528,13 +656,16 @@ class FirestoreMarketplaceRepository(
             val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.take(10)
             val cleanImages = galleryImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4)
             val cleanOwnerName = ownerName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
-            val cleanCity = ownerCity.trim().take(40).ifEmpty { "София" }
+            val cleanCities = ownerCities.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(20)
+                .ifEmpty { listOf(ownerCity.trim().take(40).ifEmpty { "София" }) }
+            val cleanCity = formatOwnerCitySummary(cleanCities, fallback = ownerCity.trim().take(40).ifEmpty { "София" })
             val cleanOwnerPhone = ownerPhone.trim().take(30)
 
             val mutableFields = mapOf(
                 "ownerName" to cleanOwnerName,
                 "ownerTitle" to ownerTitle.trim().take(100),
                 "ownerCity" to cleanCity,
+                "ownerCities" to cleanCities,
                 "ownerPhone" to cleanOwnerPhone,
                 "title" to cleanTitle,
                 "listingType" to listingType.name,
@@ -546,15 +677,15 @@ class FirestoreMarketplaceRepository(
                 "basicTitle" to basicTitle.trim().take(60).ifEmpty { "Базов" },
                 "basicDesc" to basicDesc.trim().take(300).ifEmpty { "Базов пакет" },
                 "basicPriceBgn" to basicPriceBgn.coerceIn(1, 100000),
-                "basicDays" to basicDays.coerceIn(1, 365),
+                "basicDays" to basicDays.coerceIn(0, 365),
                 "standardTitle" to standardTitle.trim().take(60).ifEmpty { "Стандартен" },
                 "standardDesc" to standardDesc.trim().take(300).ifEmpty { "Стандартен пакет" },
                 "standardPriceBgn" to standardPriceBgn.coerceIn(1, 100000),
-                "standardDays" to standardDays.coerceIn(1, 365),
+                "standardDays" to standardDays.coerceIn(0, 365),
                 "premiumTitle" to premiumTitle.trim().take(60).ifEmpty { "Премиум" },
                 "premiumDesc" to premiumDesc.trim().take(300).ifEmpty { "Премиум пакет" },
                 "premiumPriceBgn" to premiumPriceBgn.coerceIn(1, 100000),
-                "premiumDays" to premiumDays.coerceIn(1, 365),
+                "premiumDays" to premiumDays.coerceIn(0, 365),
                 "active" to true,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
