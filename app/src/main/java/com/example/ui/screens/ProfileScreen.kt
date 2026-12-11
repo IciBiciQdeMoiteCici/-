@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WorkOutline
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -109,6 +110,7 @@ import com.example.ui.components.ProfileReviewsHeaderCard
 import com.example.ui.components.RatingSummaryPill
 import com.example.ui.components.SellerAvatar
 import com.example.ui.components.ServiceListingCard
+import com.example.ui.components.VibrantGradientButton
 import com.example.ui.theme.SuccessGreen
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -406,9 +408,27 @@ fun ProfileScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSubscriptionActive) {
+                                    SuccessGreen.copy(alpha = 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.WorkspacePremium,
+                                        contentDescription = null,
+                                        tint = if (isSubscriptionActive) Color(0xFF047857) else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                             Text(
                                 text = "Абонамент (4,99 € / месец)",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -445,15 +465,15 @@ fun ProfileScreen(
                         Text(
                             text = when {
                                 isPromoSubscription && formattedRenewalDate != null ->
-                                    "Активен (Промокод) до $formattedRenewalDate"
+                                    "Активен с промокод до $formattedRenewalDate."
                                 isPromoSubscription ->
-                                    "Активен (Промокод)"
+                                    "Активен с промокод."
                                 isSubscriptionActive && formattedRenewalDate != null ->
-                                    "Активен за 1 месец (до $formattedRenewalDate) с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
+                                    "Абонаментът е активен до $formattedRenewalDate."
                                 isSubscriptionActive ->
-                                    "Активен за 1 месец с автоматично подновяване след 1 месец през Google Play, освен ако не е отказан."
+                                    "Абонаментът ви е активен."
                                 else ->
-                                    "Акаунтът е неактивен по отношение на абонамента (без аванси или автоматично пускане), докато не активирате първия безплатен пробен период или не платите 4,99 € / месец през Google Play."
+                                    "Активирайте абонамент или пробен период за публикуване и чат."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isPromoSubscription) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -466,40 +486,25 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (!isSubscriptionActive) {
-                                Button(
+                                VibrantGradientButton(
+                                    text = "Активирай / Пробен период",
                                     onClick = onActivateSubscription,
                                     enabled = !isBillingBusy && !isPromoBusy,
-                                    shape = RoundedCornerShape(999.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    isLoading = isBillingBusy,
+                                    loadingText = "Свързване...",
+                                    height = 48.dp,
+                                    cornerRadius = 999.dp,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
+                                        .weight(1.65f)
                                         .testTag("activate_subscription_btn")
-                                ) {
-                                    if (isBillingBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Свързване...")
-                                    } else {
-                                        Text(
-                                            text = "Активирай / Пробен период",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 2
-                                        )
-                                    }
-                                }
+                                )
                             } else {
                                 OutlinedButton(
                                     onClick = onManagePlaySubscription,
                                     shape = RoundedCornerShape(999.dp),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .weight(1.65f)
                                         .heightIn(min = 48.dp)
                                         .testTag("manage_play_subscription_btn")
                                 ) {
@@ -511,12 +516,14 @@ fun ProfileScreen(
                                     )
                                 }
                             }
-                            TextButton(
+                            OutlinedButton(
                                 onClick = { showSubscriptionDialog = true },
                                 enabled = !isBillingBusy,
                                 shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
+                                    .weight(0.85f)
                                     .heightIn(min = 48.dp)
                                     .testTag("manage_subscription_btn")
                             ) {
@@ -551,7 +558,7 @@ fun ProfileScreen(
                                     },
                                     placeholder = {
                                         Text(
-                                            text = "Въведете промокод (напр. TEST6M)",
+                                            text = "Въведете промокод",
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -668,13 +675,14 @@ fun ProfileScreen(
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 2.dp)
                                 ) {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            fontSize = 12.5.sp
+                                            fontSize = 12.sp,
+                                            letterSpacing = (-0.15).sp
                                         ),
                                         color = fgColor,
                                         maxLines = 1,
@@ -706,7 +714,7 @@ fun ProfileScreen(
                                 EmptyStateCard(
                                     icon = Icons.Filled.WorkOutline,
                                     title = "Нямате публикувани обяви",
-                                    subtitle = "Създайте своя обява и започнете да приемате реални поръчки от клиенти.",
+                                    subtitle = "Публикувайте първата си услуга или заявка.",
                                     actionLabel = "Публикувай услуга",
                                     onAction = onNavigateToCreate
                                 )
@@ -755,7 +763,7 @@ fun ProfileScreen(
                         EmptyStateCard(
                             icon = Icons.Filled.FavoriteBorder,
                             title = "Нямате запазени любими обяви",
-                            subtitle = "Натиснете сърцето върху харесана услуга, за да я намирате бързо тук."
+                            subtitle = "Запазените обяви се появяват тук."
                         )
                     }
                 } else {
@@ -785,7 +793,7 @@ fun ProfileScreen(
                         EmptyStateCard(
                             icon = Icons.Filled.RateReview,
                             title = "Все още нямате отзиви",
-                            subtitle = "Клиентите и изпълнителите могат да оставят оценка от 1 до 5 звезди за вашата коректност и работа."
+                            subtitle = "Оценките от завършени поръчки се появяват тук."
                         )
                     }
                 } else {
@@ -961,7 +969,11 @@ private fun SubscriptionStatusDialog(
                             color = if (isSubscriptionActive) Color(0xFF047857) else MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Цена: 4,99 € / месец. Докато не активирате първия безплатен пробен период, не платите абонамента или не приложите промокод, статусът остава неактивен без аванси. След активиране през Google Play планът се подновява автоматично всеки месец, освен ако не го откажете.",
+                            text = if (isPromoSubscription) {
+                                "Достъпът е активиран с промокод."
+                            } else {
+                                "Месечен абонамент 4,99 € / месец с автоматично подновяване през Google Play."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

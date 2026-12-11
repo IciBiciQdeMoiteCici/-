@@ -116,7 +116,7 @@ fun categoryAccentColor(category: ServiceCategory): Color = MaterialTheme.colorS
 fun categorySecondaryColor(category: ServiceCategory): Color = MaterialTheme.colorScheme.tertiary
 
 fun formatDays(days: Int): String = when {
-    days <= 0 -> "Без срок"
+    days <= 0 -> "По договаряне"
     days == 1 -> "1 ден"
     else -> "$days дни"
 }
@@ -178,13 +178,18 @@ fun ListingTypeSegmentedFilter(
                     ListingTypeFilter.OFFER -> Icons.Filled.WorkOutline
                     ListingTypeFilter.REQUEST -> Icons.Filled.Search
                 }
+                val pillWeight = when (option) {
+                    ListingTypeFilter.OFFER -> 1.18f
+                    ListingTypeFilter.ALL -> 0.91f
+                    ListingTypeFilter.REQUEST -> 0.91f
+                }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = bgColor,
                     border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)) else null,
                     shadowElevation = if (isSelected) 2.dp else 0.dp,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(pillWeight)
                         .scale(scale)
                         .height(42.dp)
                         .clip(RoundedCornerShape(999.dp))
@@ -575,6 +580,11 @@ fun ServiceListingCard(
                                     )
                                 }
                             }
+                            val deadlineText = when {
+                                service.basicDays <= 0 -> "По договаряне"
+                                isRequest -> "Желан срок: ${formatDays(service.basicDays)}"
+                                else -> "Срок: ${formatDays(service.basicDays)}"
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Filled.LocationOn,
@@ -584,7 +594,7 @@ fun ServiceListingCard(
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
-                                    text = "${service.citiesDisplayText()} · ${formatDays(service.basicDays)}",
+                                    text = "${service.citiesDisplayText()} · $deadlineText",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

@@ -385,7 +385,7 @@ fun HomeScreen(
                 }
             }
 
-            // Quick Actions Strip (Моите обяви | Съобщения | Промо / План)
+            // Quick Actions Strip
             item {
                 Row(
                     modifier = Modifier
@@ -395,8 +395,8 @@ fun HomeScreen(
                 ) {
                     QuickActionTile(
                         icon = Icons.Filled.WorkOutline,
-                        title = "Моите обяви",
-                        subtitle = if (myServicesCount > 0) "$myServicesCount активни" else "Публикувай",
+                        title = "Мои обяви",
+                        subtitle = if (myServicesCount > 0) "$myServicesCount активни" else "Добави",
                         accentColor = MaterialTheme.colorScheme.primary,
                         containerTint = MaterialTheme.colorScheme.primaryContainer,
                         onClick = onNavigateToProfile,
@@ -407,7 +407,11 @@ fun HomeScreen(
                     QuickActionTile(
                         icon = Icons.AutoMirrored.Filled.Chat,
                         title = "Съобщения",
-                        subtitle = if (unreadMessagesCount > 0) "$unreadMessagesCount непрочетени" else "Чатове",
+                        subtitle = when {
+                            unreadMessagesCount == 1 -> "1 ново"
+                            unreadMessagesCount > 1 -> "$unreadMessagesCount нови"
+                            else -> "Чатове"
+                        },
                         accentColor = MaterialTheme.colorScheme.tertiary,
                         containerTint = MaterialTheme.colorScheme.tertiaryContainer,
                         onClick = onNavigateToMessages,
@@ -418,7 +422,7 @@ fun HomeScreen(
                     QuickActionTile(
                         icon = Icons.Filled.WorkspacePremium,
                         title = "Абонамент",
-                        subtitle = if (hasActiveSubscription) "Активен" else "Промо / План",
+                        subtitle = if (hasActiveSubscription) "Активен" else "Активирай",
                         accentColor = if (hasActiveSubscription) Color(0xFF047857) else MaterialTheme.colorScheme.primary,
                         containerTint = if (hasActiveSubscription) {
                             SuccessGreen.copy(alpha = 0.14f)
@@ -626,21 +630,12 @@ fun HomeScreen(
                                 icon = Icons.Filled.Handyman,
                                 title = if (hasActiveFilter) "Няма обяви по този филтър" else "Все още няма обяви",
                                 subtitle = if (hasActiveFilter) {
-                                    "Опитайте с друг град или категория, или изчистете филтрите."
+                                    "Пробвайте с друг град или категория."
                                 } else {
-                                    "Станете първият специалист или клиент с обява в УслугиБГ."
+                                    "Все още няма публикувани обяви."
                                 },
                                 actionLabel = if (hasActiveFilter) "Изчисти филтъра" else "Публикувай услуга",
                                 onAction = if (hasActiveFilter) onClearFilters else onNavigateToCreate,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
-                        item {
-                            QuickStartStepsCard(
-                                hasActiveSubscription = hasActiveSubscription,
-                                onOpenProfile = onNavigateToProfile,
-                                onOpenCreate = onNavigateToCreate,
-                                onOpenExplore = onNavigateToExplore,
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
@@ -657,17 +652,6 @@ fun HomeScreen(
                                     .padding(horizontal = 16.dp)
                                     .animateItem()
                             )
-                        }
-                        if (listings.size <= 2) {
-                            item {
-                                QuickStartStepsCard(
-                                    hasActiveSubscription = hasActiveSubscription,
-                                    onOpenProfile = onNavigateToProfile,
-                                    onOpenCreate = onNavigateToCreate,
-                                    onOpenExplore = onNavigateToExplore,
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
-                            }
                         }
                     }
                 }
@@ -711,7 +695,7 @@ private fun QuickActionTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -729,19 +713,22 @@ private fun QuickActionTile(
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = (-0.2).sp
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    letterSpacing = (-0.1).sp
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
         }
     }
@@ -812,114 +799,3 @@ private fun QuickCityPill(
         }
     }
 }
-
-@Composable
-private fun QuickStartStepsCard(
-    hasActiveSubscription: Boolean,
-    onOpenProfile: () -> Unit,
-    onOpenCreate: () -> Unit,
-    onOpenExplore: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(VibrantBluePrimary, VioletTertiary))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Handyman,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-                Text(
-                    text = "Как работи УслугиБГ",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            StarterStepRow(
-                stepNumber = "1",
-                title = if (hasActiveSubscription) "Абонаментът ви е активен" else "Активирай пробен период или промокод",
-                description = "В секция „Профил“ можете да пуснете пробен достъп или да приложите промокод.",
-                onClick = onOpenProfile
-            )
-            StarterStepRow(
-                stepNumber = "2",
-                title = "Публикувай обява за градове или без срок",
-                description = "Изберете един град, няколко града или „Цяла България“ и постоянен или времеви срок.",
-                onClick = onOpenCreate
-            )
-            StarterStepRow(
-                stepNumber = "3",
-                title = "Договорете и разменете реален отзив",
-                description = "След като и двете страни потвърдят изпълнението, отключвате оценка от 1 до 5 звезди.",
-                onClick = onOpenExplore
-            )
-        }
-    }
-}
-
-@Composable
-private fun StarterStepRow(
-    stepNumber: String,
-    title: String,
-    description: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(24.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = stepNumber,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-

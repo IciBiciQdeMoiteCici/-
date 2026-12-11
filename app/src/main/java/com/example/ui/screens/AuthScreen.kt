@@ -150,7 +150,7 @@ fun AuthScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Влезте с Google, след което изберете дали предлагате или търсите услуги.",
+                                text = "Влезте с Google акаунта си, за да продължите.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center

@@ -177,7 +177,7 @@ fun CreateServiceScreen(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "С неактивен абонамент можете свободно да разглеждате обяви и профили. За да публикувате нови обяви или заявки, активирайте безплатния пробен период или месечния абонамент (4,99 € / месец) в профила си.",
+                        text = "Активирайте абонамент или пробен период в профила си, за да публикувате нови обяви.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -290,48 +290,6 @@ fun CreateServiceScreen(
                         validationError = null
                     }
                 )
-            }
-
-            // Section Context Banner with Smooth Directional Transition
-            item {
-                AnimatedContent(
-                    targetState = listingType,
-                    transitionSpec = {
-                        val dir = if (targetState == ListingType.REQUEST) 1 else -1
-                        (slideInHorizontally(tween(220)) { dir * it / 5 } + fadeIn(tween(220)))
-                            .togetherWith(slideOutHorizontally(tween(180)) { -dir * it / 5 } + fadeOut(tween(180)))
-                    },
-                    label = "create_section_banner"
-                ) { activeType ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (activeType == ListingType.OFFER) Icons.Filled.WorkOutline else Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = if (activeType == ListingType.OFFER) {
-                                    "Публикувайте услуга, която предлагате — клиентите ще могат да поръчат директно."
-                                } else {
-                                    "Публикувайте какво търсите — специалистите ще ви изпратят оферта и цена."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
             }
 
             item {
@@ -620,7 +578,7 @@ fun CreateServiceScreen(
                             if (it.length <= 30) contactPhone = it
                             validationError = null
                         },
-                        label = { Text("Телефон за връзка (от акаунта)") },
+                        label = { Text("Телефон за връзка") },
                         placeholder = { Text("Напр. +359 888 123 456") },
                         leadingIcon = {
                             Icon(
@@ -671,7 +629,7 @@ fun CreateServiceScreen(
                 }
             }
 
-            // Primary Price/Budget & Optional Deadline Card
+            // Primary Price/Budget & Optional Execution Timeframe Card
             item {
                 val parsedDaysPreview = basicDays.trim().toIntOrNull() ?: 0
                 Card(
@@ -685,7 +643,7 @@ fun CreateServiceScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = if (isRequest) "Бюджет и срок (по избор)" else "Цена и срок (по избор)",
+                            text = if (isRequest) "Бюджет и желан срок (по избор)" else "Цена и срок за изпълнение (по избор)",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Row(
@@ -700,14 +658,14 @@ fun CreateServiceScreen(
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(0.85f)
                                     .testTag("basic_price_input")
                             )
                             OutlinedTextField(
                                 value = basicDays,
                                 onValueChange = { basicDays = it.filter(Char::isDigit).take(3); validationError = null },
                                 label = { Text(if (isRequest) "Желан срок (дни)" else "Срок (дни)") },
-                                placeholder = { Text("Без срок") },
+                                placeholder = { Text("По договаряне") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 trailingIcon = {
@@ -718,7 +676,7 @@ fun CreateServiceScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Close,
-                                                contentDescription = "Направи без срок",
+                                                contentDescription = "Изчисти срока",
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -726,7 +684,7 @@ fun CreateServiceScreen(
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1.15f)
                                     .testTag("basic_days_input")
                             )
                         }
@@ -766,9 +724,13 @@ fun CreateServiceScreen(
                                     )
                                     Text(
                                         text = if (hasExplicitDays) {
-                                            "Зададен срок: ${formatDays(parsedDaysPreview)} (изчистете за постоянна обява)"
+                                            if (isRequest) {
+                                                "Желан срок за изпълнение: ${formatDays(parsedDaysPreview)}"
+                                            } else {
+                                                "Срок за изпълнение: ${formatDays(parsedDaysPreview)}"
+                                            }
                                         } else {
-                                            "Без срок (постоянна обява) — остава активна неограничено"
+                                            "По договаряне (без фиксиран срок)"
                                         },
                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                         color = if (hasExplicitDays) MaterialTheme.colorScheme.onSurface else Color(0xFF047857)
@@ -784,7 +746,7 @@ fun CreateServiceScreen(
                 OutlinedTextField(
                     value = tagsInput,
                     onValueChange = { tagsInput = it },
-                    label = { Text("Ключови думи (по желание)") },
+                    label = { Text("Ключови думи") },
                     placeholder = {
                         Text(
                             if (isRequest) "напр. спешно, център, с фактура"
@@ -848,7 +810,7 @@ fun CreateServiceScreen(
                                     "Цената трябва да е между 1 € и 100 000 €."
                                 }
                             basicDays.isNotBlank() && bDays !in 0..365 ->
-                                validationError = "Срокът може да е между 1 и 365 дни или празно за без срок."
+                                validationError = "Срокът може да е между 1 и 365 дни или празно (по договаряне)."
                             else -> {
                                 val parsedTags = tagsInput.split(",")
                                     .map { it.trim() }
@@ -932,7 +894,7 @@ private fun ListingTypeSectionSwitcher(
                 selected = selected == ListingType.OFFER,
                 onClick = { onSelect(ListingType.OFFER) },
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.1f)
                     .testTag("create_type_offer")
             )
             SectionSwitchPill(
@@ -941,7 +903,7 @@ private fun ListingTypeSectionSwitcher(
                 selected = selected == ListingType.REQUEST,
                 onClick = { onSelect(ListingType.REQUEST) },
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.9f)
                     .testTag("create_type_request")
             )
         }

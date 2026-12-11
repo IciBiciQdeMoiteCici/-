@@ -181,6 +181,11 @@ fun ExploreScreen(
                                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                     ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selectedCity != "Всички градове",
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant
+                                    ),
                                     modifier = Modifier.testTag("city_dropdown_button")
                                 )
                                 DropdownMenu(
@@ -220,6 +225,11 @@ fun ExploreScreen(
                                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                     ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = priceFilter != PriceRangeFilter.ALL,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant
+                                    ),
                                     modifier = Modifier.testTag("price_dropdown_button")
                                 )
                                 DropdownMenu(
@@ -258,6 +268,11 @@ fun ExploreScreen(
                                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = sortOption != SortOption.TOP_RATED,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant
                                     ),
                                     modifier = Modifier.testTag("sort_dropdown_button")
                                 )
@@ -323,6 +338,11 @@ fun ExploreScreen(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                 selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = allSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant
                             )
                         )
                     }
@@ -345,6 +365,11 @@ fun ExploreScreen(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                 selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant
                             )
                         )
                     }
@@ -382,7 +407,7 @@ fun ExploreScreen(
                                 icon = Icons.Filled.SearchOff,
                                 title = "Няма намерени обяви",
                                 subtitle = if (hasActiveFilters) {
-                                    "Опитайте с друга ключова дума или изчистете филтрите."
+                                    "Няма резултати по тези критерии."
                                 } else {
                                     "Все още няма публикувани услуги."
                                 },

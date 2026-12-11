@@ -588,12 +588,6 @@ fun OnboardingScreen(
                                         text = "Портфолио (по желание)",
                                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "Можете да попълните това и по-късно от профила си.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
 
                                 item {

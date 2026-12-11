@@ -46,6 +46,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,7 +114,7 @@ fun MessagesScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Разрешете известията, за да получавате нови съобщения веднага.",
+                            text = "Включете известията за нови съобщения.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
@@ -149,7 +151,7 @@ fun MessagesScreen(
                             EmptyStateCard(
                                 icon = Icons.Filled.Forum,
                                 title = "Нямате съобщения",
-                                subtitle = "Пишете директно на специалист или клиент от страницата на неговата обява."
+                                subtitle = "Започнете разговор директно от избрана обява."
                             )
                         }
                     } else {
@@ -349,7 +351,12 @@ fun ChatThreadScreen(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
+            Surface(
+                color = Color.White,
+                shadowElevation = 8.dp
+            ) {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (!hasActiveSubscription) {
                     Row(
                         modifier = Modifier
@@ -366,15 +373,15 @@ fun ChatThreadScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да пишете съобщения.",
+                            text = "Нужен е активен абонамент в профила, за да пишете съобщения.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
                         Button(
                             onClick = onOpenSubscription,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = Modifier.testTag("chat_activate_subscription_btn")
                         ) {
                             Text("Профил", maxLines = 1, softWrap = false)
@@ -420,6 +427,7 @@ fun ChatThreadScreen(
                         }
                     }
                 }
+                }
             }
         }
     ) { innerPadding ->
@@ -459,7 +467,7 @@ fun ChatThreadScreen(
                         EmptyStateCard(
                             icon = Icons.Filled.Forum,
                             title = "Начало на разговора",
-                            subtitle = "Изпратете съобщение до $peerName относно подробностите и сроковете."
+                            subtitle = "Напишете първото си съобщение до $peerName."
                         )
                     }
                 } else {

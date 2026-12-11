@@ -413,18 +413,11 @@ fun SubscriptionRequiredDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Без активен абонамент или пробен период можете да разглеждате обяви свободно. Активирайте безплатния пробен период или месечния абонамент (4,99 € / месец) от секция „Абонамент“ в профила си.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         },
         confirmButton = {
             Button(

@@ -159,87 +159,90 @@ fun ServiceDetailScreen(
                 val isOwner = service.ownerId == currentUserId
 
                 Surface(
-                    tonalElevation = 4.dp,
-                    shadowElevation = 8.dp
+                    color = Color.White,
+                    shadowElevation = 10.dp
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isOwner) {
-                            OutlinedButton(
-                                onClick = { showDeleteConfirm = true },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("detail_delete_btn")
-                            ) {
-                                Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Изтрий")
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isOwner) {
+                                OutlinedButton(
+                                    onClick = { showDeleteConfirm = true },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_delete_btn")
+                                ) {
+                                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Изтрий")
+                                }
+                                VibrantGradientButton(
+                                    text = "Редактирай",
+                                    onClick = { onEditService(service.id) },
+                                    leadingIcon = Icons.Filled.Edit,
+                                    height = 48.dp,
+                                    cornerRadius = 999.dp,
+                                    modifier = Modifier
+                                        .weight(1.4f)
+                                        .testTag("detail_edit_btn")
+                                )
+                            } else {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (!hasActiveSubscription) {
+                                            onRequireSubscription(
+                                                "Нужен е активен абонамент в профила, за да се обаждате."
+                                            )
+                                        } else if (contactPhone.isBlank()) {
+                                            onShowMessage("Авторът на обявата не е посочил телефонен номер.")
+                                        } else if (!dialPhoneNumber(context, contactPhone)) {
+                                            onShowMessage("Неуспешно отваряне на телефонния указател.")
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_call_btn")
+                                ) {
+                                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Обади се")
+                                }
+                                VibrantGradientButton(
+                                    text = "Съобщение",
+                                    onClick = {
+                                        if (!hasActiveSubscription) {
+                                            onRequireSubscription(
+                                                "Нужен е активен абонамент в профила, за да пишете съобщения."
+                                            )
+                                        } else {
+                                            onOpenChat(service.ownerId, service.ownerName, service.title)
+                                        }
+                                    },
+                                    enabled = !isSavingOrder,
+                                    isLoading = isSavingOrder,
+                                    loadingText = "Изпращане...",
+                                    leadingIcon = Icons.AutoMirrored.Filled.Chat,
+                                    height = 48.dp,
+                                    cornerRadius = 999.dp,
+                                    modifier = Modifier
+                                        .weight(1.25f)
+                                        .testTag("detail_chat_btn")
+                                )
                             }
-                            Button(
-                                onClick = { onEditService(service.id) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1.4f)
-                                    .height(48.dp)
-                                    .testTag("detail_edit_btn")
-                            ) {
-                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Редактирай")
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    if (!hasActiveSubscription) {
-                                        onRequireSubscription(
-                                            "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да се обаждате."
-                                        )
-                                    } else if (contactPhone.isBlank()) {
-                                        onShowMessage("Авторът на обявата не е посочил телефонен номер.")
-                                    } else if (!dialPhoneNumber(context, contactPhone)) {
-                                        onShowMessage("Неуспешно отваряне на телефонния указател.")
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("detail_call_btn")
-                            ) {
-                                Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Обади се")
-                            }
-                            VibrantGradientButton(
-                                text = "Съобщение",
-                                onClick = {
-                                    if (!hasActiveSubscription) {
-                                        onRequireSubscription(
-                                            "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да пишете съобщения."
-                                        )
-                                    } else {
-                                        onOpenChat(service.ownerId, service.ownerName, service.title)
-                                    }
-                                },
-                                enabled = !isSavingOrder,
-                                isLoading = isSavingOrder,
-                                loadingText = "Изпращане...",
-                                leadingIcon = Icons.AutoMirrored.Filled.Chat,
-                                height = 48.dp,
-                                cornerRadius = 14.dp,
-                                modifier = Modifier
-                                    .weight(1.25f)
-                                    .testTag("detail_chat_btn")
-                            )
                         }
                     }
                 }
@@ -579,8 +582,9 @@ fun ServiceDetailScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = when {
-                                            service.basicDays <= 0 -> "Срок: Без срок (постоянна обява)"
-                                            isRequest -> "Желан срок: ${formatDays(service.basicDays)}"
+                                            service.basicDays <= 0 && isRequest -> "Желан срок за изпълнение: По договаряне"
+                                            service.basicDays <= 0 -> "Срок за изпълнение: По договаряне"
+                                            isRequest -> "Желан срок за изпълнение: ${formatDays(service.basicDays)}"
                                             else -> "Срок за изпълнение: ${formatDays(service.basicDays)}"
                                         },
                                         style = MaterialTheme.typography.labelLarge
@@ -591,14 +595,14 @@ fun ServiceDetailScreen(
                                         onClick = {
                                             if (!hasActiveSubscription) {
                                                 onRequireSubscription(
-                                                    "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да изпращате запитвания и оферти."
+                                                    "Нужен е активен абонамент в профила, за да изпращате запитвания и оферти."
                                                 )
                                             } else {
                                                 orderError = null
                                                 showOrderDialog = true
                                             }
                                         },
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(999.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("detail_order_btn")
@@ -627,7 +631,7 @@ fun ServiceDetailScreen(
                             EmptyStateCard(
                                 icon = Icons.Filled.RateReview,
                                 title = "Все още няма отзиви",
-                                subtitle = "След завършена поръчка клиентите могат да оставят оценка и коментар тук."
+                                subtitle = "Все още няма оценки за тази обява."
                             )
                         }
                     } else {

@@ -1443,7 +1443,7 @@ private fun LuxuryFloatingNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -1459,19 +1459,24 @@ private fun LuxuryFloatingNavBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TOP_TABS.forEach { tab ->
                     val selected = currentRoute == tab.route
+                    val tabWeight = when (tab) {
+                        TopTab.Messages -> 1.24f
+                        TopTab.Explore -> 1.04f
+                        else -> 0.91f
+                    }
                     if (tab == TopTab.Create) {
                         FloatingCreateNavButton(
                             tab = tab,
                             selected = selected,
                             onClick = { onSelectTab(tab) },
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(tabWeight)
                                 .testTag(tab.tag)
                         )
                     } else {
@@ -1481,7 +1486,7 @@ private fun LuxuryFloatingNavBar(
                             badgeCount = if (tab == TopTab.Messages) unreadMessagesCount else 0,
                             onClick = { onSelectTab(tab) },
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(tabWeight)
                                 .testTag(tab.tag)
                         )
                     }
@@ -1550,7 +1555,7 @@ private fun FloatingNavItem(
                 indication = ripple(bounded = true),
                 onClick = onClick
             )
-            .padding(vertical = 4.dp, horizontal = 2.dp),
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -1571,7 +1576,7 @@ private fun FloatingNavItem(
                 .offset(y = iconLift)
                 .clip(RoundedCornerShape(999.dp))
                 .background(pillColor)
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center
         ) {
             if (badgeCount > 0) {
@@ -1613,13 +1618,12 @@ private fun FloatingNavItem(
             text = tab.label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 10.5.sp,
-                letterSpacing = (-0.2).sp
+                fontSize = 10.sp,
+                letterSpacing = (-0.25).sp
             ),
             color = contentColor,
             maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            softWrap = false
         )
     }
 }
@@ -1660,7 +1664,7 @@ private fun FloatingCreateNavButton(
                 indication = ripple(bounded = true),
                 onClick = onClick
             )
-            .padding(vertical = 4.dp, horizontal = 2.dp),
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -1699,13 +1703,12 @@ private fun FloatingCreateNavButton(
             text = tab.label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = 10.5.sp,
-                letterSpacing = (-0.2).sp
+                fontSize = 10.sp,
+                letterSpacing = (-0.25).sp
             ),
             color = if (selected) MaterialTheme.colorScheme.primary else labelColor,
             maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            softWrap = false
         )
     }
 }

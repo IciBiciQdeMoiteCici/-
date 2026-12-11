@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -172,59 +174,63 @@ fun PublicProfileScreen(
         bottomBar = {
             if (!isSelf && targetUserId.isNotBlank()) {
                 Surface(
-                    tonalElevation = 4.dp,
-                    shadowElevation = 8.dp
+                    color = Color.White,
+                    shadowElevation = 10.dp
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                if (!hasActiveSubscription) {
-                                    onRequireSubscription(
-                                        "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да се обаждате."
-                                    )
-                                } else if (phone.isBlank()) {
-                                    onShowMessage("Потребителят не е добавил телефонен номер.")
-                                } else if (!dialPhoneNumber(context, phone)) {
-                                    onShowMessage("Неуспешно отваряне на телефонния указател.")
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp),
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("public_profile_call_btn")
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Обади се")
-                        }
+                            OutlinedButton(
+                                onClick = {
+                                    if (!hasActiveSubscription) {
+                                        onRequireSubscription(
+                                            "Нужен е активен абонамент в профила, за да се обаждате."
+                                        )
+                                    } else if (phone.isBlank()) {
+                                        onShowMessage("Потребителят не е добавил телефонен номер.")
+                                    } else if (!dialPhoneNumber(context, phone)) {
+                                        onShowMessage("Неуспешно отваряне на телефонния указател.")
+                                    }
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("public_profile_call_btn")
+                            ) {
+                                Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Обади се")
+                            }
 
-                        VibrantGradientButton(
-                            text = "Съобщение",
-                            onClick = {
-                                if (!hasActiveSubscription) {
-                                    onRequireSubscription(
-                                        "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да пишете съобщения."
-                                    )
-                                } else {
-                                    val title = fallbackListing?.title ?: "Запитване към $displayName"
-                                    onOpenChat(targetUserId, displayName, title)
-                                }
-                            },
-                            leadingIcon = Icons.AutoMirrored.Filled.Chat,
-                            height = 48.dp,
-                            cornerRadius = 14.dp,
-                            modifier = Modifier
-                                .weight(1.25f)
-                                .testTag("public_profile_chat_btn")
-                        )
+                            VibrantGradientButton(
+                                text = "Съобщение",
+                                onClick = {
+                                    if (!hasActiveSubscription) {
+                                        onRequireSubscription(
+                                            "Нужен е активен абонамент в профила, за да пишете съобщения."
+                                        )
+                                    } else {
+                                        val title = fallbackListing?.title ?: "Запитване към $displayName"
+                                        onOpenChat(targetUserId, displayName, title)
+                                    }
+                                },
+                                leadingIcon = Icons.AutoMirrored.Filled.Chat,
+                                height = 48.dp,
+                                cornerRadius = 999.dp,
+                                modifier = Modifier
+                                    .weight(1.25f)
+                                    .testTag("public_profile_chat_btn")
+                            )
+                        }
                     }
                 }
             }
@@ -474,11 +480,7 @@ fun PublicProfileScreen(
                         EmptyStateCard(
                             icon = Icons.Filled.RateReview,
                             title = "Все още няма отзиви",
-                            subtitle = if (!isSelf) {
-                                "Споделете оценка от 1 до 5 звезди за изпълнената поръчка и коректността."
-                            } else {
-                                "Отзивите от клиенти и изпълнители ще се появят тук."
-                            }
+                            subtitle = "Оценките от завършени поръчки се появяват тук."
                         )
                     }
                 } else {
