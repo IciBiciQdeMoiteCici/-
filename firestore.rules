@@ -6,37 +6,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    function hasActiveSubscription(uid) {
-      let hasUser = exists(/databases/$(database)/documents/users/$(uid));
-      let u = get(/databases/$(database)/documents/users/$(uid)).data;
-      return hasUser && (
-        (u.subscriptionStatus == 'active' && u.subscriptionExpiresAt is int && u.subscriptionExpiresAt > request.time.toMillis()) ||
-        (u.subscriptionActive == true && (!('subscriptionStatus' in u) || u.subscriptionStatus != 'inactive') && u.subscriptionTrialUntil is int && u.subscriptionTrialUntil > request.time.toMillis())
-      );
-    }
-
-    match /promo_codes/{code} {
-      allow get: if request.auth != null;
-      allow list: if false;
-      allow create, delete: if false;
-
-      allow update: if request.auth != null &&
-        resource.data.active == true &&
-        resource.data.usedCount is int &&
-        resource.data.maxUses is int &&
-        resource.data.durationDays is int &&
-        resource.data.durationDays > 0 &&
-        resource.data.usedCount < resource.data.maxUses &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount']) &&
-        request.resource.data.usedCount is int &&
-        request.resource.data.usedCount == resource.data.usedCount + 1 &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        (!('usedPromoCode' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.usedPromoCode == '') &&
-        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usedPromoCode == code &&
-        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.subscriptionStatus == 'active';
-    }
-
     match /users/{userId} {
       allow get, list: if request.auth != null && request.auth.uid == userId;
 
@@ -44,32 +13,21 @@ service cloud.firestore {
         request.auth.uid == userId &&
         request.resource.data.userId == userId &&
         request.resource.data.displayName is string && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 60 &&
-        request.resource.data.city is string && request.resource.data.city.size() >= 1 && request.resource.data.city.size() <= 40 &&
+        request.resource.data.city is string && request.resource.data.city.size() >= 1 && request.resource.data.city.size() <= 80 &&
         (!('hourlyRateBgn' in request.resource.data) || (request.resource.data.hourlyRateBgn is int && request.resource.data.hourlyRateBgn >= 0 && request.resource.data.hourlyRateBgn <= 5000)) &&
         (!('role' in request.resource.data) || request.resource.data.role in ['SEEKER', 'PROVIDER', 'BOTH']) &&
         (!('portfolioImages' in request.resource.data) || (request.resource.data.portfolioImages is list && request.resource.data.portfolioImages.size() <= 4)) &&
         (!('onboardingCompleted' in request.resource.data) || request.resource.data.onboardingCompleted is bool) &&
-        (!('phoneConfirmed' in request.resource.data) || request.resource.data.phoneConfirmed is bool) &&
-        (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
-        (!('subscriptionTrialUntil' in request.resource.data) || (request.resource.data.subscriptionTrialUntil is int && request.resource.data.subscriptionTrialUntil >= 0)) &&
-        (!('subscriptionStatus' in request.resource.data) || request.resource.data.subscriptionStatus in ['active', 'inactive']) &&
-        (!('subscriptionExpiresAt' in request.resource.data) || (request.resource.data.subscriptionExpiresAt is int && request.resource.data.subscriptionExpiresAt >= 0)) &&
-        (!('usedPromoCode' in request.resource.data) || (request.resource.data.usedPromoCode is string && request.resource.data.usedPromoCode.size() <= 40)) &&
         request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
         (
           resource == null
             ? (
-                (!('usedPromoCode' in request.resource.data) || request.resource.data.usedPromoCode == '') &&
-                (!('subscriptionStatus' in request.resource.data) || request.resource.data.subscriptionStatus == 'inactive') &&
-                (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive == false) &&
                 request.resource.data.keys().hasAll(['userId', 'displayName', 'city', 'createdAt', 'updatedAt']) &&
                 request.resource.data.keys().hasOnly([
                   'userId', 'displayName', 'headline', 'city', 'bio', 'skills',
-                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'hourlyRateBgn', 'phone', 'role',
                   'interestedCategories', 'customServices', 'portfolioDescription',
                   'portfolioImages', 'onboardingCompleted', 'photoUrl',
-                  'subscriptionActive', 'subscriptionTrialUntil',
-                  'subscriptionStatus', 'subscriptionExpiresAt', 'usedPromoCode',
                   'createdAt', 'updatedAt'
                 ]) &&
                 request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
@@ -78,28 +36,11 @@ service cloud.firestore {
                 request.resource.data.createdAt == resource.data.createdAt &&
                 request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                   'displayName', 'headline', 'city', 'bio', 'skills',
-                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'hourlyRateBgn', 'phone', 'role',
                   'interestedCategories', 'customServices', 'portfolioDescription',
                   'portfolioImages', 'onboardingCompleted', 'photoUrl',
-                  'subscriptionActive', 'subscriptionTrialUntil',
-                  'subscriptionStatus', 'subscriptionExpiresAt', 'usedPromoCode',
                   'updatedAt'
-                ]) &&
-                (
-                  !('usedPromoCode' in request.resource.data.diff(resource.data).affectedKeys()) ||
-                  (
-                    (!('usedPromoCode' in resource.data) || resource.data.usedPromoCode == '') &&
-                    request.resource.data.usedPromoCode is string &&
-                    request.resource.data.usedPromoCode.size() >= 1 &&
-                    exists(/databases/$(database)/documents/promo_codes/$(request.resource.data.usedPromoCode)) &&
-                    get(/databases/$(database)/documents/promo_codes/$(request.resource.data.usedPromoCode)).data.active == true &&
-                    get(/databases/$(database)/documents/promo_codes/$(request.resource.data.usedPromoCode)).data.usedCount < get(/databases/$(database)/documents/promo_codes/$(request.resource.data.usedPromoCode)).data.maxUses &&
-                    getAfter(/databases/$(database)/documents/promo_codes/$(request.resource.data.usedPromoCode)).data.usedCount == get(/databases/$(database)/documents/promo_codes/$(request.resource.data.usedPromoCode)).data.usedCount + 1 &&
-                    request.resource.data.subscriptionStatus == 'active' &&
-                    request.resource.data.subscriptionExpiresAt is int &&
-                    request.resource.data.subscriptionExpiresAt > request.time.toMillis()
-                  )
-                )
+                ])
               )
         );
 
@@ -117,6 +58,52 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if request.auth != null && request.auth.uid == userId;
       }
+
+      match /fcmTokens/{tokenId} {
+        allow get, list, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null &&
+          request.auth.uid == userId &&
+          request.resource.data.token is string &&
+          request.resource.data.token.size() >= 10 &&
+          request.resource.data.token.size() <= 512 &&
+          request.resource.data.platform == 'android' &&
+          request.resource.data.updatedAt is timestamp &&
+          request.resource.data.updatedAt <= request.time &&
+          request.resource.data.keys().hasAll(['token', 'platform', 'updatedAt']) &&
+          request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt']);
+      }
+
+      match /notifications/{notifId} {
+        allow get, list, delete: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null &&
+          request.resource.data.recipientUid == userId &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.senderName is string &&
+          request.resource.data.senderName.size() >= 1 &&
+          request.resource.data.senderName.size() <= 60 &&
+          request.resource.data.type in ['ORDER_NEW', 'ORDER_STATUS', 'MESSAGE', 'REVIEW', 'SYSTEM'] &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 120 &&
+          request.resource.data.body is string &&
+          request.resource.data.body.size() >= 1 &&
+          request.resource.data.body.size() <= 400 &&
+          request.resource.data.read == false &&
+          request.resource.data.targetType in ['chat', 'service', 'orders', 'user', 'notifications'] &&
+          request.resource.data.createdAt is timestamp &&
+          request.resource.data.createdAt <= request.time &&
+          request.resource.data.keys().hasAll([
+            'recipientUid', 'senderId', 'senderName', 'type', 'title', 'body', 'read', 'targetType', 'createdAt'
+          ]) &&
+          request.resource.data.keys().hasOnly([
+            'recipientUid', 'senderId', 'senderName', 'type', 'title', 'body', 'read',
+            'targetType', 'targetId', 'peerId', 'peerName', 'serviceId', 'serviceTitle', 'userId', 'createdAt'
+          ]);
+        allow update: if request.auth != null &&
+          request.auth.uid == userId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+          request.resource.data.read is bool;
+      }
     }
 
     match /publicProfiles/{userId} {
@@ -127,16 +114,11 @@ service cloud.firestore {
         request.auth.uid == userId &&
         request.resource.data.userId == userId &&
         request.resource.data.displayName is string && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 60 &&
-        request.resource.data.city is string && request.resource.data.city.size() >= 1 && request.resource.data.city.size() <= 40 &&
+        request.resource.data.city is string && request.resource.data.city.size() >= 1 && request.resource.data.city.size() <= 80 &&
         (!('hourlyRateBgn' in request.resource.data) || (request.resource.data.hourlyRateBgn is int && request.resource.data.hourlyRateBgn >= 0 && request.resource.data.hourlyRateBgn <= 5000)) &&
         (!('role' in request.resource.data) || request.resource.data.role in ['SEEKER', 'PROVIDER', 'BOTH']) &&
         (!('portfolioImages' in request.resource.data) || (request.resource.data.portfolioImages is list && request.resource.data.portfolioImages.size() <= 4)) &&
         (!('onboardingCompleted' in request.resource.data) || request.resource.data.onboardingCompleted is bool) &&
-        (!('phoneConfirmed' in request.resource.data) || request.resource.data.phoneConfirmed is bool) &&
-        (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
-        (!('subscriptionTrialUntil' in request.resource.data) || (request.resource.data.subscriptionTrialUntil is int && request.resource.data.subscriptionTrialUntil >= 0)) &&
-        (!('subscriptionStatus' in request.resource.data) || request.resource.data.subscriptionStatus in ['active', 'inactive']) &&
-        (!('subscriptionExpiresAt' in request.resource.data) || (request.resource.data.subscriptionExpiresAt is int && request.resource.data.subscriptionExpiresAt >= 0)) &&
         request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
         (
           resource == null
@@ -144,11 +126,9 @@ service cloud.firestore {
                 request.resource.data.keys().hasAll(['userId', 'displayName', 'city', 'createdAt', 'updatedAt']) &&
                 request.resource.data.keys().hasOnly([
                   'userId', 'displayName', 'headline', 'city', 'bio', 'skills',
-                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'hourlyRateBgn', 'phone', 'role',
                   'interestedCategories', 'customServices', 'portfolioDescription',
                   'portfolioImages', 'onboardingCompleted', 'photoUrl',
-                  'subscriptionActive', 'subscriptionTrialUntil',
-                  'subscriptionStatus', 'subscriptionExpiresAt',
                   'createdAt', 'updatedAt'
                 ]) &&
                 request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
@@ -157,11 +137,9 @@ service cloud.firestore {
                 request.resource.data.createdAt == resource.data.createdAt &&
                 request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                   'displayName', 'headline', 'city', 'bio', 'skills',
-                  'hourlyRateBgn', 'phone', 'phoneConfirmed', 'role',
+                  'hourlyRateBgn', 'phone', 'role',
                   'interestedCategories', 'customServices', 'portfolioDescription',
                   'portfolioImages', 'onboardingCompleted', 'photoUrl',
-                  'subscriptionActive', 'subscriptionTrialUntil',
-                  'subscriptionStatus', 'subscriptionExpiresAt',
                   'updatedAt'
                 ])
               )
@@ -177,14 +155,21 @@ service cloud.firestore {
       allow create, update: if request.auth != null &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.ownerName is string && request.resource.data.ownerName.size() >= 2 && request.resource.data.ownerName.size() <= 60 &&
-        request.resource.data.ownerCity is string && request.resource.data.ownerCity.size() >= 1 && request.resource.data.ownerCity.size() <= 80 &&
+        request.resource.data.ownerCity is string && request.resource.data.ownerCity.size() >= 1 && request.resource.data.ownerCity.size() <= 160 &&
         (!('ownerCities' in request.resource.data) || (request.resource.data.ownerCities is list && request.resource.data.ownerCities.size() <= 20)) &&
+        (!('ownerPhone' in request.resource.data) || (request.resource.data.ownerPhone is string && request.resource.data.ownerPhone.size() <= 30)) &&
         request.resource.data.title is string && request.resource.data.title.size() >= 5 && request.resource.data.title.size() <= 120 &&
         (!('listingType' in request.resource.data) || request.resource.data.listingType in ['OFFER', 'REQUEST']) &&
         request.resource.data.category in [
-          'CONSTRUCTION', 'PROGRAMMING', 'DESIGN', 'PLUMBING_ELECTRIC',
-          'MARKETING', 'COPYWRITING', 'TUTORING', 'HOME_CLEANING', 'AUTO_MOVING', 'OTHER'
+          'CONSTRUCTION', 'PLUMBING_ELECTRIC', 'REPAIRS_APPLIANCES', 'HOME_CLEANING',
+          'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'PROGRAMMING', 'DESIGN',
+          'MARKETING', 'COPYWRITING', 'TUTORING', 'BEAUTY_WELLNESS',
+          'EVENTS_CATERING', 'ACCOUNTING_LEGAL', 'CHILDCARE_ELDERCARE', 'OTHER'
         ] &&
+        (!('subcategory' in request.resource.data) || (request.resource.data.subcategory is string && request.resource.data.subcategory.size() <= 120)) &&
+        (!('subcategories' in request.resource.data) || (request.resource.data.subcategories is list && request.resource.data.subcategories.size() <= 25)) &&
+        (!('pricingType' in request.resource.data) || request.resource.data.pricingType in ['TOTAL', 'HOURLY']) &&
+        (!('listingStatus' in request.resource.data) || request.resource.data.listingStatus in ['ACTIVE', 'IN_PROGRESS', 'COMPLETED', 'PAUSED']) &&
         request.resource.data.description is string && request.resource.data.description.size() >= 10 && request.resource.data.description.size() <= 2000 &&
         request.resource.data.tags is list && request.resource.data.tags.size() <= 10 &&
         (!('galleryImages' in request.resource.data) || (request.resource.data.galleryImages is list && request.resource.data.galleryImages.size() <= 4)) &&
@@ -199,7 +184,6 @@ service cloud.firestore {
         (
           resource == null
             ? (
-                hasActiveSubscription(request.auth.uid) &&
                 request.resource.data.active == true &&
                 request.resource.data.keys().hasAll([
                   'ownerId', 'ownerName', 'ownerCity', 'title', 'category', 'description', 'tags',
@@ -210,11 +194,11 @@ service cloud.firestore {
                 ]) &&
                 request.resource.data.keys().hasOnly([
                   'ownerId', 'ownerName', 'ownerTitle', 'ownerCity', 'ownerCities', 'ownerPhone', 'title', 'listingType', 'category',
-                  'customCategory', 'description', 'tags', 'galleryImages',
+                  'subcategory', 'subcategories', 'customCategory', 'pricingType', 'description', 'tags', 'galleryImages',
                   'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
                   'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
                   'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
-                  'active', 'createdAt', 'updatedAt'
+                  'active', 'listingStatus', 'createdAt', 'updatedAt'
                 ]) &&
                 request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
               )
@@ -223,11 +207,11 @@ service cloud.firestore {
                 request.resource.data.createdAt == resource.data.createdAt &&
                 request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                   'ownerName', 'ownerTitle', 'ownerCity', 'ownerCities', 'ownerPhone', 'title', 'listingType', 'category',
-                  'customCategory', 'description', 'tags', 'galleryImages',
+                  'subcategory', 'subcategories', 'customCategory', 'pricingType', 'description', 'tags', 'galleryImages',
                   'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
                   'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
                   'premiumTitle', 'premiumDesc', 'premiumPriceBgn', 'premiumDays',
-                  'active', 'updatedAt'
+                  'active', 'listingStatus', 'updatedAt'
                 ])
               )
         );
@@ -324,7 +308,6 @@ service cloud.firestore {
       allow list: if request.auth != null && request.auth.uid in resource.data.participantUids;
 
       allow create: if request.auth != null &&
-        hasActiveSubscription(request.auth.uid) &&
         request.auth.uid in request.resource.data.participantUids &&
         request.resource.data.participantUids is list && request.resource.data.participantUids.size() == 2 &&
         request.resource.data.keys().hasAll(['participantUids', 'participantNames', 'serviceTitle', 'lastMessage', 'createdAt', 'updatedAt']) &&
@@ -367,7 +350,6 @@ service cloud.firestore {
         allow list: if request.auth != null && request.auth.uid in resource.data.participantUids;
 
         allow create: if request.auth != null &&
-          hasActiveSubscription(request.auth.uid) &&
           request.resource.data.senderId == request.auth.uid &&
           request.auth.uid in request.resource.data.participantUids &&
           request.resource.data.participantUids is list && request.resource.data.participantUids.size() == 2 &&

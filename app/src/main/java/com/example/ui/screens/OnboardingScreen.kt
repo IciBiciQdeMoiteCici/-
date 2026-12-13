@@ -6,10 +6,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,17 +39,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,10 +76,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.remote.BULGARIAN_CITIES
+import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRole
-import com.example.ui.components.BULGARIAN_CITIES
+import com.example.ui.components.CityPickerDialog
+import com.example.ui.components.MultiCategorySubcategoryPickerDialog
 import com.example.ui.components.PhotoPickerSection
 import com.example.ui.components.VibrantGradientButton
 import com.example.ui.components.categoryIcon
@@ -92,7 +96,6 @@ fun OnboardingScreen(
     onCompleteOnboarding: (
         displayName: String,
         city: String,
-        phone: String,
         role: UserRole,
         interestedCategories: List<ServiceCategory>,
         customServices: List<String>,
@@ -112,11 +115,17 @@ fun OnboardingScreen(
         BackHandler { step -= 1 }
     }
 
-    val cities = remember { BULGARIAN_CITIES.filter { it != "Всички градове" } }
+    val quickCities = remember {
+        BULGARIAN_CITIES.filter { it != ServiceCatalog.ALL_LOCATIONS }.take(14)
+    }
     var displayName by remember { mutableStateOf(initialProfile.displayName.ifBlank { "" }) }
-    var city by remember { mutableStateOf(initialProfile.city.ifBlank { "София" }) }
-    var phone by remember { mutableStateOf(initialProfile.phone.ifBlank { "+359 " }) }
-    var phoneConfirmed by remember { mutableStateOf(initialProfile.phoneConfirmed) }
+    var city by remember {
+        mutableStateOf(
+            initialProfile.city.takeIf {
+                it.isNotBlank() && it != ServiceCatalog.ALL_LOCATIONS
+            } ?: "София"
+        )
+    }
     var role by remember { mutableStateOf(UserRole.fromKey(initialProfile.role)) }
 
     val selectedCategories = remember {
@@ -142,18 +151,21 @@ fun OnboardingScreen(
     var portfolioImages by remember { mutableStateOf(initialProfile.portfolioImages) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
+    var showCityPicker by remember { mutableStateOf(false) }
+    var showCatalogPicker by remember { mutableStateOf(false) }
+
     val orderedRoles = remember { listOf(UserRole.PROVIDER, UserRole.SEEKER, UserRole.BOTH) }
     val animatedProgress by animateFloatAsState(
         targetValue = (step + 1f) / totalSteps,
-        animationSpec = tween(260),
+        animationSpec = tween(220),
         label = "onboarding_progress"
     )
 
     fun commitDraftCustomService() {
         val clean = customServiceDraft.trim()
-        if (clean.length >= 2 && clean !in customServices && customServices.size < 12) {
+        if (clean.length >= 2 && clean !in customServices && customServices.size < 30) {
             customServices.add(clean)
-            if (ServiceCategory.OTHER !in selectedCategories) {
+            if (selectedCategories.isEmpty()) {
                 selectedCategories.add(ServiceCategory.OTHER)
             }
             customServiceDraft = ""
@@ -187,7 +199,7 @@ fun OnboardingScreen(
                             },
                             enabled = !isSaving,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.height(50.dp)
+                            modifier = Modifier.defaultMinSize(minHeight = 50.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -200,7 +212,7 @@ fun OnboardingScreen(
                     }
 
                     VibrantGradientButton(
-                        text = if (step < totalSteps - 1) "Напред" else "Готово",
+                        text = if (step < totalSteps - 1) "Напред" else "Завърши регистрацията",
                         onClick = {
                             validationError = null
                             when (step) {
@@ -208,14 +220,11 @@ fun OnboardingScreen(
 
                                 1 -> {
                                     val cleanName = displayName.trim()
-                                    val digits = phone.count { it.isDigit() }
                                     when {
                                         cleanName.length < 2 ->
-                                            validationError = "Въведете име (поне 2 символа)."
-                                        digits < 9 ->
-                                            validationError = "Въведете валиден телефон (напр. +359 88 123 4567)."
-                                        !phoneConfirmed ->
-                                            validationError = "Потвърдете, че телефонният номер е актуален."
+                                            validationError = "Въведете вашето име или наименование на фирма (поне 2 символа)."
+                                        city.isBlank() ->
+                                            validationError = "Изберете населено място или обхват на работа."
                                         else -> step = 2
                                     }
                                 }
@@ -223,7 +232,7 @@ fun OnboardingScreen(
                                 2 -> {
                                     commitDraftCustomService()
                                     if (selectedCategories.isEmpty() && customServices.isEmpty()) {
-                                        validationError = "Изберете поне една категория или добавете услуга."
+                                        validationError = "Изберете поне една категория или добавете конкретна дейност."
                                     } else {
                                         step = 3
                                     }
@@ -233,8 +242,7 @@ fun OnboardingScreen(
                                     val rate = (hourlyRateText.toIntOrNull() ?: 0).coerceIn(0, 5000)
                                     onCompleteOnboarding(
                                         displayName.trim(),
-                                        city,
-                                        phone.trim(),
+                                        city.trim(),
                                         role,
                                         selectedCategories.toList(),
                                         customServices.toList(),
@@ -249,7 +257,7 @@ fun OnboardingScreen(
                         },
                         enabled = !isSaving,
                         isLoading = isSaving,
-                        loadingText = "Запис...",
+                        loadingText = "Запазване",
                         trailingIcon = if (step < totalSteps - 1) Icons.AutoMirrored.Filled.ArrowForward else Icons.Filled.Check,
                         height = 50.dp,
                         cornerRadius = 14.dp,
@@ -286,10 +294,11 @@ fun OnboardingScreen(
                     ) {
                         Text(
                             text = "Настройка на профила",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "${step + 1} / $totalSteps",
+                            text = "Стъпка ${step + 1} от $totalSteps",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -308,11 +317,7 @@ fun OnboardingScreen(
                 AnimatedContent(
                     targetState = step,
                     transitionSpec = {
-                        val forward = targetState >= initialState
-                        (slideInHorizontally(tween(220)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(220)))
-                            .togetherWith(
-                                slideOutHorizontally(tween(180)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(180))
-                            )
+                        fadeIn(tween(120)).togetherWith(fadeOut(tween(100)))
                     },
                     label = "onboarding_step",
                     modifier = Modifier.weight(1f)
@@ -325,10 +330,17 @@ fun OnboardingScreen(
                         when (currentStep) {
                             0 -> {
                                 item {
-                                    Text(
-                                        text = "Как ще използвате УслугиБГ?",
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "Как ще използвате УслугиБГ?",
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            text = "Изберете основната си цел, за да подготвим профила ви по най-удобния начин.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
 
                                 items(orderedRoles, key = { it.name }) { candidate ->
@@ -393,17 +405,25 @@ fun OnboardingScreen(
 
                             1 -> {
                                 item {
-                                    Text(
-                                        text = "Основни данни",
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "Основни данни и населено място",
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            text = "Не се изисква телефонен номер при регистрация. Телефон можете да добавяте директно към обявите си.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
 
                                 item {
                                     OutlinedTextField(
                                         value = displayName,
                                         onValueChange = { if (it.length <= 60) displayName = it; validationError = null },
-                                        label = { Text("Име или фирма") },
+                                        label = { Text("Име или име на фирма") },
+                                        placeholder = { Text("Например: Иван Петров") },
                                         leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
@@ -414,62 +434,57 @@ fun OnboardingScreen(
                                 }
 
                                 item {
-                                    OutlinedTextField(
-                                        value = phone,
-                                        onValueChange = { if (it.length <= 30) phone = it; validationError = null },
-                                        label = { Text("Телефон") },
-                                        placeholder = { Text("+359 88 123 4567") },
-                                        leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("onboarding_phone_input")
-                                    )
-                                }
-
-                                item {
-                                    Surface(
-                                        onClick = {
-                                            phoneConfirmed = !phoneConfirmed
-                                            validationError = null
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "Населено място или район",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                        )
+                                        Surface(
+                                            onClick = { showCityPicker = true },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("onboarding_city_picker_btn")
                                         ) {
-                                            Checkbox(
-                                                checked = phoneConfirmed,
-                                                onCheckedChange = {
-                                                    phoneConfirmed = it
-                                                    validationError = null
-                                                },
-                                                modifier = Modifier.testTag("onboarding_phone_confirm_checkbox")
-                                            )
-                                            Text(
-                                                text = "Потвърждавам, че телефонният номер е мой.",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.LocationOn,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "Избрано населено място",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        text = city,
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.Filled.ChevronRight,
+                                                    contentDescription = "Търсене на населено място",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
-                                    }
-                                }
 
-                                item {
-                                    Text("Град", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(cities, key = { it }) { itemCity ->
-                                            FilterChip(
-                                                selected = city == itemCity,
-                                                onClick = { city = itemCity },
-                                                label = { Text(itemCity) }
-                                            )
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(quickCities, key = { it }) { itemCity ->
+                                                FilterChip(
+                                                    selected = city == itemCity,
+                                                    onClick = { city = itemCity; validationError = null },
+                                                    label = { Text(itemCity) }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -477,10 +492,62 @@ fun OnboardingScreen(
 
                             2 -> {
                                 item {
-                                    Text(
-                                        text = if (role == UserRole.SEEKER) "Какви услуги търсите?" else "Изберете категории",
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = if (role == UserRole.SEEKER) {
+                                                "Какви услуги търсите?"
+                                            } else {
+                                                "Сфери на дейност и конкретни услуги"
+                                            },
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            text = "Отворете пълния каталог, за да изберете конкретни дейности, или отбележете основните категории.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                item {
+                                    Surface(
+                                        onClick = { showCatalogPicker = true },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("onboarding_open_catalog_btn")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Category,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Търсачка в пълния каталог (${ServiceCatalog.allSubcategoriesCount()} дейности)",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = "Избрани категории: ${selectedCategories.size}, конкретни дейности: ${customServices.size}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Filled.ChevronRight,
+                                                contentDescription = "Отвори каталога",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
                                 }
 
                                 item {
@@ -497,7 +564,7 @@ fun OnboardingScreen(
                                                     if (isPicked) selectedCategories.remove(cat)
                                                     else selectedCategories.add(cat)
                                                 },
-                                                label = { Text(cat.shortName) },
+                                                label = { Text(cat.displayName) },
                                                 leadingIcon = {
                                                     Icon(
                                                         imageVector = categoryIcon(cat),
@@ -513,7 +580,7 @@ fun OnboardingScreen(
 
                                 item {
                                     Text(
-                                        text = "Друга услуга (по желание)",
+                                        text = "Допълнителна дейност или умение (по желание)",
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
@@ -524,7 +591,7 @@ fun OnboardingScreen(
                                         OutlinedTextField(
                                             value = customServiceDraft,
                                             onValueChange = { if (it.length <= 60) customServiceDraft = it },
-                                            placeholder = { Text("Напр. монтаж на климатик...") },
+                                            placeholder = { Text("Например: монтаж на климатик") },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier
@@ -539,13 +606,19 @@ fun OnboardingScreen(
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier.height(54.dp)
                                         ) {
-                                            Icon(Icons.Filled.Add, contentDescription = "Добави")
+                                            Icon(Icons.Filled.Add, contentDescription = "Добави дейност")
                                         }
                                     }
                                 }
 
                                 if (customServices.isNotEmpty()) {
                                     item {
+                                        Text(
+                                            text = "Избрани подкатегории и умения",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
                                         FlowRow(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -556,13 +629,14 @@ fun OnboardingScreen(
                                                     color = MaterialTheme.colorScheme.primaryContainer
                                                 ) {
                                                     Row(
-                                                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Text(
                                                             text = itemName,
                                                             style = MaterialTheme.typography.labelMedium,
-                                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            modifier = Modifier.weight(1f, fill = false)
                                                         )
                                                         IconButton(
                                                             onClick = { customServices.remove(itemName) },
@@ -584,10 +658,17 @@ fun OnboardingScreen(
 
                             3 -> {
                                 item {
-                                    Text(
-                                        text = "Портфолио (по желание)",
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "Представяне и портфолио (по желание)",
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            text = "Можете да попълните тази информация сега или по-късно от вашия профил.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
 
                                 item {
@@ -595,7 +676,7 @@ fun OnboardingScreen(
                                         value = headline,
                                         onValueChange = { if (it.length <= 100) headline = it },
                                         label = { Text("Специализация") },
-                                        placeholder = { Text("Напр. Майстор ремонти / Програмист") },
+                                        placeholder = { Text("Например: Майстор за вътрешни ремонти") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth()
@@ -606,7 +687,7 @@ fun OnboardingScreen(
                                     OutlinedTextField(
                                         value = bio,
                                         onValueChange = { if (it.length <= 500) bio = it },
-                                        label = { Text("Кратко описание") },
+                                        label = { Text("Кратко описание на опита") },
                                         minLines = 2,
                                         maxLines = 4,
                                         shape = RoundedCornerShape(14.dp),
@@ -619,7 +700,8 @@ fun OnboardingScreen(
                                         OutlinedTextField(
                                             value = hourlyRateText,
                                             onValueChange = { hourlyRateText = it.filter(Char::isDigit).take(4) },
-                                            label = { Text("Почасова ставка (€/час)") },
+                                            label = { Text("Ориентировъчна ставка на час в евро") },
+                                            placeholder = { Text("Например: 25") },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
@@ -631,7 +713,7 @@ fun OnboardingScreen(
                                         OutlinedTextField(
                                             value = portfolioDesc,
                                             onValueChange = { if (it.length <= 800) portfolioDesc = it },
-                                            label = { Text("Описание на портфолиото") },
+                                            label = { Text("Описание на завършени проекти") },
                                             minLines = 2,
                                             maxLines = 4,
                                             shape = RoundedCornerShape(14.dp),
@@ -671,5 +753,38 @@ fun OnboardingScreen(
                 }
             }
         }
+    }
+
+    if (showCityPicker) {
+        CityPickerDialog(
+            selectedCities = setOf(city),
+            multiSelect = false,
+            includeAllOption = false,
+            onConfirm = { picked ->
+                picked.firstOrNull()?.let {
+                    city = it
+                    validationError = null
+                }
+            },
+            onDismiss = { showCityPicker = false }
+        )
+    }
+
+    if (showCatalogPicker) {
+        MultiCategorySubcategoryPickerDialog(
+            selectedCategories = selectedCategories.toSet(),
+            selectedSubcategories = customServices.toSet(),
+            onConfirm = { pickedCats, pickedSubs ->
+                selectedCategories.clear()
+                selectedCategories.addAll(pickedCats)
+                val customOnly = customServices.filter { existing ->
+                    ServiceCategory.entries.none { cat -> existing in ServiceCatalog.subcategoriesFor(cat) }
+                }
+                customServices.clear()
+                customServices.addAll((pickedSubs + customOnly).distinct().take(30))
+                validationError = null
+            },
+            onDismiss = { showCatalogPicker = false }
+        )
     }
 }

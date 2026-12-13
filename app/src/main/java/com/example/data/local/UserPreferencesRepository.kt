@@ -5,9 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -15,93 +14,48 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "uslugibg_prefs")
 
 data class AppPreferences(
-    val preferredCity: String = "Всички градове",
-    val hideGoogleBanner: Boolean = false
-)
-
-data class TrialPromptPrefs(
-    val activeSeconds: Int = 0,
-    val promptShown: Boolean = false
+    val preferredCity: String = "Всички населени места",
+    val lastCategory: String = "",
+    val lastSubcategories: Set<String> = emptySet(),
+    val lastPricingType: String = "ALL",
+    val lastListingType: String = "ALL",
+    val lastSortOption: String = "TOP_RATED",
+    val hideGoogleBanner: Boolean = false,
+    val notifyMessages: Boolean = true,
+    val notifyOrders: Boolean = true,
+    val notifyReviews: Boolean = true,
+    val notifySystem: Boolean = true
 )
 
 class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val PREFERRED_CITY = stringPreferencesKey("preferred_city")
+        val LAST_CATEGORY = stringPreferencesKey("last_category")
+        val LAST_SUBCATEGORIES = stringSetPreferencesKey("last_subcategories")
+        val LAST_PRICING_TYPE = stringPreferencesKey("last_pricing_type")
+        val LAST_LISTING_TYPE = stringPreferencesKey("last_listing_type")
+        val LAST_SORT_OPTION = stringPreferencesKey("last_sort_option")
         val HIDE_GOOGLE_BANNER = booleanPreferencesKey("hide_google_banner")
-        fun activeSeconds(uid: String) = intPreferencesKey("trial_active_seconds_$uid")
-        fun trialPromptShown(uid: String) = booleanPreferencesKey("trial_prompt_shown_$uid")
-        fun profileEpoch(uid: String) = longPreferencesKey("trial_profile_epoch_$uid")
+        val NOTIFY_MESSAGES = booleanPreferencesKey("notify_messages")
+        val NOTIFY_ORDERS = booleanPreferencesKey("notify_orders")
+        val NOTIFY_REVIEWS = booleanPreferencesKey("notify_reviews")
+        val NOTIFY_SYSTEM = booleanPreferencesKey("notify_system")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
         AppPreferences(
-            preferredCity = prefs[Keys.PREFERRED_CITY] ?: "Всички градове",
-            hideGoogleBanner = prefs[Keys.HIDE_GOOGLE_BANNER] ?: false
+            preferredCity = prefs[Keys.PREFERRED_CITY] ?: "Всички населени места",
+            lastCategory = prefs[Keys.LAST_CATEGORY] ?: "",
+            lastSubcategories = prefs[Keys.LAST_SUBCATEGORIES] ?: emptySet(),
+            lastPricingType = prefs[Keys.LAST_PRICING_TYPE] ?: "ALL",
+            lastListingType = prefs[Keys.LAST_LISTING_TYPE] ?: "ALL",
+            lastSortOption = prefs[Keys.LAST_SORT_OPTION] ?: "TOP_RATED",
+            hideGoogleBanner = prefs[Keys.HIDE_GOOGLE_BANNER] ?: false,
+            notifyMessages = prefs[Keys.NOTIFY_MESSAGES] ?: true,
+            notifyOrders = prefs[Keys.NOTIFY_ORDERS] ?: true,
+            notifyReviews = prefs[Keys.NOTIFY_REVIEWS] ?: true,
+            notifySystem = prefs[Keys.NOTIFY_SYSTEM] ?: true
         )
-    }
-
-    fun observeTrialPromptPrefs(uid: String): Flow<TrialPromptPrefs> = context.dataStore.data.map { prefs ->
-        TrialPromptPrefs(
-            activeSeconds = prefs[Keys.activeSeconds(uid)] ?: 0,
-            promptShown = prefs[Keys.trialPromptShown(uid)] ?: false
-        )
-    }
-
-    suspend fun syncTrialProfileCycle(
-        uid: String,
-        profileCreatedEpochSec: Long,
-        onboardingCompleted: Boolean
-    ) {
-        if (uid.isBlank()) return
-        context.dataStore.edit { prefs ->
-            val secKey = Keys.activeSeconds(uid)
-            val shownKey = Keys.trialPromptShown(uid)
-            val epochKey = Keys.profileEpoch(uid)
-            if (!onboardingCompleted) {
-                prefs[secKey] = 0
-                prefs[shownKey] = false
-                if (profileCreatedEpochSec > 0L) {
-                    prefs[epochKey] = profileCreatedEpochSec
-                }
-                return@edit
-            }
-            if (profileCreatedEpochSec > 0L) {
-                val storedEpoch = prefs[epochKey] ?: 0L
-                if (storedEpoch == 0L) {
-                    prefs[epochKey] = profileCreatedEpochSec
-                } else if (storedEpoch != profileCreatedEpochSec) {
-                    prefs[epochKey] = profileCreatedEpochSec
-                    prefs[secKey] = 0
-                    prefs[shownKey] = false
-                }
-            }
-        }
-    }
-
-    suspend fun addActiveSeconds(uid: String, deltaSeconds: Int): TrialPromptPrefs {
-        if (uid.isBlank() || deltaSeconds <= 0) return TrialPromptPrefs()
-        var result = TrialPromptPrefs()
-        context.dataStore.edit { prefs ->
-            val secKey = Keys.activeSeconds(uid)
-            val shownKey = Keys.trialPromptShown(uid)
-            val current = prefs[secKey] ?: 0
-            val next = (current + deltaSeconds).coerceAtMost(120)
-            if (next != current) {
-                prefs[secKey] = next
-            }
-            result = TrialPromptPrefs(
-                activeSeconds = next,
-                promptShown = prefs[shownKey] ?: false
-            )
-        }
-        return result
-    }
-
-    suspend fun markTrialPromptShown(uid: String) {
-        if (uid.isBlank()) return
-        context.dataStore.edit { prefs ->
-            prefs[Keys.trialPromptShown(uid)] = true
-        }
     }
 
     suspend fun setPreferredCity(city: String) {
@@ -110,9 +64,66 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setCategoryFilter(categoryName: String?) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_CATEGORY] = categoryName.orEmpty()
+        }
+    }
+
+    suspend fun setSubcategoriesFilter(subcategories: Set<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_SUBCATEGORIES] = subcategories
+        }
+    }
+
+    suspend fun setPricingTypeFilter(filterName: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_PRICING_TYPE] = filterName
+        }
+    }
+
+    suspend fun setListingTypeFilter(filterName: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_LISTING_TYPE] = filterName
+        }
+    }
+
+    suspend fun setSortOption(sortName: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_SORT_OPTION] = sortName
+        }
+    }
+
+    suspend fun clearExploreFilters() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PREFERRED_CITY] = "Всички населени места"
+            prefs[Keys.LAST_CATEGORY] = ""
+            prefs[Keys.LAST_SUBCATEGORIES] = emptySet()
+            prefs[Keys.LAST_PRICING_TYPE] = "ALL"
+            prefs[Keys.LAST_LISTING_TYPE] = "ALL"
+            prefs[Keys.LAST_SORT_OPTION] = "TOP_RATED"
+        }
+    }
+
     suspend fun dismissGoogleBanner() {
         context.dataStore.edit { prefs ->
             prefs[Keys.HIDE_GOOGLE_BANNER] = true
         }
+    }
+
+    suspend fun setNotifyMessages(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.NOTIFY_MESSAGES] = enabled }
+    }
+
+    suspend fun setNotifyOrders(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.NOTIFY_ORDERS] = enabled }
+    }
+
+    suspend fun setNotifyReviews(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.NOTIFY_REVIEWS] = enabled }
+    }
+
+    suspend fun setNotifySystem(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.NOTIFY_SYSTEM] = enabled }
     }
 }

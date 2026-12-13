@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,8 +47,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,15 +74,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.remote.ListingStatus
 import com.example.data.remote.ListingType
 import com.example.data.remote.Review
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
+import com.example.data.remote.formatDaysFull
+import com.example.data.remote.formatPriceFull
 import com.example.data.remote.resolvedCities
+import com.example.data.remote.resolvedListingStatus
+import com.example.data.remote.resolvedPricingType
+import com.example.data.remote.resolvedSubcategories
 import com.example.ui.components.Base64Photo
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.HeroSkeletonCard
+import com.example.ui.components.ListingCardSkeleton
+import com.example.ui.components.ListingStatusBadge
 import com.example.ui.components.PhotoLightboxDialog
 import com.example.ui.components.RatingSummaryPill
 import com.example.ui.components.SellerAvatar
@@ -88,7 +99,6 @@ import com.example.ui.components.VibrantGradientButton
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.dialPhoneNumber
-import com.example.ui.components.formatDays
 import com.example.ui.theme.RatingGold
 import java.util.Locale
 
@@ -101,12 +111,11 @@ fun ServiceDetailScreen(
     ownerRating: UserRatingSummary?,
     reviews: List<Review>,
     isFavorite: Boolean,
-    hasActiveSubscription: Boolean = true,
-    onRequireSubscription: (String) -> Unit = {},
     isSavingOrder: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: (String) -> Unit,
     onEditService: (String) -> Unit,
+    onUpdateServiceStatus: (String, ListingStatus) -> Unit = { _, _ -> },
     onDeleteService: (String) -> Unit,
     onOpenOwnerProfile: (String) -> Unit,
     onOpenChat: (peerId: String, peerName: String, serviceTitle: String) -> Unit,
@@ -132,7 +141,7 @@ fun ServiceDetailScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(if (isRequest) "Заявка за услуга" else "Детайли за услугата", maxLines = 1) },
+                title = { Text(if (isRequest) "Заявка за услуга" else "Детайли за услугата") },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_btn")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -180,7 +189,7 @@ fun ServiceDetailScreen(
                                     shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .testTag("detail_delete_btn")
                                 ) {
                                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -194,17 +203,13 @@ fun ServiceDetailScreen(
                                     height = 48.dp,
                                     cornerRadius = 999.dp,
                                     modifier = Modifier
-                                        .weight(1.4f)
+                                        .weight(1.35f)
                                         .testTag("detail_edit_btn")
                                 )
                             } else {
                                 OutlinedButton(
                                     onClick = {
-                                        if (!hasActiveSubscription) {
-                                            onRequireSubscription(
-                                                "Нужен е активен абонамент в профила, за да се обаждате."
-                                            )
-                                        } else if (contactPhone.isBlank()) {
+                                        if (contactPhone.isBlank()) {
                                             onShowMessage("Авторът на обявата не е посочил телефонен номер.")
                                         } else if (!dialPhoneNumber(context, contactPhone)) {
                                             onShowMessage("Неуспешно отваряне на телефонния указател.")
@@ -214,7 +219,7 @@ fun ServiceDetailScreen(
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .testTag("detail_call_btn")
                                 ) {
                                     Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -224,17 +229,11 @@ fun ServiceDetailScreen(
                                 VibrantGradientButton(
                                     text = "Съобщение",
                                     onClick = {
-                                        if (!hasActiveSubscription) {
-                                            onRequireSubscription(
-                                                "Нужен е активен абонамент в профила, за да пишете съобщения."
-                                            )
-                                        } else {
-                                            onOpenChat(service.ownerId, service.ownerName, service.title)
-                                        }
+                                        onOpenChat(service.ownerId, service.ownerName, service.title)
                                     },
                                     enabled = !isSavingOrder,
                                     isLoading = isSavingOrder,
-                                    loadingText = "Изпращане...",
+                                    loadingText = "Изпращане",
                                     leadingIcon = Icons.AutoMirrored.Filled.Chat,
                                     height = 48.dp,
                                     cornerRadius = 999.dp,
@@ -254,14 +253,25 @@ fun ServiceDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.TopCenter
             ) {
-                CircularProgressIndicator()
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 720.dp)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    HeroSkeletonCard()
+                    ListingCardSkeleton()
+                }
             }
         } else {
             val category = ServiceCategory.fromKey(service.category)
-            val categoryLabel = service.customCategory.takeIf { it.isNotBlank() } ?: category.displayName
+            val resolvedSubs = service.resolvedSubcategories().filter { it != category.displayName }
+            val currentStatus = service.resolvedListingStatus()
             val accent = categoryAccentColor(category)
+            val isOwner = service.ownerId == currentUserId
 
             Box(
                 modifier = Modifier
@@ -300,7 +310,7 @@ fun ServiceDetailScreen(
                                                 .padding(10.dp)
                                         ) {
                                             Text(
-                                                text = "${idx + 1}/${service.galleryImages.size}",
+                                                text = "${idx + 1} от ${service.galleryImages.size}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -319,15 +329,16 @@ fun ServiceDetailScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (isRequest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow
+                                color = if (isRequest) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Text(
                                     text = if (isRequest) "Търси се услуга" else "Предлага се услуга",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isRequest) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isRequest) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
+                            ListingStatusBadge(status = currentStatus)
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = accent.copy(alpha = 0.14f)
@@ -344,9 +355,22 @@ fun ServiceDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = categoryLabel,
+                                        text = category.displayName,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = accent
+                                    )
+                                }
+                            }
+                            resolvedSubs.forEach { subName ->
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                ) {
+                                    Text(
+                                        text = subName,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
                             }
@@ -371,15 +395,64 @@ fun ServiceDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = String.format(Locale.US, "%.1f (%d %s)", avg, reviews.size, if (reviews.size == 1) "отзив" else "отзива"),
+                                        text = String.format(
+                                            Locale.US,
+                                            "%.1f (%d %s)",
+                                            avg,
+                                            reviews.size,
+                                            if (reviews.size == 1) "отзив" else "отзива"
+                                        ),
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 } else {
                                     Text(
-                                        text = "Нова обява · Без отзиви все още",
+                                        text = "Нова обява, без отзиви все още",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    if (isOwner) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Управление на статуса",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ListingStatus.entries.forEach { statusOption ->
+                                            val selected = currentStatus == statusOption
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = {
+                                                    if (!selected) {
+                                                        onUpdateServiceStatus(service.id, statusOption)
+                                                    }
+                                                },
+                                                label = { Text(statusOption.displayName) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = accent,
+                                                    selectedLabelColor = Color.White
+                                                ),
+                                                modifier = Modifier.testTag("detail_status_${statusOption.name}")
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -458,20 +531,15 @@ fun ServiceDetailScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable {
-                                                if (!hasActiveSubscription && service.ownerId != currentUserId) {
-                                                    onRequireSubscription(
-                                                        "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да виждате номера и да се обаждате."
-                                                    )
-                                                } else {
-                                                    dialPhoneNumber(context, contactPhone)
-                                                }
-                                            }
+                                            .clickable { dialPhoneNumber(context, contactPhone) }
                                             .padding(vertical = 2.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Phone,
                                                 contentDescription = null,
@@ -480,17 +548,9 @@ fun ServiceDetailScreen(
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = if (hasActiveSubscription || service.ownerId == currentUserId) {
-                                                    contactPhone
-                                                } else {
-                                                    "Нужен е абонамент"
-                                                },
+                                                text = contactPhone,
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = if (hasActiveSubscription || service.ownerId == currentUserId) {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                }
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                         Surface(
@@ -498,7 +558,7 @@ fun ServiceDetailScreen(
                                             color = MaterialTheme.colorScheme.primaryContainer
                                         ) {
                                             Text(
-                                                text = if (hasActiveSubscription || service.ownerId == currentUserId) "Обади се" else "Активирай",
+                                                text = "Обади се",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -555,22 +615,19 @@ fun ServiceDetailScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (isRequest) "Ориентировъчен бюджет" else "Цена на услугата",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "${service.basicPriceBgn} €",
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                Text(
+                                    text = if (isRequest) {
+                                        "Ориентировъчен бюджет (${service.resolvedPricingType().displayName})"
+                                    } else {
+                                        "Цена на услугата (${service.resolvedPricingType().displayName})"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                Text(
+                                    text = service.formatPriceFull(),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -582,10 +639,10 @@ fun ServiceDetailScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = when {
-                                            service.basicDays <= 0 && isRequest -> "Желан срок за изпълнение: По договаряне"
-                                            service.basicDays <= 0 -> "Срок за изпълнение: По договаряне"
-                                            isRequest -> "Желан срок за изпълнение: ${formatDays(service.basicDays)}"
-                                            else -> "Срок за изпълнение: ${formatDays(service.basicDays)}"
+                                            service.basicDays <= 0 && isRequest -> "Желан срок за изпълнение: По договорка"
+                                            service.basicDays <= 0 -> "Срок за изпълнение: По договорка"
+                                            isRequest -> "Желан срок за изпълнение: ${formatDaysFull(service.basicDays)}"
+                                            else -> "Срок за изпълнение: ${formatDaysFull(service.basicDays)}"
                                         },
                                         style = MaterialTheme.typography.labelLarge
                                     )
@@ -593,25 +650,20 @@ fun ServiceDetailScreen(
                                 if (service.ownerId != currentUserId) {
                                     OutlinedButton(
                                         onClick = {
-                                            if (!hasActiveSubscription) {
-                                                onRequireSubscription(
-                                                    "Нужен е активен абонамент в профила, за да изпращате запитвания и оферти."
-                                                )
-                                            } else {
-                                                orderError = null
-                                                showOrderDialog = true
-                                            }
+                                            orderError = null
+                                            showOrderDialog = true
                                         },
                                         shape = RoundedCornerShape(999.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
                                             .testTag("detail_order_btn")
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            if (isRequest) "Изпрати бърза оферта (${service.basicPriceBgn} €)"
-                                            else "Изпрати запитване (${service.basicPriceBgn} €)"
+                                            if (isRequest) "Изпрати оферта (${service.formatPriceFull()})"
+                                            else "Изпрати запитване (${service.formatPriceFull()})"
                                         )
                                     }
                                 }
@@ -650,7 +702,11 @@ fun ServiceDetailScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(review.authorName, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = review.authorName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            modifier = Modifier.weight(1f)
+                                        )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             repeat(review.rating.coerceIn(1, 5)) {
                                                 Icon(
@@ -678,9 +734,9 @@ fun ServiceDetailScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 text = if (isRequest) {
-                                    "Бюджет: ${service.basicPriceBgn} € · Желан срок: ${formatDays(service.basicDays)}"
+                                    "Бюджет: ${service.formatPriceFull()}, желан срок: ${formatDaysFull(service.basicDays)}"
                                 } else {
-                                    "Цена: ${service.basicPriceBgn} € · Срок: ${formatDays(service.basicDays)}"
+                                    "Цена: ${service.formatPriceFull()}, срок: ${formatDaysFull(service.basicDays)}"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -694,8 +750,8 @@ fun ServiceDetailScreen(
                                 label = { Text(if (isRequest) "Вашето предложение" else "Какво желаете да бъде изпълнено?") },
                                 placeholder = {
                                     Text(
-                                        if (isRequest) "Опишете опита си, цената и кога можете да започнете..."
-                                        else "Опишете адреса, срока или детайлите на задачата..."
+                                        if (isRequest) "Опишете опита си, цената и кога можете да започнете"
+                                        else "Опишете адреса, срока и детайлите на задачата"
                                     )
                                 },
                                 minLines = 3,
@@ -723,7 +779,7 @@ fun ServiceDetailScreen(
                                     showOrderDialog = false
                                     onPlaceOrder(
                                         service,
-                                        if (isRequest) "Оферта" else "Запитване",
+                                        if (isRequest) "Оферта" else service.resolvedPricingType().displayName,
                                         service.basicPriceBgn,
                                         service.basicDays,
                                         clean

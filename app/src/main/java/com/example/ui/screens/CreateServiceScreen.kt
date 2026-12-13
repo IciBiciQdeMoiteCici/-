@@ -1,32 +1,23 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,27 +34,32 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WorkOutline
-import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,26 +70,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.remote.BULGARIAN_CITIES
+import com.example.data.remote.ListingStatus
 import com.example.data.remote.ListingType
+import com.example.data.remote.PricingType
+import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
+import com.example.data.remote.formatDaysFull
 import com.example.data.remote.resolvedCities
-import com.example.ui.components.BULGARIAN_CITIES
+import com.example.data.remote.resolvedListingStatus
+import com.example.data.remote.resolvedPricingType
+import com.example.data.remote.resolvedSubcategories
+import com.example.ui.components.CityPickerDialog
 import com.example.ui.components.PhotoPickerSection
+import com.example.ui.components.SingleCategoryMultiSubcategoryPickerDialog
 import com.example.ui.components.VibrantGradientButton
 import com.example.ui.components.categoryIcon
-import com.example.ui.components.formatDays
+import com.example.ui.theme.CreateAccent
+import com.example.ui.theme.CreateContainer
+import com.example.ui.theme.ExploreAccent
 import com.example.ui.theme.SuccessGreen
 
-private const val NATIONWIDE_LABEL = "Цяла България"
+private const val NATIONWIDE_LABEL = ServiceCatalog.NATIONWIDE
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,8 +109,6 @@ fun CreateServiceScreen(
     defaultCity: String,
     defaultPhone: String = "",
     userCustomServices: List<String> = emptyList(),
-    hasActiveSubscription: Boolean = true,
-    onOpenSubscription: () -> Unit = {},
     isSaving: Boolean,
     onSave: (
         existingId: String?,
@@ -112,7 +117,9 @@ fun CreateServiceScreen(
         title: String,
         listingType: ListingType,
         category: ServiceCategory,
+        subcategories: List<String>,
         customCategory: String,
+        pricingType: PricingType,
         description: String,
         tags: List<String>,
         galleryImages: List<String>,
@@ -128,6 +135,7 @@ fun CreateServiceScreen(
         premiumDesc: String,
         premiumPriceBgn: Int,
         premiumDays: Int,
+        listingStatus: ListingStatus,
         onSavedReset: () -> Unit
     ) -> Unit,
     onBack: (() -> Unit)? = null,
@@ -137,71 +145,11 @@ fun CreateServiceScreen(
         BackHandler(onBack = onBack)
     }
 
-    if (editingService == null && !hasActiveSubscription) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .testTag("create_subscription_gate_card"),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(56.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = "Нужен е активен абонамент",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "Активирайте абонамент или пробен период в профила си, за да публикувате нови обяви.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    VibrantGradientButton(
-                        text = "Активирай в Профил",
-                        onClick = onOpenSubscription,
-                        leadingIcon = Icons.Filled.WorkspacePremium,
-                        height = 50.dp,
-                        cornerRadius = 14.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("create_gate_go_profile_btn")
-                    )
-                }
-            }
-        }
-        return
-    }
-
     val initialCities = remember(defaultCity, editingService?.id) {
         val existing = editingService?.resolvedCities().orEmpty()
         when {
             existing.isNotEmpty() -> existing
-            defaultCity.isNotBlank() && defaultCity != "Всички градове" -> listOf(defaultCity)
+            defaultCity.isNotBlank() && defaultCity != ServiceCatalog.ALL_LOCATIONS -> listOf(defaultCity)
             else -> listOf("София")
         }
     }
@@ -217,7 +165,10 @@ fun CreateServiceScreen(
     }
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(ServiceCategory.CONSTRUCTION) }
+    var selectedSubcategories by remember { mutableStateOf<List<String>>(emptyList()) }
     var customCategory by remember { mutableStateOf("") }
+    var pricingType by remember { mutableStateOf(PricingType.TOTAL) }
+    var listingStatus by remember { mutableStateOf(ListingStatus.ACTIVE) }
     var isNationwide by remember(editingService?.id) { mutableStateOf(NATIONWIDE_LABEL in initialCities) }
     var selectedCities by remember(editingService?.id) {
         mutableStateOf(if (NATIONWIDE_LABEL in initialCities) emptyList() else initialCities)
@@ -229,15 +180,20 @@ fun CreateServiceScreen(
 
     var basicPrice by remember { mutableStateOf("50") }
     var basicDays by remember { mutableStateOf("") }
-
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    var showCategoryPicker by remember { mutableStateOf(false) }
+    var showCityPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(editingService?.id) {
         if (editingService != null) {
             listingType = ListingType.fromKey(editingService.listingType)
             title = editingService.title
             category = ServiceCategory.fromKey(editingService.category)
+            selectedSubcategories = editingService.resolvedSubcategories()
             customCategory = editingService.customCategory
+            pricingType = editingService.resolvedPricingType()
+            listingStatus = editingService.resolvedListingStatus()
             val existingCities = editingService.resolvedCities()
             isNationwide = NATIONWIDE_LABEL in existingCities
             selectedCities = if (isNationwide) emptyList() else existingCities.ifEmpty { listOf("София") }
@@ -250,7 +206,14 @@ fun CreateServiceScreen(
         }
     }
 
-    val publishCities = remember { BULGARIAN_CITIES.filter { it != "Всички градове" } }
+    val quickCities = remember {
+        BULGARIAN_CITIES.filter {
+            it != ServiceCatalog.ALL_LOCATIONS && it != NATIONWIDE_LABEL
+        }.take(12)
+    }
+    val quickSubcategories = remember(category) {
+        ServiceCatalog.subcategoriesFor(category).take(8)
+    }
     val isRequest = listingType == ListingType.REQUEST
 
     Box(
@@ -281,7 +244,35 @@ fun CreateServiceScreen(
                 }
             }
 
-            // Two Distinct Sections Switcher: Предлагам услуга | Търся услуга
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = CreateContainer,
+                    border = BorderStroke(1.dp, CreateAccent.copy(alpha = 0.26f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (isRequest) "Публикувайте заявка за услуга" else "Предложете вашата услуга",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = CreateAccent
+                        )
+                        Text(
+                            text = if (isRequest) {
+                                "Опишете ясно какво търсите, изберете категория, бюджет и телефон за контакт."
+                            } else {
+                                "Посочете категория, подкатегория, цена и телефон, за да ви намират клиенти."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             item {
                 ListingTypeSectionSwitcher(
                     selected = listingType,
@@ -305,8 +296,8 @@ fun CreateServiceScreen(
                         },
                         placeholder = {
                             Text(
-                                if (isRequest) "Напр. Търся майстор за плочки в баня"
-                                else "Напр. Ремонт на баня или изработка на сайт"
+                                if (isRequest) "Например: Търся майстор за плочки в баня"
+                                else "Например: Монтаж на гипсокартон и шпакловка"
                             )
                         },
                         singleLine = true,
@@ -316,18 +307,69 @@ fun CreateServiceScreen(
                             .testTag("create_title_input")
                     )
 
-                    Text("Категория", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "Категория и конкретни подкатегории",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Surface(
+                        onClick = { showCategoryPicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = CreateContainer.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, CreateAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("create_category_picker_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = categoryIcon(category),
+                                contentDescription = null,
+                                tint = CreateAccent
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = category.displayName,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = if (selectedSubcategories.isNotEmpty()) {
+                                        "Избрани подкатегории (${selectedSubcategories.size}): ${selectedSubcategories.joinToString(", ")}"
+                                    } else {
+                                        "Натиснете за търсене и избор на една или няколко подкатегории"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selectedSubcategories.isNotEmpty()) CreateAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = "Избери категория и подкатегории",
+                                tint = CreateAccent
+                            )
+                        }
+                    }
+
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(ServiceCategory.entries, key = { it.name }) { cat ->
                             val selected = category == cat
                             FilterChip(
                                 selected = selected,
                                 onClick = {
-                                    category = cat
+                                    if (category != cat) {
+                                        category = cat
+                                        val validForNewCategory = ServiceCatalog.subcategoriesFor(cat).toSet()
+                                        selectedSubcategories = selectedSubcategories.filter { it in validForNewCategory }
+                                    }
                                     validationError = null
                                 },
                                 shape = RoundedCornerShape(999.dp),
-                                label = { Text(cat.shortName) },
+                                label = { Text(cat.displayName) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (selected) Icons.Filled.Check else categoryIcon(cat),
@@ -336,12 +378,129 @@ fun CreateServiceScreen(
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    selectedContainerColor = CreateAccent,
+                                    selectedLabelColor = Color.White,
+                                    selectedLeadingIconColor = Color.White
                                 ),
                                 modifier = Modifier.testTag("create_cat_${cat.name}")
                             )
+                        }
+                    }
+
+                    if (selectedSubcategories.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = CreateContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, CreateAccent.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("create_selected_subcategories_box")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Избрани услуги (${selectedSubcategories.size})",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = CreateAccent
+                                    )
+                                    TextButton(
+                                        onClick = { selectedSubcategories = emptyList() },
+                                        modifier = Modifier.testTag("create_clear_subcategories_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteSweep,
+                                            contentDescription = null,
+                                            tint = CreateAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Изчисти избора", color = CreateAccent)
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    selectedSubcategories.forEach { sub ->
+                                        InputChip(
+                                            selected = true,
+                                            onClick = { selectedSubcategories = selectedSubcategories - sub },
+                                            label = { Text(sub, style = MaterialTheme.typography.labelSmall) },
+                                            trailingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = "Премахни $sub",
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            },
+                                            colors = InputChipDefaults.inputChipColors(
+                                                selectedContainerColor = Color.White,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (quickSubcategories.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Бърз избор на една или няколко подкатегории",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                quickSubcategories.forEach { sub ->
+                                    val isPicked = selectedSubcategories.any { it.equals(sub, ignoreCase = true) }
+                                    FilterChip(
+                                        selected = isPicked,
+                                        onClick = {
+                                            selectedSubcategories = if (isPicked) {
+                                                selectedSubcategories.filterNot { it.equals(sub, ignoreCase = true) }
+                                            } else {
+                                                (selectedSubcategories + sub).distinct().take(25)
+                                            }
+                                            validationError = null
+                                        },
+                                        leadingIcon = if (isPicked) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        label = { Text(sub) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = CreateAccent,
+                                            selectedLabelColor = Color.White,
+                                            selectedLeadingIconColor = Color.White
+                                        )
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { showCategoryPicker = true },
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 36.dp)
+                                ) {
+                                    Icon(Icons.Filled.Category, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Всички подкатегории (${ServiceCatalog.subcategoriesFor(category).size})")
+                                }
+                            }
                         }
                     }
 
@@ -353,8 +512,8 @@ fun CreateServiceScreen(
                                     if (it.length <= 60) customCategory = it
                                     validationError = null
                                 },
-                                label = { Text("Ваша категория") },
-                                placeholder = { Text("Напр. 3D принтиране, монтаж на климатик...") },
+                                label = { Text("Ваша персонализирана категория") },
+                                placeholder = { Text("Например: Монтаж на климатик или триизмерно принтиране") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
@@ -378,68 +537,74 @@ fun CreateServiceScreen(
                         }
                     }
 
-                    Text("Град / Обхват", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "Населени места и райони на обслужване",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-                    // Prominent Nationwide toggle pill
-                    val nationwideInteraction = remember { MutableInteractionSource() }
-                    val nationwidePressed by nationwideInteraction.collectIsPressedAsState()
-                    val nationwideScale by animateFloatAsState(
-                        targetValue = if (nationwidePressed) 0.96f else 1f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                        label = "nationwide_scale"
-                    )
-                    val nationwideBg by animateColorAsState(
-                        targetValue = if (isNationwide) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "nationwide_bg"
-                    )
-                    val nationwideFg by animateColorAsState(
-                        targetValue = if (isNationwide) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "nationwide_fg"
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = nationwideBg,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isNationwide) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        shadowElevation = if (isNationwide) 3.dp else 0.dp,
-                        modifier = Modifier
-                            .scale(nationwideScale)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(
-                                interactionSource = nationwideInteraction,
-                                indication = androidx.compose.material3.ripple(),
-                                onClick = {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val nationwideBg by animateColorAsState(
+                            targetValue = if (isNationwide) CreateAccent else MaterialTheme.colorScheme.surfaceContainerLowest,
+                            animationSpec = tween(120),
+                            label = "nationwide_bg"
+                        )
+                        val nationwideFg by animateColorAsState(
+                            targetValue = if (isNationwide) Color.White else MaterialTheme.colorScheme.onSurface,
+                            animationSpec = tween(120),
+                            label = "nationwide_fg"
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = nationwideBg,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isNationwide) CreateAccent else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            shadowElevation = if (isNationwide) 3.dp else 0.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
                                     isNationwide = !isNationwide
-                                    if (isNationwide) {
-                                        selectedCities = emptyList()
-                                    }
+                                    if (isNationwide) selectedCities = emptyList()
                                     validationError = null
                                 }
-                            )
-                            .testTag("create_city_nationwide")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .testTag("create_city_nationwide")
                         ) {
-                            Icon(
-                                imageVector = if (isNationwide) Icons.Filled.CheckCircle else Icons.Filled.Public,
-                                contentDescription = null,
-                                tint = if (isNationwide) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = NATIONWIDE_LABEL,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isNationwide) FontWeight.Bold else FontWeight.SemiBold
-                                ),
-                                color = nationwideFg
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isNationwide) Icons.Filled.CheckCircle else Icons.Filled.Public,
+                                    contentDescription = null,
+                                    tint = if (isNationwide) Color.White else CreateAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = NATIONWIDE_LABEL,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isNationwide) FontWeight.Bold else FontWeight.SemiBold
+                                    ),
+                                    color = nationwideFg
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { showCityPicker = true },
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 42.dp)
+                                .testTag("create_city_search_dialog_btn")
+                        ) {
+                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Всички градове и райони")
                         }
                     }
 
@@ -447,14 +612,16 @@ fun CreateServiceScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        publishCities.forEach { itemCity ->
+                        quickCities.forEach { itemCity ->
                             val selected = !isNationwide && itemCity in selectedCities
                             val chipBg by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                targetValue = if (selected) CreateAccent else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                animationSpec = tween(120),
                                 label = "city_chip_bg_$itemCity"
                             )
                             val chipFg by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                animationSpec = tween(120),
                                 label = "city_chip_fg_$itemCity"
                             )
                             Surface(
@@ -462,7 +629,7 @@ fun CreateServiceScreen(
                                 color = chipBg,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                    if (selected) CreateAccent else MaterialTheme.colorScheme.outlineVariant
                                 ),
                                 shadowElevation = if (selected) 2.dp else 0.dp,
                                 modifier = Modifier
@@ -486,7 +653,7 @@ fun CreateServiceScreen(
                                     Icon(
                                         imageVector = if (selected) Icons.Filled.Check else Icons.Filled.LocationOn,
                                         contentDescription = null,
-                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
@@ -503,13 +670,13 @@ fun CreateServiceScreen(
 
                     AnimatedVisibility(
                         visible = isNationwide || selectedCities.isNotEmpty(),
-                        enter = expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)) + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
+                        enter = fadeIn(tween(120)),
+                        exit = fadeOut(tween(100))
                     ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
+                            color = CreateContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, CreateAccent.copy(alpha = 0.25f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("create_selected_cities_summary")
@@ -520,12 +687,12 @@ fun CreateServiceScreen(
                             ) {
                                 Text(
                                     text = if (isNationwide) {
-                                        "Избрано: $NATIONWIDE_LABEL"
+                                        "Избран обхват: $NATIONWIDE_LABEL"
                                     } else {
-                                        "Избрани: ${selectedCities.joinToString(", ")}"
+                                        "Избрани населени места: ${selectedCities.joinToString(", ")}"
                                     },
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = CreateAccent
                                 )
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -578,8 +745,11 @@ fun CreateServiceScreen(
                             if (it.length <= 30) contactPhone = it
                             validationError = null
                         },
-                        label = { Text("Телефон за връзка") },
-                        placeholder = { Text("Напр. +359 888 123 456") },
+                        label = { Text("Телефонен номер за връзка (задължително)") },
+                        placeholder = { Text("Например: +359 888 123 456") },
+                        supportingText = {
+                            Text("Номерът ще бъде видим в тази обява, за да се свързват с вас директно.")
+                        },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Phone,
@@ -601,11 +771,11 @@ fun CreateServiceScreen(
                             if (it.length <= 2000) description = it
                             validationError = null
                         },
-                        label = { Text(if (isRequest) "Описание на задачата" else "Описание") },
+                        label = { Text(if (isRequest) "Подробно описание на задачата" else "Подробно описание на услугата") },
                         placeholder = {
                             Text(
-                                if (isRequest) "Опишете обема на работата, локацията и важните детайли..."
-                                else "Какво включва услугата и как работите..."
+                                if (isRequest) "Опишете обема на работата, адреса и важните изисквания"
+                                else "Опишете какво включва услугата, материалите и начина на работа"
                             )
                         },
                         minLines = 3,
@@ -621,17 +791,17 @@ fun CreateServiceScreen(
                         onImagesChanged = { galleryImages = it },
                         title = "Снимки",
                         subtitle = if (isRequest) {
-                            "До 4 примерни снимки (по желание)"
+                            "До 4 примерни снимки по желание"
                         } else {
-                            "До 4 снимки от вашата работа"
+                            "До 4 снимки от ваши завършени проекти"
                         }
                     )
                 }
             }
 
-            // Primary Price/Budget & Optional Execution Timeframe Card
             item {
                 val parsedDaysPreview = basicDays.trim().toIntOrNull() ?: 0
+                val parsedPricePreview = basicPrice.trim().toIntOrNull() ?: 0
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
@@ -640,102 +810,128 @@ fun CreateServiceScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = if (isRequest) "Бюджет и желан срок (по избор)" else "Цена и срок за изпълнение (по избор)",
+                            text = if (isRequest) "Начин на ценообразуване, бюджет и срок" else "Начин на ценообразуване, цена и срок",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = basicPrice,
-                                onValueChange = { basicPrice = it.filter(Char::isDigit).take(6); validationError = null },
-                                label = { Text(if (isRequest) "Бюджет (€)" else "Цена (€)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(0.85f)
-                                    .testTag("basic_price_input")
-                            )
-                            OutlinedTextField(
-                                value = basicDays,
-                                onValueChange = { basicDays = it.filter(Char::isDigit).take(3); validationError = null },
-                                label = { Text(if (isRequest) "Желан срок (дни)" else "Срок (дни)") },
-                                placeholder = { Text("По договаряне") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                trailingIcon = {
-                                    if (basicDays.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = { basicDays = "" },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Close,
-                                                contentDescription = "Изчисти срока",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1.15f)
-                                    .testTag("basic_days_input")
-                            )
-                        }
 
-                        AnimatedContent(
-                            targetState = parsedDaysPreview > 0,
-                            transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
-                            label = "deadline_status_badge"
-                        ) { hasExplicitDays ->
+                        PricingTypeSelector(
+                            selected = pricingType,
+                            onSelect = { pricingType = it; validationError = null }
+                        )
+
+                        OutlinedTextField(
+                            value = basicPrice,
+                            onValueChange = { basicPrice = it.filter(Char::isDigit).take(6); validationError = null },
+                            label = {
+                                Text(
+                                    when {
+                                        isRequest && pricingType == PricingType.HOURLY -> "Бюджет в евро на час"
+                                        isRequest -> "Общ бюджет в евро"
+                                        pricingType == PricingType.HOURLY -> "Цена в евро на час"
+                                        else -> "Обща цена в евро"
+                                    }
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("basic_price_input")
+                        )
+
+                        OutlinedTextField(
+                            value = basicDays,
+                            onValueChange = { basicDays = it.filter(Char::isDigit).take(3); validationError = null },
+                            label = { Text(if (isRequest) "Желан срок в дни по избор" else "Срок за изпълнение в дни по избор") },
+                            placeholder = { Text("Оставете празно за: По договорка") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            trailingIcon = {
+                                if (basicDays.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { basicDays = "" },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = "Изчисти срока",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("basic_days_input")
+                        )
+
+                        if (parsedPricePreview > 0) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (hasExplicitDays) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                } else {
-                                    SuccessGreen.copy(alpha = 0.12f)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (hasExplicitDays) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                    } else {
-                                        SuccessGreen.copy(alpha = 0.30f)
-                                    }
-                                ),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (hasExplicitDays) Icons.Filled.Schedule else Icons.Filled.AllInclusive,
-                                        contentDescription = null,
-                                        tint = if (hasExplicitDays) MaterialTheme.colorScheme.primary else Color(0xFF047857),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (hasExplicitDays) {
-                                            if (isRequest) {
-                                                "Желан срок за изпълнение: ${formatDays(parsedDaysPreview)}"
-                                            } else {
-                                                "Срок за изпълнение: ${formatDays(parsedDaysPreview)}"
-                                            }
-                                        } else {
-                                            "По договаряне (без фиксиран срок)"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                        color = if (hasExplicitDays) MaterialTheme.colorScheme.onSurface else Color(0xFF047857)
-                                    )
+                                Text(
+                                    text = if (isRequest) {
+                                        "Обявен бюджет: $parsedPricePreview ${pricingType.unitLabel}"
+                                    } else {
+                                        "Обявена цена: $parsedPricePreview ${pricingType.unitLabel}"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+
+                        val hasExplicitDays = parsedDaysPreview > 0
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (hasExplicitDays) {
+                                CreateContainer.copy(alpha = 0.65f)
+                            } else {
+                                SuccessGreen.copy(alpha = 0.12f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (hasExplicitDays) {
+                                    CreateAccent.copy(alpha = 0.25f)
+                                } else {
+                                    SuccessGreen.copy(alpha = 0.30f)
                                 }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (hasExplicitDays) Icons.Filled.Schedule else Icons.Filled.AllInclusive,
+                                    contentDescription = null,
+                                    tint = if (hasExplicitDays) CreateAccent else Color(0xFF047857),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (hasExplicitDays) {
+                                        if (isRequest) {
+                                            "Желан срок за изпълнение: ${formatDaysFull(parsedDaysPreview)}"
+                                        } else {
+                                            "Срок за изпълнение: ${formatDaysFull(parsedDaysPreview)}"
+                                        }
+                                    } else {
+                                        "По договорка без фиксиран срок"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = if (hasExplicitDays) MaterialTheme.colorScheme.onSurface else Color(0xFF047857)
+                                )
                             }
                         }
                     }
@@ -746,11 +942,11 @@ fun CreateServiceScreen(
                 OutlinedTextField(
                     value = tagsInput,
                     onValueChange = { tagsInput = it },
-                    label = { Text("Ключови думи") },
+                    label = { Text("Ключови думи, разделени със запетая") },
                     placeholder = {
                         Text(
-                            if (isRequest) "напр. спешно, център, с фактура"
-                            else "напр. шпакловка, плочки, с гаранция"
+                            if (isRequest) "Например: спешно, център, с фактура"
+                            else "Например: шпакловка, плочки, с гаранция"
                         )
                     },
                     singleLine = true,
@@ -759,6 +955,44 @@ fun CreateServiceScreen(
                         .fillMaxWidth()
                         .testTag("create_tags_input")
                 )
+            }
+
+            if (editingService != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Статус на обявата",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ListingStatus.entries.forEach { statusOption ->
+                                    val isSelected = listingStatus == statusOption
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { listingStatus = statusOption },
+                                        label = { Text(statusOption.displayName) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = CreateAccent,
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (validationError != null) {
@@ -790,42 +1024,51 @@ fun CreateServiceScreen(
                         val cleanTitle = title.trim()
                         val cleanDesc = description.trim()
                         val cleanCustomCat = if (category == ServiceCategory.OTHER) customCategory.trim() else ""
+                        val cleanSubcategories = selectedSubcategories.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                         val bPrice = basicPrice.toIntOrNull() ?: 0
                         val bDays = basicDays.trim().toIntOrNull() ?: 0
                         val effectiveCities = if (isNationwide) listOf(NATIONWIDE_LABEL) else selectedCities
+                        val cleanPhone = contactPhone.trim()
+                        val phoneDigits = cleanPhone.count { it.isDigit() }
 
                         when {
                             cleanTitle.length < 5 ->
                                 validationError = "Заглавието трябва да е поне 5 символа."
-                            category == ServiceCategory.OTHER && cleanCustomCat.length < 2 ->
-                                validationError = "Въведете име за категорията (поне 2 символа)."
+                            category == ServiceCategory.OTHER && cleanCustomCat.length < 2 && cleanSubcategories.isEmpty() ->
+                                validationError = "Въведете наименование за персонализираната категория или изберете подкатегория."
+                            category != ServiceCategory.OTHER && cleanSubcategories.isEmpty() ->
+                                validationError = "Изберете поне една подкатегория за вашата обява."
                             effectiveCities.isEmpty() ->
-                                validationError = "Изберете поне един град или „Цяла България“."
+                                validationError = "Изберете поне едно населено място или опцията Цяла България."
+                            phoneDigits < 9 ->
+                                validationError = "Въведете валиден телефонен номер за връзка (поне 9 цифри)."
                             cleanDesc.length < 10 ->
                                 validationError = "Описанието трябва да е поне 10 символа."
                             bPrice !in 1..100000 ->
                                 validationError = if (isRequest) {
-                                    "Бюджетът трябва да е между 1 € и 100 000 €."
+                                    "Бюджетът трябва да е между 1 и 100 000 евро."
                                 } else {
-                                    "Цената трябва да е между 1 € и 100 000 €."
+                                    "Цената трябва да е между 1 и 100 000 евро."
                                 }
                             basicDays.isNotBlank() && bDays !in 0..365 ->
-                                validationError = "Срокът може да е между 1 и 365 дни или празно (по договаряне)."
+                                validationError = "Срокът може да е между 1 и 365 дни или празно поле за по договорка."
                             else -> {
                                 val parsedTags = tagsInput.split(",")
                                     .map { it.trim() }
                                     .filter { it.isNotEmpty() }
                                     .take(10)
-                                val label = if (isRequest) "Ориентировъчен бюджет" else "Услуга"
+                                val label = if (isRequest) "Ориентировъчен бюджет" else pricingType.displayName
                                 val summary = if (isRequest) "Бюджет и желан срок по заявката" else "Цена и срок за изпълнение"
                                 onSave(
                                     editingService?.id,
                                     effectiveCities,
-                                    contactPhone.trim().ifBlank { defaultPhone.trim() },
+                                    cleanPhone,
                                     cleanTitle,
                                     listingType,
                                     category,
+                                    cleanSubcategories,
                                     cleanCustomCat,
+                                    pricingType,
                                     cleanDesc,
                                     parsedTags,
                                     galleryImages,
@@ -840,13 +1083,15 @@ fun CreateServiceScreen(
                                     label,
                                     summary,
                                     bPrice,
-                                    bDays
+                                    bDays,
+                                    if (editingService != null) listingStatus else ListingStatus.ACTIVE
                                 ) {
                                     if (editingService == null) {
                                         title = ""
                                         description = ""
                                         tagsInput = ""
                                         customCategory = ""
+                                        selectedSubcategories = emptyList()
                                         galleryImages = emptyList()
                                         basicPrice = "50"
                                         basicDays = ""
@@ -857,16 +1102,124 @@ fun CreateServiceScreen(
                     },
                     enabled = !isSaving,
                     isLoading = isSaving,
-                    loadingText = "Публикуване...",
+                    loadingText = "Публикуване",
                     leadingIcon = Icons.Filled.Check,
                     height = 54.dp,
                     cornerRadius = 18.dp,
+                    gradientColors = listOf(CreateAccent, ExploreAccent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("publish_service_btn")
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
+        }
+    }
+
+    if (showCategoryPicker) {
+        SingleCategoryMultiSubcategoryPickerDialog(
+            initialCategory = category,
+            initialSubcategories = selectedSubcategories.toSet(),
+            allowClearAll = false,
+            onConfirm = { pickedCategory, pickedSubs ->
+                if (pickedCategory != null) {
+                    category = pickedCategory
+                }
+                val validSet = ServiceCatalog.subcategoriesFor(category).toSet()
+                selectedSubcategories = pickedSubs.filter { it in validSet }.take(25)
+                validationError = null
+            },
+            onDismiss = { showCategoryPicker = false }
+        )
+    }
+
+    if (showCityPicker) {
+        CityPickerDialog(
+            selectedCities = if (isNationwide) setOf(NATIONWIDE_LABEL) else selectedCities.toSet(),
+            multiSelect = true,
+            includeAllOption = false,
+            onConfirm = { picked ->
+                if (NATIONWIDE_LABEL in picked) {
+                    isNationwide = true
+                    selectedCities = emptyList()
+                } else {
+                    isNationwide = false
+                    selectedCities = picked.toList()
+                }
+                validationError = null
+            },
+            onDismiss = { showCityPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun PricingTypeSelector(
+    selected: PricingType,
+    onSelect: (PricingType) -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackVertically = maxWidth < 300.dp
+        if (stackVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PricingType.entries.forEach { option ->
+                    PricingTypeOptionCard(
+                        option = option,
+                        selected = selected == option,
+                        onClick = { onSelect(option) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PricingType.entries.forEach { option ->
+                    PricingTypeOptionCard(
+                        option = option,
+                        selected = selected == option,
+                        onClick = { onSelect(option) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PricingTypeOptionCard(
+    option: PricingType,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) CreateAccent else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (selected) CreateAccent else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("pricing_type_${option.name}")
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = option.displayName,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -876,36 +1229,72 @@ private fun ListingTypeSectionSwitcher(
     selected: ListingType,
     onSelect: (ListingType) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val availableWidth = maxWidth
+        val isNarrow = availableWidth < 330.dp
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            SectionSwitchPill(
-                label = "Предлагам услуга",
-                icon = Icons.Filled.WorkOutline,
-                selected = selected == ListingType.OFFER,
-                onClick = { onSelect(ListingType.OFFER) },
-                modifier = Modifier
-                    .weight(1.1f)
-                    .testTag("create_type_offer")
-            )
-            SectionSwitchPill(
-                label = "Търся услуга",
-                icon = Icons.Filled.Search,
-                selected = selected == ListingType.REQUEST,
-                onClick = { onSelect(ListingType.REQUEST) },
-                modifier = Modifier
-                    .weight(0.9f)
-                    .testTag("create_type_request")
-            )
+            if (isNarrow) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SectionSwitchPill(
+                        label = "Предлагам услуга",
+                        icon = Icons.Filled.WorkOutline,
+                        selected = selected == ListingType.OFFER,
+                        fontSizeSp = 13f,
+                        onClick = { onSelect(ListingType.OFFER) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("create_type_offer")
+                    )
+                    SectionSwitchPill(
+                        label = "Търся услуга",
+                        icon = Icons.Filled.Search,
+                        selected = selected == ListingType.REQUEST,
+                        fontSizeSp = 13f,
+                        onClick = { onSelect(ListingType.REQUEST) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("create_type_request")
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SectionSwitchPill(
+                        label = "Предлагам услуга",
+                        icon = Icons.Filled.WorkOutline,
+                        selected = selected == ListingType.OFFER,
+                        fontSizeSp = if (availableWidth < 360.dp) 12f else 13f,
+                        onClick = { onSelect(ListingType.OFFER) },
+                        modifier = Modifier
+                            .weight(1.12f)
+                            .testTag("create_type_offer")
+                    )
+                    SectionSwitchPill(
+                        label = "Търся услуга",
+                        icon = Icons.Filled.Search,
+                        selected = selected == ListingType.REQUEST,
+                        fontSizeSp = if (availableWidth < 360.dp) 12f else 13f,
+                        onClick = { onSelect(ListingType.REQUEST) },
+                        modifier = Modifier
+                            .weight(0.88f)
+                            .testTag("create_type_request")
+                    )
+                }
+            }
         }
     }
 }
@@ -915,42 +1304,31 @@ private fun SectionSwitchPill(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    fontSizeSp: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "section_pill_scale"
-    )
     val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (selected) CreateAccent else Color.Transparent,
+        animationSpec = tween(120),
         label = "section_pill_bg"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(120),
         label = "section_pill_fg"
     )
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = containerColor,
-        shadowElevation = if (selected) 3.dp else 0.dp,
+        shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = modifier
-            .scale(scale)
-            .height(48.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(999.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
-                onClick = onClick
-            )
+            .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -958,17 +1336,17 @@ private fun SectionSwitchPill(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = fontSizeSp.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
                 color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                textAlign = TextAlign.Center
             )
         }
     }

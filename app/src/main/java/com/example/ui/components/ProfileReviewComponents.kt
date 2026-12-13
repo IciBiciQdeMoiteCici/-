@@ -3,9 +3,12 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +23,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.ChatThread
 import com.example.data.remote.ProfileReview
@@ -131,9 +132,7 @@ fun ProfileReviewCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isOwnReview) "${review.authorName} (Вие)" else review.authorName,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
                         if (dateLabel.isNotBlank()) {
                             Text(
@@ -212,9 +211,7 @@ fun ProfileReviewDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (existingReview != null) "Редактирай отзива" else "Отзив за $targetName",
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                text = if (existingReview != null) "Редактирай отзива" else "Отзив за $targetName"
             )
         },
         text = {
@@ -257,7 +254,7 @@ fun ProfileReviewDialog(
                     value = orderContext,
                     onValueChange = { if (it.length <= 120) orderContext = it },
                     label = { Text("Изпълнена поръчка / услуга (по избор)") },
-                    placeholder = { Text("Напр. Ремонт на баня, коректно плащане...") },
+                    placeholder = { Text("Например: Ремонт на баня, коректно плащане") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -271,7 +268,7 @@ fun ProfileReviewDialog(
                         errorMsg = null
                     },
                     label = { Text("Кратък отзив (качество и коректност)") },
-                    placeholder = { Text("Опишете как мина поръчката и колко коректен е клиентът или изпълнителят...") },
+                    placeholder = { Text("Опишете как мина поръчката и колко коректен е клиентът или изпълнителят") },
                     minLines = 3,
                     maxLines = 5,
                     modifier = Modifier
@@ -391,53 +388,7 @@ fun ProfileReviewsHeaderCard(
     }
 }
 
-@Composable
-fun SubscriptionRequiredDialog(
-    message: String,
-    onDismiss: () -> Unit,
-    onGoToProfile: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = Icons.Filled.WorkspacePremium,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        title = {
-            Text(
-                text = "Нужен е активен абонамент",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-        },
-        text = {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onGoToProfile,
-                modifier = Modifier.testTag("sub_required_go_profile_btn")
-            ) {
-                Text("Към Профил")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("sub_required_dismiss_btn")
-            ) {
-                Text("Затвори")
-            }
-        }
-    )
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ServiceCompletionBanner(
     currentUserId: String,
@@ -499,9 +450,10 @@ fun ServiceCompletionBanner(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
                             onClick = onOpenRatingDialog,
@@ -509,7 +461,7 @@ fun ServiceCompletionBanner(
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .defaultMinSize(minHeight = 40.dp)
                                 .testTag("open_completion_rating_btn")
                         ) {
                             Icon(
@@ -519,9 +471,7 @@ fun ServiceCompletionBanner(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (currentUserId in ratedBy) "Промени рейтинга" else "Дай рейтинг",
-                                maxLines = 1,
-                                softWrap = false
+                                text = if (currentUserId in ratedBy) "Промени рейтинга" else "Дай рейтинг"
                             )
                         }
                         OutlinedButton(
@@ -530,13 +480,11 @@ fun ServiceCompletionBanner(
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .defaultMinSize(minHeight = 40.dp)
                                 .testTag("mark_new_service_completed_btn")
                         ) {
                             Text(
-                                text = "Свърших нова услуга",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "Свърших нова услуга"
                             )
                         }
                     }
@@ -586,18 +534,16 @@ fun ServiceCompletionBanner(
                 }
 
                 else -> {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                     ) {
                         Text(
                             text = "Разбрахте ли се по чат или телефон?",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp)
+                            modifier = Modifier.padding(end = 8.dp)
                         )
                         FilledTonalButton(
                             onClick = onMarkCompleted,
@@ -612,11 +558,7 @@ fun ServiceCompletionBanner(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Свърших услугата",
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Text(text = "Свърших услугата")
                         }
                     }
                 }
@@ -713,7 +655,7 @@ fun ServiceCompletionRatingDialog(
                         errorMsg = null
                     },
                     label = { Text("Кратък коментар") },
-                    placeholder = { Text("Опишете качеството на работа или коректността...") },
+                    placeholder = { Text("Опишете качеството на работа или коректността") },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier

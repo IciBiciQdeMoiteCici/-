@@ -1,40 +1,41 @@
 package com.example.ui
 
-import android.app.Activity
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.billing.PlayBillingManager
 import com.example.data.local.AppPreferences
-import com.example.data.local.TrialPromptPrefs
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.remote.AppNotification
 import com.example.data.remote.ChatMessage
 import com.example.data.remote.ChatThread
 import com.example.data.remote.FirestoreMarketplaceRepository
+import com.example.data.remote.ListingStatus
 import com.example.data.remote.ListingType
+import com.example.data.remote.NotificationType
 import com.example.data.remote.Order
 import com.example.data.remote.OrderStatus
+import com.example.data.remote.PricingType
 import com.example.data.remote.ProfileReview
-import com.example.data.remote.PromoCodeException
 import com.example.data.remote.Review
+import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
-import com.example.data.remote.effectiveSubscriptionExpiresAt
 import com.example.data.remote.formatOwnerCitySummary
 import com.example.data.remote.friendlyFirestoreMessage
-import com.example.data.remote.hasActiveSubscription
-import com.example.data.remote.isSubscriptionExpired
 import com.example.data.remote.resolvedCities
+import com.example.data.remote.resolvedPricingType
+import com.example.data.remote.resolvedSubcategories
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,8 +51,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "MarketplaceVM"
@@ -66,9 +67,15 @@ enum class SortOption(val label: String) {
 
 enum class PriceRangeFilter(val label: String) {
     ALL("Всички цени"),
-    UNDER_100("До 100 €"),
-    MID_100_300("100–300 €"),
-    OVER_300("Над 300 €")
+    UNDER_100("До 100 евро"),
+    MID_100_300("От 100 до 300 евро"),
+    OVER_300("Над 300 евро")
+}
+
+enum class PricingTypeFilter(val label: String) {
+    ALL("Всички видове цени"),
+    TOTAL("Обща цена"),
+    HOURLY("Цена на час")
 }
 
 enum class ListingTypeFilter(val label: String) {
@@ -98,8 +105,22 @@ data class IncomingMessageBanner(
     val signature: String
 )
 
+data class SystemNotificationEvent(
+    val notificationKey: String,
+    val type: NotificationType,
+    val title: String,
+    val body: String,
+    val targetType: String,
+    val targetId: String = "",
+    val peerId: String = "",
+    val peerName: String = "",
+    val serviceId: String = "",
+    val serviceTitle: String = "",
+    val userId: String = "",
+    val firestoreNotifId: String = ""
+)
+
 class MarketplaceViewModel(
-    appContext: Context,
     private val repository: FirestoreMarketplaceRepository,
     private val preferencesRepository: UserPreferencesRepository,
     val currentUserId: String,
@@ -127,12 +148,12 @@ class MarketplaceViewModel(
     val servicesState: StateFlow<UiState<List<ServiceListing>>> =
         repository.observeActiveServices(currentUserId)
             .toUiStateFlow()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     val myServicesState: StateFlow<UiState<List<ServiceListing>>> =
         repository.observeMyServices(currentUserId)
             .toUiStateFlow()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     private val profileRetryTrigger = MutableStateFlow(0)
 
@@ -140,7 +161,7 @@ class MarketplaceViewModel(
     val profileState: StateFlow<UiState<UserProfile?>> =
         profileRetryTrigger
             .flatMapLatest { repository.observeUserProfile(currentUserId).toUiStateFlow() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     val userProfile: StateFlow<UserProfile> =
         profileState
@@ -157,7 +178,7 @@ class MarketplaceViewModel(
             }
             .stateIn(
                 viewModelScope,
-                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                SharingStarted.Eagerly,
                 UserProfile(
                     id = currentUserId,
                     userId = currentUserId,
@@ -166,37 +187,46 @@ class MarketplaceViewModel(
                 )
             )
 
-    val hasActiveSubscription: StateFlow<Boolean> = userProfile
-        .map { it.hasActiveSubscription() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
-
     val favoriteIds: StateFlow<Set<String>> =
         repository.observeFavoriteIds(currentUserId)
             .catch { error ->
                 if (isPureCancellation(error)) throw error
                 Log.w(TAG, "Favorites stream error", error)
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     val ordersState: StateFlow<UiState<List<Order>>> =
         repository.observeOrders(currentUserId)
             .toUiStateFlow()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    val pendingOrdersActionCount: StateFlow<Int> = ordersState
+        .map { state ->
+            (state as? UiState.Success)?.data?.count { order ->
+                val status = OrderStatus.fromKey(order.status)
+                status == OrderStatus.PENDING || status == OrderStatus.IN_PROGRESS || status == OrderStatus.DELIVERED
+            } ?: 0
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val notificationsState: StateFlow<UiState<List<AppNotification>>> =
+        repository.observeUserNotifications(currentUserId)
+            .toUiStateFlow()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    val unreadNotificationsCount: StateFlow<Int> = notificationsState
+        .map { state ->
+            (state as? UiState.Success)?.data?.count { !it.read } ?: 0
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     val threadsState: StateFlow<UiState<List<ChatThread>>> =
         repository.observeThreads(currentUserId)
             .toUiStateFlow()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     val appPreferences: StateFlow<AppPreferences> = preferencesRepository.preferences
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AppPreferences())
-
-    val trialPromptPrefs: StateFlow<TrialPromptPrefs> = preferencesRepository.observeTrialPromptPrefs(currentUserId)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, TrialPromptPrefs())
-
-    private val trialDwellMutex = Mutex()
-    private val _showTrialPromoBanner = MutableStateFlow(false)
-    val showTrialPromoBanner: StateFlow<Boolean> = _showTrialPromoBanner.asStateFlow()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppPreferences())
 
     val allProfileReviewsState: StateFlow<List<ProfileReview>> =
         repository.observeAllProfileReviews(currentUserId)
@@ -205,7 +235,7 @@ class MarketplaceViewModel(
                 Log.w(TAG, "Profile reviews stream error", error)
                 emit(emptyList())
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val ownerRatingsMap: StateFlow<Map<String, UserRatingSummary>> =
         allProfileReviewsState
@@ -218,7 +248,7 @@ class MarketplaceViewModel(
                         )
                     }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -226,7 +256,10 @@ class MarketplaceViewModel(
     private val _selectedCategory = MutableStateFlow<ServiceCategory?>(null)
     val selectedCategory: StateFlow<ServiceCategory?> = _selectedCategory.asStateFlow()
 
-    private val _selectedCity = MutableStateFlow("Всички градове")
+    private val _selectedSubcategories = MutableStateFlow<Set<String>>(emptySet())
+    val selectedSubcategories: StateFlow<Set<String>> = _selectedSubcategories.asStateFlow()
+
+    private val _selectedCity = MutableStateFlow(ServiceCatalog.ALL_LOCATIONS)
     val selectedCity: StateFlow<String> = _selectedCity.asStateFlow()
 
     private val _sortOption = MutableStateFlow(SortOption.TOP_RATED)
@@ -235,33 +268,56 @@ class MarketplaceViewModel(
     private val _priceFilter = MutableStateFlow(PriceRangeFilter.ALL)
     val priceFilter: StateFlow<PriceRangeFilter> = _priceFilter.asStateFlow()
 
+    private val _pricingTypeFilter = MutableStateFlow(PricingTypeFilter.ALL)
+    val pricingTypeFilter: StateFlow<PricingTypeFilter> = _pricingTypeFilter.asStateFlow()
+
     private val _listingTypeFilter = MutableStateFlow(ListingTypeFilter.ALL)
     val listingTypeFilter: StateFlow<ListingTypeFilter> = _listingTypeFilter.asStateFlow()
+
+    private val _requestedProfileSection = MutableStateFlow<Int?>(null)
+    val requestedProfileSection: StateFlow<Int?> = _requestedProfileSection.asStateFlow()
 
     private data class FilterCriteria(
         val query: String,
         val category: ServiceCategory?,
+        val subcategories: Set<String>,
         val city: String,
         val sort: SortOption,
         val priceFilter: PriceRangeFilter,
+        val pricingTypeFilter: PricingTypeFilter,
         val listingTypeFilter: ListingTypeFilter
     )
 
     private val baseFilterCriteria: Flow<FilterCriteria> = combine(
         _searchQuery,
         _selectedCategory,
+        _selectedSubcategories,
         _selectedCity,
-        _sortOption,
-        _priceFilter
-    ) { query, category, city, sort, price ->
-        FilterCriteria(query, category, city, sort, price, ListingTypeFilter.ALL)
+        _sortOption
+    ) { query, category, subcategories, city, sort ->
+        FilterCriteria(
+            query = query,
+            category = category,
+            subcategories = subcategories,
+            city = city,
+            sort = sort,
+            priceFilter = PriceRangeFilter.ALL,
+            pricingTypeFilter = PricingTypeFilter.ALL,
+            listingTypeFilter = ListingTypeFilter.ALL
+        )
     }
 
     private val filterCriteria: Flow<FilterCriteria> = combine(
         baseFilterCriteria,
+        _priceFilter,
+        _pricingTypeFilter,
         _listingTypeFilter
-    ) { base, typeFilter ->
-        base.copy(listingTypeFilter = typeFilter)
+    ) { base, price, pricingType, typeFilter ->
+        base.copy(
+            priceFilter = price,
+            pricingTypeFilter = pricingType,
+            listingTypeFilter = typeFilter
+        )
     }
 
     val filteredServicesState: StateFlow<UiState<List<ServiceListing>>> = combine(
@@ -282,10 +338,18 @@ class MarketplaceViewModel(
                         ListingTypeFilter.REQUEST -> svcType == ListingType.REQUEST
                     }
                     val matchesCategory = criteria.category == null || svc.category == criteria.category.name
+                    val svcSubcategories = svc.resolvedSubcategories()
+                    val matchesSubcategory = criteria.subcategories.isEmpty() ||
+                        criteria.subcategories.any { selectedSub ->
+                            svcSubcategories.any { it.equals(selectedSub, ignoreCase = true) } ||
+                                svc.customCategory.equals(selectedSub, ignoreCase = true) ||
+                                svc.tags.any { it.equals(selectedSub, ignoreCase = true) }
+                        }
                     val svcCities = svc.resolvedCities()
-                    val matchesCity = criteria.city == "Всички градове" ||
-                        criteria.city == "Цяла България" ||
-                        "Цяла България" in svcCities ||
+                    val matchesCity = criteria.city == ServiceCatalog.ALL_LOCATIONS ||
+                        criteria.city == "Всички градове" ||
+                        criteria.city == ServiceCatalog.NATIONWIDE ||
+                        ServiceCatalog.NATIONWIDE in svcCities ||
                         svcCities.any { it.equals(criteria.city, ignoreCase = true) }
                     val matchesPrice = when (criteria.priceFilter) {
                         PriceRangeFilter.ALL -> true
@@ -293,15 +357,22 @@ class MarketplaceViewModel(
                         PriceRangeFilter.MID_100_300 -> svc.basicPriceBgn in 101..300
                         PriceRangeFilter.OVER_300 -> svc.basicPriceBgn > 300
                     }
+                    val svcPricingType = svc.resolvedPricingType()
+                    val matchesPricingType = when (criteria.pricingTypeFilter) {
+                        PricingTypeFilter.ALL -> true
+                        PricingTypeFilter.TOTAL -> svcPricingType == PricingType.TOTAL
+                        PricingTypeFilter.HOURLY -> svcPricingType == PricingType.HOURLY
+                    }
                     val matchesQuery = q.isEmpty() ||
                         svc.title.lowercase().contains(q) ||
                         svc.description.lowercase().contains(q) ||
                         svc.ownerName.lowercase().contains(q) ||
+                        svcSubcategories.any { it.lowercase().contains(q) } ||
                         svc.customCategory.lowercase().contains(q) ||
                         svcCities.any { it.lowercase().contains(q) } ||
                         svc.tags.any { it.lowercase().contains(q) } ||
                         ServiceCategory.fromKey(svc.category).displayName.lowercase().contains(q)
-                    matchesType && matchesCategory && matchesCity && matchesPrice && matchesQuery
+                    matchesType && matchesCategory && matchesSubcategory && matchesCity && matchesPrice && matchesPricingType && matchesQuery
                 }
                 val sorted = when (criteria.sort) {
                     SortOption.TOP_RATED -> filtered.sortedWith(
@@ -317,22 +388,30 @@ class MarketplaceViewModel(
                 UiState.Success(sorted)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     val unreadThreadsCount: StateFlow<Int> = threadsState
         .map { state ->
             (state as? UiState.Success)?.data?.count { it.isUnreadFor(currentUserId) } ?: 0
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     private val _incomingMessageBanner = MutableStateFlow<IncomingMessageBanner?>(null)
     val incomingMessageBanner: StateFlow<IncomingMessageBanner?> = _incomingMessageBanner.asStateFlow()
 
-    private val _systemNotificationEvents = MutableSharedFlow<IncomingMessageBanner>(extraBufferCapacity = 8)
-    val systemNotificationEvents: SharedFlow<IncomingMessageBanner> = _systemNotificationEvents.asSharedFlow()
+    private val _systemNotificationEvents = MutableSharedFlow<SystemNotificationEvent>(extraBufferCapacity = 16)
+    val systemNotificationEvents: SharedFlow<SystemNotificationEvent> = _systemNotificationEvents.asSharedFlow()
+
+    private val _fcmToken = MutableStateFlow<String?>(null)
+    val fcmToken: StateFlow<String?> = _fcmToken.asStateFlow()
+
+    private val _isFcmRegistered = MutableStateFlow(false)
+    val isFcmRegistered: StateFlow<Boolean> = _isFcmRegistered.asStateFlow()
 
     private val _activeChatThreadId = MutableStateFlow<String?>(null)
     private val notifiedSignatures = mutableSetOf<String>()
+    private val seenFirestoreNotificationIds = mutableSetOf<String>()
+    private var initialNotificationsLoaded = false
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
@@ -340,64 +419,83 @@ class MarketplaceViewModel(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
-    private val _isBillingBusy = MutableStateFlow(false)
-    val isBillingBusy: StateFlow<Boolean> = _isBillingBusy.asStateFlow()
-
-    private val _isPromoBusy = MutableStateFlow(false)
-    val isPromoBusy: StateFlow<Boolean> = _isPromoBusy.asStateFlow()
-
-    private val _promoErrorMessage = MutableStateFlow<String?>(null)
-    val promoErrorMessage: StateFlow<String?> = _promoErrorMessage.asStateFlow()
-
-    private var isExpiringSubscription = false
-
-    private val billingManager = PlayBillingManager(
-        context = appContext.applicationContext,
-        userId = currentUserId,
-        scope = viewModelScope,
-        onSubscriptionSynced = { active, validUntil ->
-            viewModelScope.launch {
-                if (!active) {
-                    val current = userProfile.value
-                    if (current.usedPromoCode.isNotBlank() &&
-                        current.effectiveSubscriptionExpiresAt() > System.currentTimeMillis()
-                    ) {
-                        return@launch
-                    }
-                }
-                val res = repository.updateSubscriptionStatus(active, validUntil)
-                res.onFailure { err ->
-                    _snackbarMessage.value = friendlyFirestoreMessage(err)
-                }
-            }
-        },
-        onBillingMessage = { message ->
-            _snackbarMessage.value = message
-        }
-    )
-
     private val _profileInitState = MutableStateFlow<ProfileInitState>(ProfileInitState.Loading)
     val profileInitState: StateFlow<ProfileInitState> = _profileInitState.asStateFlow()
 
     private var profileInitJob: Job? = null
 
     init {
-        retryProfileInitialization(triggerStreamReload = false)
         viewModelScope.launch {
-            profileState.collect { state ->
-                val loaded = (state as? UiState.Success)?.data ?: return@collect
-                trialDwellMutex.withLock {
-                    preferencesRepository.syncTrialProfileCycle(
-                        uid = currentUserId,
-                        profileCreatedEpochSec = loaded.createdAt?.seconds ?: 0L,
-                        onboardingCompleted = loaded.onboardingCompleted
-                    )
-                    if (!loaded.onboardingCompleted || loaded.hasActiveSubscription()) {
-                        _showTrialPromoBanner.value = false
-                    }
+            val savedPrefs = runCatching { preferencesRepository.preferences.first() }.getOrNull()
+            if (savedPrefs != null) {
+                if (savedPrefs.preferredCity.isNotBlank()) {
+                    _selectedCity.value = savedPrefs.preferredCity
                 }
-                if (loaded.isSubscriptionExpired() && !isExpiringSubscription) {
-                    checkAndExpireSubscriptionIfNeeded()
+                if (savedPrefs.lastCategory.isNotBlank()) {
+                    _selectedCategory.value = ServiceCategory.entries.firstOrNull { it.name == savedPrefs.lastCategory }
+                }
+                if (savedPrefs.lastSubcategories.isNotEmpty()) {
+                    _selectedSubcategories.value = savedPrefs.lastSubcategories
+                }
+                _pricingTypeFilter.value = PricingTypeFilter.entries.firstOrNull { it.name == savedPrefs.lastPricingType }
+                    ?: PricingTypeFilter.ALL
+                _listingTypeFilter.value = ListingTypeFilter.entries.firstOrNull { it.name == savedPrefs.lastListingType }
+                    ?: ListingTypeFilter.ALL
+                _sortOption.value = SortOption.entries.firstOrNull { it.name == savedPrefs.lastSortOption }
+                    ?: SortOption.TOP_RATED
+            }
+        }
+        retryProfileInitialization(triggerStreamReload = false)
+        syncFcmToken()
+        viewModelScope.launch {
+            notificationsState.collect { state ->
+                val items = (state as? UiState.Success)?.data ?: return@collect
+                if (!initialNotificationsLoaded) {
+                    items.forEach { seenFirestoreNotificationIds.add(it.id) }
+                    initialNotificationsLoaded = true
+                    return@collect
+                }
+                val prefs = appPreferences.value
+                val activeThread = _activeChatThreadId.value
+                items.forEach { notif ->
+                    if (seenFirestoreNotificationIds.add(notif.id) &&
+                        !notif.read &&
+                        notif.senderId != currentUserId
+                    ) {
+                        val type = NotificationType.fromKey(notif.type)
+                        val isAllowed = when (type) {
+                            NotificationType.MESSAGE -> prefs.notifyMessages
+                            NotificationType.ORDER_NEW, NotificationType.ORDER_STATUS -> prefs.notifyOrders
+                            NotificationType.REVIEW -> prefs.notifyReviews
+                            NotificationType.SYSTEM -> prefs.notifySystem
+                        }
+                        val isOpenChat = type == NotificationType.MESSAGE &&
+                            notif.peerId.isNotBlank() &&
+                            buildThreadId(notif.peerId) == activeThread
+                        if (isAllowed && !isOpenChat) {
+                            val key = if (type == NotificationType.MESSAGE && notif.peerId.isNotBlank()) {
+                                buildThreadId(notif.peerId)
+                            } else {
+                                notif.id
+                            }
+                            _systemNotificationEvents.tryEmit(
+                                SystemNotificationEvent(
+                                    notificationKey = key,
+                                    type = type,
+                                    title = notif.title,
+                                    body = notif.body,
+                                    targetType = notif.targetType,
+                                    targetId = notif.targetId,
+                                    peerId = notif.peerId,
+                                    peerName = notif.peerName,
+                                    serviceId = notif.serviceId,
+                                    serviceTitle = notif.serviceTitle,
+                                    userId = notif.userId,
+                                    firestoreNotifId = notif.id
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -424,7 +522,21 @@ class MarketplaceViewModel(
                                 signature = signature
                             )
                             _incomingMessageBanner.value = banner
-                            _systemNotificationEvents.tryEmit(banner)
+                            if (appPreferences.value.notifyMessages) {
+                                _systemNotificationEvents.tryEmit(
+                                    SystemNotificationEvent(
+                                        notificationKey = newestUnread.id,
+                                        type = NotificationType.MESSAGE,
+                                        title = "Ново съобщение от $peerName",
+                                        body = newestUnread.lastMessage,
+                                        targetType = "chat",
+                                        targetId = newestUnread.id,
+                                        peerId = peerId,
+                                        peerName = peerName,
+                                        serviceTitle = newestUnread.serviceTitle
+                                    )
+                                )
+                            }
                         }
                     }
                 } else {
@@ -435,6 +547,65 @@ class MarketplaceViewModel(
                 }
             }
         }
+    }
+
+    fun syncFcmToken() {
+        viewModelScope.launch {
+            val token = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
+            if (!token.isNullOrBlank()) {
+                _fcmToken.value = token
+                val res = repository.registerFcmToken(token)
+                _isFcmRegistered.value = res.isSuccess
+            }
+        }
+    }
+
+    suspend fun cleanupBeforeSignOut() {
+        val token = _fcmToken.value
+            ?: runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
+        if (!token.isNullOrBlank()) {
+            withContext(NonCancellable) {
+                runCatching { repository.unregisterFcmToken(token) }
+            }
+        }
+        _isFcmRegistered.value = false
+    }
+
+    fun markNotificationRead(notifId: String) {
+        viewModelScope.launch {
+            repository.markNotificationRead(notifId)
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            val res = repository.markAllNotificationsRead()
+            res.onSuccess {
+                _snackbarMessage.value = "Всички известия са отбелязани като прочетени."
+            }
+        }
+    }
+
+    fun deleteNotification(notifId: String) {
+        viewModelScope.launch {
+            repository.deleteNotification(notifId)
+        }
+    }
+
+    fun setNotifyMessages(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setNotifyMessages(enabled) }
+    }
+
+    fun setNotifyOrders(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setNotifyOrders(enabled) }
+    }
+
+    fun setNotifyReviews(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setNotifyReviews(enabled) }
+    }
+
+    fun setNotifySystem(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setNotifySystem(enabled) }
     }
 
     fun retryProfileInitialization(triggerStreamReload: Boolean = true) {
@@ -450,75 +621,12 @@ class MarketplaceViewModel(
                     profileState.first { (it as? UiState.Success)?.data != null }
                 }
                 _profileInitState.value = ProfileInitState.Ready
-                checkAndExpireSubscriptionIfNeeded()
-                runCatching {
-                    billingManager.syncExistingSubscriptions(
-                        deactivateIfMissing = true,
-                        showFeedback = false
-                    )
-                }
             }.onFailure { err ->
                 val message = friendlyFirestoreMessage(err)
                 _profileInitState.value = ProfileInitState.Error(message)
                 _snackbarMessage.value = message
             }
         }
-    }
-
-    fun checkAndExpireSubscriptionIfNeeded() {
-        val current = (profileState.value as? UiState.Success)?.data ?: userProfile.value
-        if (current.isSubscriptionExpired() && !isExpiringSubscription) {
-            viewModelScope.launch {
-                isExpiringSubscription = true
-                try {
-                    repository.deactivateExpiredSubscription()
-                } finally {
-                    isExpiringSubscription = false
-                }
-            }
-        }
-    }
-
-    fun redeemPromoCode(code: String) {
-        if (_isPromoBusy.value) return
-        val clean = code.trim().uppercase().filterNot(Char::isWhitespace)
-        if (clean.isEmpty()) {
-            _promoErrorMessage.value = "Въведете промокод."
-            return
-        }
-        viewModelScope.launch {
-            _isPromoBusy.value = true
-            _promoErrorMessage.value = null
-            val res = repository.redeemPromoCode(clean)
-            _isPromoBusy.value = false
-            res.onSuccess { redemption ->
-                val msg = when {
-                    redemption.durationDays in 178L..186L ->
-                        "Промокодът е активиран! Имате пълен достъп за 6 месеца."
-                    redemption.durationDays % 30L == 0L && redemption.durationDays >= 30L -> {
-                        val months = redemption.durationDays / 30L
-                        if (months == 1L) "Промокодът е активиран! Имате пълен достъп за 1 месец."
-                        else "Промокодът е активиран! Имате пълен достъп за $months месеца."
-                    }
-                    else ->
-                        "Промокодът е активиран! Имате пълен достъп за ${redemption.durationDays} дни."
-                }
-                _promoErrorMessage.value = null
-                _snackbarMessage.value = msg
-            }.onFailure { err ->
-                val msg = if (err is PromoCodeException) {
-                    err.message ?: "Невалиден или изчерпан промокод."
-                } else {
-                    friendlyFirestoreMessage(err)
-                }
-                _promoErrorMessage.value = msg
-                _snackbarMessage.value = msg
-            }
-        }
-    }
-
-    fun clearPromoError() {
-        _promoErrorMessage.value = null
     }
 
     fun setActiveChatThreadId(threadId: String?) {
@@ -530,43 +638,6 @@ class MarketplaceViewModel(
 
     fun dismissIncomingBanner() {
         _incomingMessageBanner.value = null
-    }
-
-    fun incrementTrialDwellTime(deltaSeconds: Int, isOnProfileRoute: Boolean) {
-        if (deltaSeconds <= 0) return
-        val loaded = (profileState.value as? UiState.Success)?.data ?: return
-        if (!loaded.onboardingCompleted || loaded.hasActiveSubscription() || loaded.usedPromoCode.isNotBlank()) {
-            return
-        }
-        viewModelScope.launch {
-            trialDwellMutex.withLock {
-                val latestLoaded = (profileState.value as? UiState.Success)?.data ?: return@withLock
-                if (!latestLoaded.onboardingCompleted || latestLoaded.hasActiveSubscription() || latestLoaded.usedPromoCode.isNotBlank()) {
-                    return@withLock
-                }
-                val updated = preferencesRepository.addActiveSeconds(currentUserId, deltaSeconds)
-                if (!updated.promptShown && updated.activeSeconds >= 60 && !isOnProfileRoute) {
-                    _showTrialPromoBanner.value = true
-                }
-            }
-        }
-    }
-
-    fun markTrialPromoPresented() {
-        viewModelScope.launch {
-            trialDwellMutex.withLock {
-                preferencesRepository.markTrialPromptShown(currentUserId)
-            }
-        }
-    }
-
-    fun dismissTrialPromoBanner() {
-        _showTrialPromoBanner.value = false
-        viewModelScope.launch {
-            trialDwellMutex.withLock {
-                preferencesRepository.markTrialPromptShown(currentUserId)
-            }
-        }
     }
 
     fun markThreadAsRead(threadId: String) {
@@ -623,8 +694,47 @@ class MarketplaceViewModel(
         _searchQuery.value = query
     }
 
+    fun requestProfileSection(sectionIndex: Int) {
+        _requestedProfileSection.value = sectionIndex
+    }
+
+    fun consumeRequestedProfileSection() {
+        _requestedProfileSection.value = null
+    }
+
     fun selectCategory(category: ServiceCategory?) {
+        if (_selectedCategory.value != category) {
+            _selectedSubcategories.value = emptySet()
+            viewModelScope.launch { preferencesRepository.setSubcategoriesFilter(emptySet()) }
+        }
         _selectedCategory.value = category
+        viewModelScope.launch { preferencesRepository.setCategoryFilter(category?.name) }
+    }
+
+    fun toggleSubcategory(subcategory: String) {
+        val current = _selectedSubcategories.value
+        val next = if (subcategory in current) current - subcategory else current + subcategory
+        _selectedSubcategories.value = next
+        viewModelScope.launch { preferencesRepository.setSubcategoriesFilter(next) }
+    }
+
+    fun setSubcategories(subcategories: Set<String>) {
+        _selectedSubcategories.value = subcategories
+        viewModelScope.launch { preferencesRepository.setSubcategoriesFilter(subcategories) }
+    }
+
+    fun clearSubcategories() {
+        _selectedSubcategories.value = emptySet()
+        viewModelScope.launch { preferencesRepository.setSubcategoriesFilter(emptySet()) }
+    }
+
+    fun selectCategoryAndSubcategories(category: ServiceCategory?, subcategories: Set<String>) {
+        _selectedCategory.value = category
+        _selectedSubcategories.value = subcategories
+        viewModelScope.launch {
+            preferencesRepository.setCategoryFilter(category?.name)
+            preferencesRepository.setSubcategoriesFilter(subcategories)
+        }
     }
 
     fun selectCity(city: String) {
@@ -634,23 +744,33 @@ class MarketplaceViewModel(
 
     fun selectSortOption(option: SortOption) {
         _sortOption.value = option
+        viewModelScope.launch { preferencesRepository.setSortOption(option.name) }
     }
 
     fun selectPriceFilter(filter: PriceRangeFilter) {
         _priceFilter.value = filter
     }
 
+    fun selectPricingTypeFilter(filter: PricingTypeFilter) {
+        _pricingTypeFilter.value = filter
+        viewModelScope.launch { preferencesRepository.setPricingTypeFilter(filter.name) }
+    }
+
     fun selectListingTypeFilter(filter: ListingTypeFilter) {
         _listingTypeFilter.value = filter
+        viewModelScope.launch { preferencesRepository.setListingTypeFilter(filter.name) }
     }
 
     fun clearFilters() {
         _searchQuery.value = ""
         _selectedCategory.value = null
-        _selectedCity.value = "Всички градове"
+        _selectedSubcategories.value = emptySet()
+        _selectedCity.value = ServiceCatalog.ALL_LOCATIONS
         _sortOption.value = SortOption.TOP_RATED
         _priceFilter.value = PriceRangeFilter.ALL
+        _pricingTypeFilter.value = PricingTypeFilter.ALL
         _listingTypeFilter.value = ListingTypeFilter.ALL
+        viewModelScope.launch { preferencesRepository.clearExploreFilters() }
     }
 
     fun toggleFavorite(serviceId: String) {
@@ -664,7 +784,6 @@ class MarketplaceViewModel(
     fun completeOnboarding(
         displayName: String,
         city: String,
-        phone: String,
         role: UserRole,
         interestedCategories: List<ServiceCategory>,
         customServices: List<String>,
@@ -680,7 +799,6 @@ class MarketplaceViewModel(
             val res = repository.completeOnboarding(
                 displayName = displayName,
                 city = city,
-                phone = phone,
                 role = role,
                 interestedCategories = interestedCategories,
                 customServices = customServices,
@@ -707,7 +825,9 @@ class MarketplaceViewModel(
         title: String,
         listingType: ListingType,
         category: ServiceCategory,
+        subcategories: List<String>,
         customCategory: String,
+        pricingType: PricingType,
         description: String,
         tags: List<String>,
         galleryImages: List<String>,
@@ -723,31 +843,30 @@ class MarketplaceViewModel(
         premiumDesc: String,
         premiumPriceBgn: Int,
         premiumDays: Int,
+        listingStatus: ListingStatus = ListingStatus.ACTIVE,
         onSaved: (String) -> Unit
     ) {
         viewModelScope.launch {
             val profile = userProfile.value
-            if (existingId.isNullOrBlank() && !profile.hasActiveSubscription()) {
-                _snackbarMessage.value =
-                    "Нужен е активен абонамент или пробен период в профила (4,99 € / месец), за да публикувате нови обяви."
-                return@launch
-            }
             _isSaving.value = true
-            val effectivePhone = ownerPhone.trim().ifBlank { profile.phone.trim() }
             val cleanCities = ownerCities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                 .ifEmpty { listOf(profile.city.ifBlank { "София" }) }
             val summaryCity = formatOwnerCitySummary(cleanCities, fallback = profile.city.ifBlank { "София" })
+            val cleanSubs = subcategories.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             val res = repository.saveService(
                 existingId = existingId,
                 ownerName = profile.displayName,
                 ownerTitle = profile.headline,
                 ownerCity = summaryCity,
                 ownerCities = cleanCities,
-                ownerPhone = effectivePhone,
+                ownerPhone = ownerPhone.trim(),
                 title = title,
                 listingType = listingType,
                 category = category,
+                subcategory = cleanSubs.firstOrNull().orEmpty(),
+                subcategories = cleanSubs,
                 customCategory = customCategory,
+                pricingType = pricingType,
                 description = description,
                 tags = tags,
                 galleryImages = galleryImages,
@@ -762,7 +881,8 @@ class MarketplaceViewModel(
                 premiumTitle = premiumTitle,
                 premiumDesc = premiumDesc,
                 premiumPriceBgn = premiumPriceBgn,
-                premiumDays = premiumDays
+                premiumDays = premiumDays,
+                listingStatus = listingStatus
             )
             _isSaving.value = false
             res.onSuccess { savedId ->
@@ -772,6 +892,17 @@ class MarketplaceViewModel(
                     else -> "Обявата е публикувана онлайн!"
                 }
                 onSaved(savedId)
+            }.onFailure { err ->
+                _snackbarMessage.value = friendlyFirestoreMessage(err)
+            }
+        }
+    }
+
+    fun updateServiceStatus(serviceId: String, nextStatus: ListingStatus) {
+        viewModelScope.launch {
+            val res = repository.updateServiceStatus(serviceId, nextStatus)
+            res.onSuccess {
+                _snackbarMessage.value = "Статусът на обявата е обновен: ${nextStatus.displayName}"
             }.onFailure { err ->
                 _snackbarMessage.value = friendlyFirestoreMessage(err)
             }
@@ -799,11 +930,6 @@ class MarketplaceViewModel(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
-            if (!userProfile.value.hasActiveSubscription()) {
-                _snackbarMessage.value =
-                    "Нужен е активен абонамент или пробен период в профила (4,99 € / месец), за да изпращате запитвания и оферти."
-                return@launch
-            }
             _isSaving.value = true
             val res = repository.placeOrder(
                 service = service,
@@ -891,11 +1017,6 @@ class MarketplaceViewModel(
 
     fun sendMessage(peerId: String, peerName: String, serviceTitle: String, text: String) {
         viewModelScope.launch {
-            if (!userProfile.value.hasActiveSubscription()) {
-                _snackbarMessage.value =
-                    "Нужен е активен абонамент или пробен период в профила (4,99 € / месец), за да пишете съобщения."
-                return@launch
-            }
             val res = repository.sendMessage(
                 peerId = peerId,
                 peerName = peerName,
@@ -988,38 +1109,6 @@ class MarketplaceViewModel(
                 _snackbarMessage.value = friendlyFirestoreMessage(err)
             }
         }
-    }
-
-    fun startGooglePlaySubscription(activity: Activity?) {
-        if (_isBillingBusy.value) return
-        viewModelScope.launch {
-            _isBillingBusy.value = true
-            try {
-                billingManager.launchSubscriptionPurchase(activity)
-            } finally {
-                _isBillingBusy.value = false
-            }
-        }
-    }
-
-    fun refreshGooglePlaySubscriptionStatus() {
-        if (_isBillingBusy.value) return
-        viewModelScope.launch {
-            _isBillingBusy.value = true
-            try {
-                billingManager.syncExistingSubscriptions(
-                    deactivateIfMissing = true,
-                    showFeedback = true
-                )
-            } finally {
-                _isBillingBusy.value = false
-            }
-        }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        billingManager.endConnection()
     }
 
     fun showMessage(message: String) {

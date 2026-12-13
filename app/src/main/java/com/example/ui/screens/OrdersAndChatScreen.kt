@@ -29,15 +29,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,8 +47,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,19 +56,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.ChatMessage
 import com.example.data.remote.ChatThread
 import com.example.data.remote.ProfileReview
 import com.example.ui.UiState
+import com.example.ui.components.CompactListItemSkeleton
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.SellerAvatar
 import com.example.ui.components.ServiceCompletionBanner
 import com.example.ui.components.ServiceCompletionRatingDialog
+import com.example.ui.theme.ExploreAccent
+import com.example.ui.theme.ExploreContainer
+import com.example.ui.theme.MessagesAccent
+import com.example.ui.theme.MessagesContainer
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -77,12 +81,15 @@ import java.util.Locale
 fun MessagesScreen(
     currentUserId: String,
     threadsState: UiState<List<ChatThread>>,
+    pendingOrdersCount: Int = 0,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onOpenChat: (peerId: String, peerName: String, serviceTitle: String) -> Unit,
+    onNavigateToOrders: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    var unreadOnly by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -96,8 +103,8 @@ fun MessagesScreen(
             if (!hasNotificationPermission) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                    color = MessagesContainer,
+                    border = BorderStroke(1.dp, MessagesAccent.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -110,7 +117,7 @@ fun MessagesScreen(
                         Icon(
                             imageVector = Icons.Filled.NotificationsActive,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MessagesAccent,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
@@ -131,10 +138,75 @@ fun MessagesScreen(
                 }
             }
 
+            // Distinct Violet Inbox Bar: Filter + Quick Orders shortcut
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !unreadOnly,
+                        onClick = { unreadOnly = false },
+                        shape = RoundedCornerShape(999.dp),
+                        label = { Text("Всички") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            selectedContainerColor = MessagesAccent,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                    FilterChip(
+                        selected = unreadOnly,
+                        onClick = { unreadOnly = true },
+                        shape = RoundedCornerShape(999.dp),
+                        label = { Text("Непрочетени") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            selectedContainerColor = MessagesAccent,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+
+                Surface(
+                    onClick = onNavigateToOrders,
+                    shape = RoundedCornerShape(999.dp),
+                    color = ExploreContainer,
+                    border = BorderStroke(1.dp, ExploreAccent.copy(alpha = 0.25f)),
+                    modifier = Modifier.testTag("messages_shortcut_orders")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ReceiptLong,
+                            contentDescription = null,
+                            tint = ExploreAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (pendingOrdersCount > 0) "Поръчки ($pendingOrdersCount)" else "Поръчки",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = ExploreAccent
+                        )
+                    }
+                }
+            }
+
             when (threadsState) {
                 is UiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        repeat(4) {
+                            CompactListItemSkeleton()
+                        }
                     }
                 }
 
@@ -146,20 +218,30 @@ fun MessagesScreen(
                 }
 
                 is UiState.Success -> {
-                    if (threadsState.data.isEmpty()) {
+                    val displayed = remember(threadsState.data, unreadOnly, currentUserId) {
+                        if (unreadOnly) threadsState.data.filter { it.isUnreadFor(currentUserId) }
+                        else threadsState.data
+                    }
+                    if (displayed.isEmpty()) {
                         Box(modifier = Modifier.padding(16.dp)) {
                             EmptyStateCard(
                                 icon = Icons.Filled.Forum,
-                                title = "Нямате съобщения",
-                                subtitle = "Започнете разговор директно от избрана обява."
+                                title = if (unreadOnly) "Нямате непрочетени съобщения" else "Нямате съобщения",
+                                subtitle = if (unreadOnly) {
+                                    "Всички разговори са прочетени."
+                                } else {
+                                    "Започнете разговор директно от избрана обява."
+                                },
+                                actionLabel = if (unreadOnly) "Покажи всички" else null,
+                                onAction = if (unreadOnly) { { unreadOnly = false } } else null
                             )
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(threadsState.data, key = { it.id }) { thread ->
+                            items(displayed, key = { it.id }) { thread ->
                                 val peerId = thread.participantUids.firstOrNull { it != currentUserId }.orEmpty()
                                 val peerName = thread.participantNames[peerId] ?: "Потребител"
                                 val isUnread = thread.isUnreadFor(currentUserId)
@@ -172,7 +254,7 @@ fun MessagesScreen(
                                     shape = RoundedCornerShape(18.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (isUnread) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                            MessagesContainer.copy(alpha = 0.65f)
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerLowest
                                         }
@@ -180,14 +262,13 @@ fun MessagesScreen(
                                     border = BorderStroke(
                                         width = 1.dp,
                                         color = if (isUnread) {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                            MessagesAccent.copy(alpha = 0.38f)
                                         } else {
                                             MaterialTheme.colorScheme.outlineVariant
                                         }
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .animateItem()
                                         .testTag("thread_card_${thread.id}")
                                 ) {
                                     Row(
@@ -195,14 +276,18 @@ fun MessagesScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box {
-                                            SellerAvatar(name = peerName, sizeDp = 48)
+                                            SellerAvatar(
+                                                name = peerName,
+                                                sizeDp = 48,
+                                                accentColor = MessagesAccent
+                                            )
                                             if (isUnread) {
                                                 Box(
                                                     modifier = Modifier
                                                         .align(Alignment.TopEnd)
                                                         .size(12.dp)
                                                         .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary)
+                                                        .background(MessagesAccent)
                                                 )
                                             }
                                         }
@@ -218,8 +303,6 @@ fun MessagesScreen(
                                                     style = MaterialTheme.typography.titleSmall.copy(
                                                         fontWeight = if (isUnread) FontWeight.Bold else FontWeight.SemiBold
                                                     ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 if (timeText.isNotBlank()) {
@@ -227,7 +310,7 @@ fun MessagesScreen(
                                                     Text(
                                                         text = timeText,
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        color = if (isUnread) MessagesAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal
                                                     )
                                                 }
@@ -235,9 +318,7 @@ fun MessagesScreen(
                                             Text(
                                                 text = thread.serviceTitle,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                color = MessagesAccent
                                             )
                                             Spacer(modifier = Modifier.height(3.dp))
                                             Text(
@@ -245,9 +326,7 @@ fun MessagesScreen(
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal
                                                 ),
-                                                color = if (isUnread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                color = if (isUnread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -271,9 +350,7 @@ fun ChatThreadScreen(
     thread: ChatThread? = null,
     existingOwnReview: ProfileReview? = null,
     messages: List<ChatMessage>,
-    hasActiveSubscription: Boolean = true,
     isBusy: Boolean = false,
-    onOpenSubscription: () -> Unit = {},
     onBack: () -> Unit,
     onOpenPeerProfile: (String) -> Unit,
     onMarkAsRead: () -> Unit,
@@ -317,14 +394,12 @@ fun ChatThreadScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(peerName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(peerName)
                         if (serviceTitle.isNotBlank()) {
                             Text(
                                 text = serviceTitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -357,37 +432,6 @@ fun ChatThreadScreen(
             ) {
                 Column {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                if (!hasActiveSubscription) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Нужен е активен абонамент в профила, за да пишете съобщения.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = onOpenSubscription,
-                            shape = RoundedCornerShape(999.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("chat_activate_subscription_btn")
-                        ) {
-                            Text("Профил", maxLines = 1, softWrap = false)
-                        }
-                    }
-                } else {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -400,7 +444,7 @@ fun ChatThreadScreen(
                         OutlinedTextField(
                             value = messageInput,
                             onValueChange = { if (it.length <= 1000) messageInput = it },
-                            placeholder = { Text("Напишете съобщение...") },
+                            placeholder = { Text("Напишете съобщение") },
                             singleLine = false,
                             maxLines = 4,
                             shape = RoundedCornerShape(16.dp),
@@ -427,7 +471,6 @@ fun ChatThreadScreen(
                         }
                     }
                 }
-                }
             }
         }
     ) { innerPadding ->
@@ -442,7 +485,7 @@ fun ChatThreadScreen(
                     .widthIn(max = 720.dp)
                     .fillMaxSize()
             ) {
-                if (peerId.isNotBlank() && peerId != currentUserId && (hasActiveSubscription || thread != null)) {
+                if (peerId.isNotBlank() && peerId != currentUserId) {
                     ServiceCompletionBanner(
                         currentUserId = currentUserId,
                         peerId = peerId,

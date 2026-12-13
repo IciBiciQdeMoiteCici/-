@@ -2,12 +2,15 @@ package com.example.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
+import android.widget.Toast
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -18,7 +21,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +33,12 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private const val TAG = "Auth"
+
+private tailrec fun Context?.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 object GoogleAuthManager {
 
@@ -51,9 +62,20 @@ object GoogleAuthManager {
             onAuthSuccess(existing)
             return
         }
+        val activity = context.findActivity() ?: run {
+            Log.w(TAG, "Auto sign-in skipped: no Activity context found")
+            onUnauthenticated()
+            return
+        }
         val clientId = try {
-            context.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
+            context.getString(R.string.default_web_client_id).trim()
+        } catch (e: Exception) {
+            Log.e(TAG, "Auto sign-in aborted: missing R.string.default_web_client_id", e)
+            onUnauthenticated()
+            return
+        }
+        if (clientId.isBlank()) {
+            Log.e(TAG, "Auto sign-in aborted: R.string.default_web_client_id is blank")
             onUnauthenticated()
             return
         }
@@ -70,21 +92,38 @@ object GoogleAuthManager {
 
         scope.launch {
             try {
-                val cred = credentialManager.getCredential(context, request).credential
+                val cred = credentialManager.getCredential(activity, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                     val result = Firebase.auth
                         .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
                         .await()
                     val user = result.user
-                    if (user != null) onAuthSuccess(user) else onUnauthenticated()
+                    if (user != null) {
+                        onAuthSuccess(user)
+                    } else {
+                        Log.w(TAG, "Auto sign-in returned null FirebaseUser")
+                        onUnauthenticated()
+                    }
                 } else {
+                    Log.w(TAG, "Auto sign-in returned unexpected credential type: ${cred.type}")
                     onUnauthenticated()
                 }
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GetCredentialException) {
+                Log.w(TAG, "Auto sign-in skipped (type=${e.type}): ${e.errorMessage ?: e.message}", e)
+                onUnauthenticated()
+            } catch (e: Exception) {
+                Log.e(TAG, "Auto sign-in failed (${e::class.java.simpleName}): ${e.message}", e)
                 onUnauthenticated()
             }
         }
+    }
+
+    private fun showShortToast(context: Context, message: String) {
+        val appContext = context.applicationContext ?: context
+        Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
     }
 
     fun signInWithGoogle(
@@ -95,10 +134,22 @@ object GoogleAuthManager {
         onAuthError: (String) -> Unit,
         onAuthCancelled: () -> Unit
     ) {
+        val activity = context.findActivity()
         val clientId = try {
-            context.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
-            onAuthError("Липсва конфигурация за вход с Google (default_web_client_id).")
+            context.getString(R.string.default_web_client_id).trim()
+        } catch (e: Exception) {
+            Log.e(TAG, "Google Sign-In configuration missing: R.string.default_web_client_id not found", e)
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: "Липсва конфигурация за вход с Google (default_web_client_id)."
+            showShortToast(context, msg)
+            onAuthError(msg)
+            return
+        }
+        if (clientId.isBlank()) {
+            Log.e(TAG, "Google Sign-In configuration invalid: R.string.default_web_client_id is blank")
+            val msg = "Празен default_web_client_id в google-services.json."
+            showShortToast(context, msg)
+            onAuthError(msg)
             return
         }
 
@@ -109,7 +160,6 @@ object GoogleAuthManager {
 
         scope.launch {
             try {
-                val activity = context as? Activity
                 val cred = if (activity != null) {
                     credentialManager.getCredential(activity, request).credential
                 } else {
@@ -124,17 +174,50 @@ object GoogleAuthManager {
                     if (user != null) {
                         onAuthSuccess(user)
                     } else {
-                        onAuthError("Неуспешен вход с Google профил.")
+                        Log.e(TAG, "Firebase.auth.signInWithCredential returned null user")
+                        val msg = "Неуспешен вход с Google профил."
+                        withContext(Dispatchers.Main.immediate) { showShortToast(context, msg) }
+                        onAuthError(msg)
                     }
                 } else {
-                    onAuthError("Неочакван тип идентификационни данни.")
+                    Log.e(TAG, "Unexpected credential type: ${cred.type}")
+                    val msg = "Неочакван тип идентификационни данни."
+                    withContext(Dispatchers.Main.immediate) { showShortToast(context, msg) }
+                    onAuthError(msg)
                 }
             } catch (e: GetCredentialCancellationException) {
-                Log.w(TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
+                Log.w(
+                    TAG,
+                    "Google Sign-In cancelled (type=${e.type}): ${e.errorMessage ?: e.message}",
+                    e
+                )
+                val msg = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                    ?: e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: e.message?.takeIf { it.isNotBlank() }
+                    ?: "Входът с Google беше отказан."
+                withContext(Dispatchers.Main.immediate) { showShortToast(context, msg) }
                 onAuthCancelled()
+            } catch (e: GetCredentialException) {
+                Log.e(
+                    TAG,
+                    "Google Sign-In GetCredentialException (type=${e.type}): ${e.errorMessage ?: e.message}",
+                    e
+                )
+                val msg = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                    ?: e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: e.message?.takeIf { it.isNotBlank() }
+                    ?: "Грешка при вход с Google."
+                withContext(Dispatchers.Main.immediate) { showShortToast(context, msg) }
+                onAuthError(msg)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Google Sign-In failed", e)
-                onAuthError(e.localizedMessage ?: "Грешка при вход с Google.")
+                Log.e(TAG, "Google Sign-In failed (${e::class.java.simpleName}): ${e.message}", e)
+                val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: e.message?.takeIf { it.isNotBlank() }
+                    ?: "Грешка при вход с Google."
+                withContext(Dispatchers.Main.immediate) { showShortToast(context, msg) }
+                onAuthError(msg)
             }
         }
     }
@@ -149,10 +232,12 @@ object GoogleAuthManager {
                 try {
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
                 } catch (e: Exception) {
-                    Log.w(TAG, "Failed to clear credential state: ${e.message}")
+                    Log.w(TAG, "Failed to clear credential state (${e::class.java.simpleName}): ${e.message}", e)
                 } finally {
                     Firebase.auth.signOut()
-                    onSignOutComplete()
+                    withContext(Dispatchers.Main.immediate) {
+                        onSignOutComplete()
+                    }
                 }
             }
         }

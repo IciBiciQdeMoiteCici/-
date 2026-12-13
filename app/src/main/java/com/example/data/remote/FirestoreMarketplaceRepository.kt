@@ -19,13 +19,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
-
-class PromoCodeException(message: String) : IllegalStateException(message)
-
-data class PromoRedemptionResult(
-    val durationDays: Long,
-    val expiresAtMillis: Long
-)
+import java.security.MessageDigest
 
 class FirestoreMarketplaceRepository(
     private val db: FirebaseFirestore,
@@ -255,6 +249,181 @@ class FirestoreMarketplaceRepository(
         )
     }
 
+    fun observeUserNotifications(uid: String): Flow<List<AppNotification>> = flow {
+        require(uid.isNotBlank()) { "Blank UID" }
+        val path = "users/$uid/notifications"
+        emitAll(
+            db.collection("users").document(uid).collection("notifications")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        AppNotification::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .wrapFirestoreCatch(OperationType.LIST, path, uid)
+        )
+    }
+
+    private fun tokenDocId(token: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(40)
+    }
+
+    suspend fun registerFcmToken(token: String): Result<Unit> {
+        val cleanToken = token.trim()
+        if (cleanToken.length < 10) return Result.success(Unit)
+        val uidPreview = auth.currentUser?.uid ?: return Result.success(Unit)
+        val docId = tokenDocId(cleanToken)
+        val path = "users/$uidPreview/fcmTokens/$docId"
+        return try {
+            val uid = requireUserId()
+            db.collection("users").document(uid)
+                .collection("fcmTokens").document(docId)
+                .set(
+                    mapOf(
+                        "token" to cleanToken.take(512),
+                        "platform" to "android",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unregisterFcmToken(token: String): Result<Unit> {
+        val cleanToken = token.trim()
+        if (cleanToken.isBlank()) return Result.success(Unit)
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val docId = tokenDocId(cleanToken)
+        val path = "users/$uid/fcmTokens/$docId"
+        return try {
+            db.collection("users").document(uid)
+                .collection("fcmTokens").document(docId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markNotificationRead(notifId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        if (notifId.isBlank()) return Result.success(Unit)
+        val path = "users/$uid/notifications/$notifId"
+        return try {
+            db.collection("users").document(uid)
+                .collection("notifications").document(notifId)
+                .update("read", true)
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllNotificationsRead(): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val path = "users/$uid/notifications"
+        return try {
+            val unreadDocs = db.collection("users").document(uid)
+                .collection("notifications")
+                .whereEqualTo("read", false)
+                .get()
+                .await()
+            if (!unreadDocs.isEmpty) {
+                val batch = db.batch()
+                unreadDocs.documents.forEach { doc ->
+                    batch.update(doc.reference, "read", true)
+                }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteNotification(notifId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        if (notifId.isBlank()) return Result.success(Unit)
+        val path = "users/$uid/notifications/$notifId"
+        return try {
+            db.collection("users").document(uid)
+                .collection("notifications").document(notifId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun sendUserNotificationInternal(
+        recipientUid: String,
+        senderId: String,
+        senderName: String,
+        type: NotificationType,
+        title: String,
+        body: String,
+        targetType: String,
+        targetId: String = "",
+        peerId: String = "",
+        peerName: String = "",
+        serviceId: String = "",
+        serviceTitle: String = "",
+        userId: String = ""
+    ) {
+        if (recipientUid.isBlank() || senderId.isBlank()) return
+        val cleanSender = senderName.trim().take(60).ifBlank { "Потребител" }
+        val cleanTitle = title.trim().take(120).ifBlank { type.displayLabel }
+        val cleanBody = body.trim().take(400).ifBlank { return }
+        runCatching {
+            val payload = mutableMapOf<String, Any>(
+                "recipientUid" to recipientUid,
+                "senderId" to senderId,
+                "senderName" to cleanSender,
+                "type" to type.name,
+                "title" to cleanTitle,
+                "body" to cleanBody,
+                "read" to false,
+                "targetType" to targetType,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (targetId.isNotBlank()) payload["targetId"] = targetId.take(120)
+            if (peerId.isNotBlank()) payload["peerId"] = peerId.take(120)
+            if (peerName.isNotBlank()) payload["peerName"] = peerName.take(60)
+            if (serviceId.isNotBlank()) payload["serviceId"] = serviceId.take(120)
+            if (serviceTitle.isNotBlank()) payload["serviceTitle"] = serviceTitle.take(120)
+            if (userId.isNotBlank()) payload["userId"] = userId.take(120)
+
+            db.collection("users").document(recipientUid)
+                .collection("notifications")
+                .document()
+                .set(payload)
+                .await()
+        }
+    }
+
     private suspend fun syncPublicProfile(
         uid: String,
         mutableFields: Map<String, Any>,
@@ -295,22 +464,16 @@ class FirestoreMarketplaceRepository(
                     "skills" to emptyList<String>(),
                     "hourlyRateBgn" to 0,
                     "phone" to "",
-                    "phoneConfirmed" to false,
                     "role" to UserRole.BOTH.name,
                     "interestedCategories" to emptyList<String>(),
                     "customServices" to emptyList<String>(),
                     "portfolioDescription" to "",
                     "portfolioImages" to emptyList<String>(),
                     "onboardingCompleted" to false,
-                    "photoUrl" to (user.photoUrl?.toString()?.take(500) ?: ""),
-                    "subscriptionActive" to false,
-                    "subscriptionTrialUntil" to 0L,
-                    "subscriptionStatus" to "inactive",
-                    "subscriptionExpiresAt" to 0L
+                    "photoUrl" to (user.photoUrl?.toString()?.take(500) ?: "")
                 )
                 val userCreatePayload = baseFields + mapOf(
                     "userId" to uid,
-                    "usedPromoCode" to "",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -319,41 +482,21 @@ class FirestoreMarketplaceRepository(
             } else {
                 val existing = snap.toObject(UserProfile::class.java)
                 if (existing != null) {
-                    val expired = existing.isSubscriptionExpired()
-                    val effectiveActive = if (expired) false else existing.hasActiveSubscription()
-                    val effectiveStatus = if (effectiveActive) "active" else "inactive"
-                    val effectiveExpiresAt = existing.effectiveSubscriptionExpiresAt()
-                    if (expired) {
-                        runCatching {
-                            docRef.update(
-                                mapOf(
-                                    "subscriptionStatus" to "inactive",
-                                    "subscriptionActive" to false,
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            ).await()
-                        }
-                    }
                     val existingFields = mapOf(
                         "displayName" to existing.displayName.take(60).let { if (it.length < 2) safeName else it },
                         "headline" to existing.headline.take(100),
-                        "city" to existing.city.take(40).ifBlank { "София" },
+                        "city" to existing.city.take(80).ifBlank { "София" },
                         "bio" to existing.bio.take(500),
-                        "skills" to existing.skills.take(12),
+                        "skills" to existing.skills.take(24),
                         "hourlyRateBgn" to existing.hourlyRateBgn.coerceIn(0, 5000),
                         "phone" to existing.phone.take(30),
-                        "phoneConfirmed" to existing.phoneConfirmed,
                         "role" to UserRole.fromKey(existing.role).name,
-                        "interestedCategories" to existing.interestedCategories.take(12),
-                        "customServices" to existing.customServices.take(12),
+                        "interestedCategories" to existing.interestedCategories.take(16),
+                        "customServices" to existing.customServices.take(30),
                         "portfolioDescription" to existing.portfolioDescription.take(800),
                         "portfolioImages" to existing.portfolioImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4),
                         "onboardingCompleted" to existing.onboardingCompleted,
-                        "photoUrl" to existing.photoUrl.take(500),
-                        "subscriptionActive" to effectiveActive,
-                        "subscriptionTrialUntil" to existing.subscriptionTrialUntil.coerceAtLeast(0L),
-                        "subscriptionStatus" to effectiveStatus,
-                        "subscriptionExpiresAt" to effectiveExpiresAt.coerceAtLeast(0L)
+                        "photoUrl" to existing.photoUrl.take(500)
                     )
                     syncPublicProfile(uid, existingFields + ("updatedAt" to FieldValue.serverTimestamp()), existingFields)
                 }
@@ -370,7 +513,6 @@ class FirestoreMarketplaceRepository(
     suspend fun completeOnboarding(
         displayName: String,
         city: String,
-        phone: String,
         role: UserRole,
         interestedCategories: List<ServiceCategory>,
         customServices: List<String>,
@@ -385,22 +527,17 @@ class FirestoreMarketplaceRepository(
         return try {
             val uid = requireUserId()
             val cleanName = displayName.trim().take(60)
-            require(cleanName.length >= 2) { "Името трябва да е поне 2 символа." }
-            val cleanCity = city.trim().take(40)
-            require(cleanCity.isNotEmpty()) { "Изберете град." }
-            val cleanPhone = phone.trim().take(30)
-            val phoneDigits = cleanPhone.count { it.isDigit() }
-            require(phoneDigits >= 9) { "Въведете валиден телефонен номер (поне 9 цифри)." }
+            require(cleanName.length >= 2) { "Името трябва да съдържа поне 2 символа." }
+            val cleanCity = city.trim().take(80)
+            require(cleanCity.isNotEmpty()) { "Изберете населено място." }
 
-            val cleanCategories = interestedCategories.map { it.name }.distinct().take(12)
-            val cleanCustom = customServices.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(12)
+            val cleanCategories = interestedCategories.map { it.name }.distinct().take(16)
+            val cleanCustom = customServices.map { it.trim().take(100) }.filter { it.isNotEmpty() }.distinct().take(30)
             val cleanImages = portfolioImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4)
 
             val updateFields = mapOf(
                 "displayName" to cleanName,
                 "city" to cleanCity,
-                "phone" to cleanPhone,
-                "phoneConfirmed" to true,
                 "role" to role.name,
                 "interestedCategories" to cleanCategories,
                 "customServices" to cleanCustom,
@@ -425,138 +562,6 @@ class FirestoreMarketplaceRepository(
         }
     }
 
-    suspend fun updateSubscriptionStatus(
-        active: Boolean,
-        validUntilMillis: Long = 0L
-    ): Result<Unit> {
-        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
-        val path = "users/$uidPreview"
-        return try {
-            val uid = requireUserId()
-            val resolvedUntil = if (active) {
-                if (validUntilMillis > System.currentTimeMillis()) validUntilMillis
-                else System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000L
-            } else {
-                0L
-            }
-
-            val updateFields = mapOf(
-                "subscriptionActive" to active,
-                "subscriptionTrialUntil" to resolvedUntil,
-                "subscriptionStatus" to if (active) "active" else "inactive",
-                "subscriptionExpiresAt" to resolvedUntil,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            val docRef = db.collection("users").document(uid)
-            docRef.update(updateFields).await()
-            syncPublicProfile(uid, updateFields)
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deactivateExpiredSubscription(): Result<Unit> {
-        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
-        val path = "users/$uidPreview"
-        return try {
-            val uid = requireUserId()
-            val updateFields = mapOf(
-                "subscriptionActive" to false,
-                "subscriptionStatus" to "inactive",
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            db.collection("users").document(uid).update(updateFields).await()
-            syncPublicProfile(uid, updateFields)
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun redeemPromoCode(rawCode: String): Result<PromoRedemptionResult> {
-        val code = rawCode.trim().uppercase().filterNot(Char::isWhitespace)
-        if (code.isEmpty()) {
-            return Result.failure(PromoCodeException("Въведете промокод."))
-        }
-        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
-        val path = "promo_codes/$code"
-        return try {
-            val uid = requireUserId()
-            val userRef = db.collection("users").document(uid)
-            val promoRef = db.collection("promo_codes").document(code)
-
-            val result = db.runTransaction { transaction ->
-                val userSnap = transaction.get(userRef)
-                val promoSnap = transaction.get(promoRef)
-
-                val existingPromo = userSnap.getString("usedPromoCode")?.trim().orEmpty()
-                if (existingPromo.isNotEmpty()) {
-                    throw PromoCodeException("Вече сте използвали промокод за този акаунт.")
-                }
-
-                val isActive = promoSnap.getBoolean("active") == true
-                val usedCount = (promoSnap.get("usedCount") as? Number)?.toLong() ?: -1L
-                val maxUses = (promoSnap.get("maxUses") as? Number)?.toLong() ?: 0L
-                val durationDays = (promoSnap.get("durationDays") as? Number)?.toLong() ?: 0L
-
-                if (!promoSnap.exists() || !isActive || usedCount < 0L || maxUses <= 0L || usedCount >= maxUses || durationDays <= 0L) {
-                    throw PromoCodeException("Невалиден или изчерпан промокод.")
-                }
-
-                val expiresAtMillis = System.currentTimeMillis() + durationDays * 24L * 60L * 60L * 1000L
-
-                transaction.update(
-                    userRef,
-                    mapOf(
-                        "subscriptionStatus" to "active",
-                        "subscriptionActive" to true,
-                        "subscriptionExpiresAt" to expiresAtMillis,
-                        "subscriptionTrialUntil" to expiresAtMillis,
-                        "usedPromoCode" to code,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                transaction.update(
-                    promoRef,
-                    mapOf("usedCount" to usedCount + 1L)
-                )
-
-                PromoRedemptionResult(durationDays = durationDays, expiresAtMillis = expiresAtMillis)
-            }.await()
-
-            syncPublicProfile(
-                uid = uid,
-                mutableFields = mapOf(
-                    "subscriptionStatus" to "active",
-                    "subscriptionActive" to true,
-                    "subscriptionExpiresAt" to result.expiresAtMillis,
-                    "subscriptionTrialUntil" to result.expiresAtMillis,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            Result.success(result)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val promoError = generateSequence(e as Throwable) { it.cause }
-                .filterIsInstance<PromoCodeException>()
-                .firstOrNull()
-            if (promoError != null) {
-                Result.failure(promoError)
-            } else {
-                handleFirestoreError(e, OperationType.WRITE, path)
-                Result.failure(e)
-            }
-        }
-    }
-
     suspend fun updateUserProfile(
         displayName: String,
         headline: String,
@@ -576,13 +581,13 @@ class FirestoreMarketplaceRepository(
         return try {
             val uid = requireUserId()
             val cleanName = displayName.trim().take(60)
-            require(cleanName.length >= 2) { "Името трябва да е поне 2 символа." }
-            val cleanCity = city.trim().take(40)
-            require(cleanCity.isNotEmpty()) { "Изберете град." }
+            require(cleanName.length >= 2) { "Името трябва да съдържа поне 2 символа." }
+            val cleanCity = city.trim().take(80)
+            require(cleanCity.isNotEmpty()) { "Изберете населено място." }
             val cleanPhone = phone.trim().take(30)
-            val cleanSkills = skills.map { it.trim().take(60) }.filter { it.isNotEmpty() }.take(12)
-            val cleanCustom = customServices.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(12)
-            val cleanCategories = interestedCategories.map { it.name }.distinct().take(12)
+            val cleanSkills = skills.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30)
+            val cleanCustom = customServices.map { it.trim().take(100) }.filter { it.isNotEmpty() }.distinct().take(30)
+            val cleanCategories = interestedCategories.map { it.name }.distinct().take(16)
             val cleanImages = portfolioImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4)
 
             val updateFields = mapOf(
@@ -593,7 +598,6 @@ class FirestoreMarketplaceRepository(
                 "skills" to cleanSkills,
                 "hourlyRateBgn" to hourlyRateBgn.coerceIn(0, 5000),
                 "phone" to cleanPhone,
-                "phoneConfirmed" to (cleanPhone.count { it.isDigit() } >= 9),
                 "role" to role.name,
                 "interestedCategories" to cleanCategories,
                 "customServices" to cleanCustom,
@@ -623,7 +627,10 @@ class FirestoreMarketplaceRepository(
         title: String,
         listingType: ListingType = ListingType.OFFER,
         category: ServiceCategory,
+        subcategory: String = "",
+        subcategories: List<String> = emptyList(),
         customCategory: String,
+        pricingType: PricingType = PricingType.TOTAL,
         description: String,
         tags: List<String>,
         galleryImages: List<String>,
@@ -638,28 +645,46 @@ class FirestoreMarketplaceRepository(
         premiumTitle: String,
         premiumDesc: String,
         premiumPriceBgn: Int,
-        premiumDays: Int
+        premiumDays: Int,
+        listingStatus: ListingStatus = ListingStatus.ACTIVE
     ): Result<String> {
         var docPath = "services/${existingId ?: "new"}"
         return try {
             val uid = requireUserId()
             val cleanTitle = title.trim().take(120)
             val cleanDesc = description.trim().take(2000)
-            require(cleanTitle.length >= 5) { "Заглавието трябва да е поне 5 символа." }
-            require(cleanDesc.length >= 10) { "Описанието трябва да е поне 10 символа." }
+            require(cleanTitle.length >= 5) { "Заглавието трябва да съдържа поне 5 символа." }
+            require(cleanDesc.length >= 10) { "Описанието трябва да съдържа поне 10 символа." }
 
-            val cleanCustomCat = customCategory.trim().take(60)
-            if (category == ServiceCategory.OTHER) {
-                require(cleanCustomCat.length >= 2) { "Въведете име за персонализираната категория." }
+            val cleanOwnerPhone = ownerPhone.trim().take(30)
+            require(cleanOwnerPhone.count { it.isDigit() } >= 9) {
+                "Въведете валиден телефонен номер за връзка (поне 9 цифри)."
             }
 
+            val cleanSubcategories = subcategories
+                .map { it.trim().take(120) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(25)
+                .ifEmpty {
+                    listOfNotNull(subcategory.trim().take(120).takeIf { it.isNotEmpty() })
+                }
+            val primarySubcategory = cleanSubcategories.firstOrNull().orEmpty()
+            val cleanCustomCat = customCategory.trim().take(60)
+            if (category == ServiceCategory.OTHER && cleanSubcategories.isEmpty()) {
+                require(cleanCustomCat.length >= 2) { "Въведете име за персонализираната услуга или изберете подкатегория." }
+            } else {
+                require(cleanSubcategories.isNotEmpty()) { "Изберете поне една подкатегория от избраната категория." }
+            }
+
+            val resolvedStatus = if (existingId.isNullOrBlank()) ListingStatus.ACTIVE else listingStatus
+            val isActive = resolvedStatus == ListingStatus.ACTIVE
             val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.take(10)
             val cleanImages = galleryImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4)
             val cleanOwnerName = ownerName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
-            val cleanCities = ownerCities.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(20)
-                .ifEmpty { listOf(ownerCity.trim().take(40).ifEmpty { "София" }) }
-            val cleanCity = formatOwnerCitySummary(cleanCities, fallback = ownerCity.trim().take(40).ifEmpty { "София" })
-            val cleanOwnerPhone = ownerPhone.trim().take(30)
+            val cleanCities = ownerCities.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(20)
+                .ifEmpty { listOf(ownerCity.trim().take(80).ifEmpty { "София" }) }
+            val cleanCity = formatOwnerCitySummary(cleanCities, fallback = ownerCity.trim().take(80).ifEmpty { "София" }).take(160)
 
             val mutableFields = mapOf(
                 "ownerName" to cleanOwnerName,
@@ -670,23 +695,27 @@ class FirestoreMarketplaceRepository(
                 "title" to cleanTitle,
                 "listingType" to listingType.name,
                 "category" to category.name,
+                "subcategory" to primarySubcategory,
+                "subcategories" to cleanSubcategories,
                 "customCategory" to cleanCustomCat,
+                "pricingType" to pricingType.name,
                 "description" to cleanDesc,
                 "tags" to cleanTags,
                 "galleryImages" to cleanImages,
                 "basicTitle" to basicTitle.trim().take(60).ifEmpty { "Базов" },
-                "basicDesc" to basicDesc.trim().take(300).ifEmpty { "Базов пакет" },
+                "basicDesc" to basicDesc.trim().take(300).ifEmpty { "Основен вариант" },
                 "basicPriceBgn" to basicPriceBgn.coerceIn(1, 100000),
                 "basicDays" to basicDays.coerceIn(0, 365),
                 "standardTitle" to standardTitle.trim().take(60).ifEmpty { "Стандартен" },
-                "standardDesc" to standardDesc.trim().take(300).ifEmpty { "Стандартен пакет" },
+                "standardDesc" to standardDesc.trim().take(300).ifEmpty { "Стандартен вариант" },
                 "standardPriceBgn" to standardPriceBgn.coerceIn(1, 100000),
                 "standardDays" to standardDays.coerceIn(0, 365),
-                "premiumTitle" to premiumTitle.trim().take(60).ifEmpty { "Премиум" },
-                "premiumDesc" to premiumDesc.trim().take(300).ifEmpty { "Премиум пакет" },
+                "premiumTitle" to premiumTitle.trim().take(60).ifEmpty { "Разширен" },
+                "premiumDesc" to premiumDesc.trim().take(300).ifEmpty { "Пълен обхват на услугата" },
                 "premiumPriceBgn" to premiumPriceBgn.coerceIn(1, 100000),
                 "premiumDays" to premiumDays.coerceIn(0, 365),
-                "active" to true,
+                "active" to isActive,
+                "listingStatus" to resolvedStatus.name,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
 
@@ -713,6 +742,27 @@ class FirestoreMarketplaceRepository(
                 if (existingId.isNullOrBlank()) OperationType.CREATE else OperationType.UPDATE,
                 docPath
             )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateServiceStatus(serviceId: String, nextStatus: ListingStatus): Result<Unit> {
+        val docPath = "services/$serviceId"
+        return try {
+            requireUserId()
+            require(serviceId.isNotBlank())
+            db.collection("services").document(serviceId).update(
+                mapOf(
+                    "listingStatus" to nextStatus.name,
+                    "active" to (nextStatus == ListingStatus.ACTIVE),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
@@ -805,10 +855,11 @@ class FirestoreMarketplaceRepository(
             ).await()
 
             val isRequestListing = ListingType.fromKey(service.listingType) == ListingType.REQUEST
+            val unitLabel = service.resolvedPricingType().unitLabel
             val messagePrefix = if (isRequestListing) {
-                "Нова оферта ($priceBgn € · ${days} дн.)"
+                "Нова оферта ($priceBgn $unitLabel, ${formatDaysFull(days)})"
             } else {
-                "Нова поръчка ($tierName · $priceBgn €)"
+                "Нова поръчка ($tierName, $priceBgn $unitLabel)"
             }
             sendMessage(
                 peerId = service.ownerId,
@@ -816,6 +867,21 @@ class FirestoreMarketplaceRepository(
                 myName = cleanBuyer,
                 serviceTitle = service.title,
                 text = "$messagePrefix: $cleanReq"
+            )
+
+            sendUserNotificationInternal(
+                recipientUid = service.ownerId,
+                senderId = uid,
+                senderName = cleanBuyer,
+                type = NotificationType.ORDER_NEW,
+                title = if (isRequestListing) "Нова оферта по заявката ви" else "Нова заявка за поръчка",
+                body = "$cleanBuyer ($priceBgn $unitLabel): ${service.title}",
+                targetType = "orders",
+                targetId = orderRef.id,
+                peerId = uid,
+                peerName = cleanBuyer,
+                serviceId = service.id,
+                serviceTitle = service.title
             )
 
             Result.success(orderRef.id)
@@ -830,14 +896,43 @@ class FirestoreMarketplaceRepository(
     suspend fun updateOrderStatus(orderId: String, nextStatus: OrderStatus): Result<Unit> {
         val docPath = "orders/$orderId"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             require(orderId.isNotBlank())
-            db.collection("orders").document(orderId).update(
+            val orderRef = db.collection("orders").document(orderId)
+            val snap = runCatching { orderRef.get().await() }.getOrNull()
+            orderRef.update(
                 mapOf(
                     "status" to nextStatus.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            if (snap != null && snap.exists()) {
+                val buyerId = snap.getString("buyerId").orEmpty()
+                val sellerId = snap.getString("sellerId").orEmpty()
+                val buyerName = snap.getString("buyerName").orEmpty()
+                val sellerName = snap.getString("sellerName").orEmpty()
+                val serviceId = snap.getString("serviceId").orEmpty()
+                val serviceTitle = snap.getString("serviceTitle").orEmpty()
+                val recipientUid = if (uid == sellerId) buyerId else sellerId
+                val actorName = if (uid == sellerId) sellerName else buyerName
+                if (recipientUid.isNotBlank() && recipientUid != uid) {
+                    sendUserNotificationInternal(
+                        recipientUid = recipientUid,
+                        senderId = uid,
+                        senderName = actorName,
+                        type = NotificationType.ORDER_STATUS,
+                        title = "Статус на поръчка: ${nextStatus.displayName}",
+                        body = "$actorName обнови поръчката за „${serviceTitle.ifBlank { "Услуга" }}“.",
+                        targetType = "orders",
+                        targetId = orderId,
+                        peerId = uid,
+                        peerName = actorName,
+                        serviceId = serviceId,
+                        serviceTitle = serviceTitle
+                    )
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -896,6 +991,19 @@ class FirestoreMarketplaceRepository(
                     rating = cleanRating,
                     orderContext = serviceTitle,
                     comment = cleanComment
+                )
+                sendUserNotificationInternal(
+                    recipientUid = sellerId,
+                    senderId = uid,
+                    senderName = cleanAuthor,
+                    type = NotificationType.REVIEW,
+                    title = "Нова оценка: ${cleanRating}★",
+                    body = "$cleanAuthor остави отзив за „${serviceTitle.ifBlank { "Услуга" }}“: $cleanComment",
+                    targetType = "service",
+                    targetId = serviceId,
+                    serviceId = serviceId,
+                    serviceTitle = serviceTitle,
+                    userId = sellerId
                 )
             }
 
@@ -982,6 +1090,19 @@ class FirestoreMarketplaceRepository(
                 rating = cleanRating,
                 orderContext = orderContext,
                 comment = cleanComment
+            )
+            sendUserNotificationInternal(
+                recipientUid = targetUserId,
+                senderId = uid,
+                senderName = cleanAuthor,
+                type = NotificationType.REVIEW,
+                title = "Нова оценка в профила (${cleanRating}★)",
+                body = "$cleanAuthor ви оцени: $cleanComment",
+                targetType = "user",
+                targetId = targetUserId,
+                peerId = uid,
+                peerName = cleanAuthor,
+                userId = targetUserId
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1071,6 +1192,20 @@ class FirestoreMarketplaceRepository(
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            sendUserNotificationInternal(
+                recipientUid = peerId,
+                senderId = uid,
+                senderName = cleanMyName,
+                type = NotificationType.MESSAGE,
+                title = "Отговор от $cleanMyName",
+                body = cleanText,
+                targetType = "chat",
+                targetId = threadId,
+                peerId = uid,
+                peerName = cleanMyName,
+                serviceTitle = cleanTitle
+            )
 
             Result.success(threadId)
         } catch (e: CancellationException) {
@@ -1164,6 +1299,20 @@ class FirestoreMarketplaceRepository(
                 )
             ).await()
 
+            sendUserNotificationInternal(
+                recipientUid = peerId,
+                senderId = uid,
+                senderName = cleanMyName,
+                type = NotificationType.ORDER_STATUS,
+                title = "Заявено завършване на услуга",
+                body = "$cleanMyName отбеляза „Свърших услугата“ за $cleanTitle. Потвърдете в чата.",
+                targetType = "chat",
+                targetId = threadId,
+                peerId = uid,
+                peerName = cleanMyName,
+                serviceTitle = cleanTitle
+            )
+
             Result.success(threadId)
         } catch (e: CancellationException) {
             throw e
@@ -1218,6 +1367,20 @@ class FirestoreMarketplaceRepository(
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            sendUserNotificationInternal(
+                recipientUid = peerId,
+                senderId = uid,
+                senderName = cleanMyName,
+                type = NotificationType.ORDER_STATUS,
+                title = "Изпълнението е потвърдено",
+                body = "$cleanMyName потвърди завършването за $cleanTitle. Вече можете да оставите оценка.",
+                targetType = "chat",
+                targetId = threadId,
+                peerId = uid,
+                peerName = cleanMyName,
+                serviceTitle = cleanTitle
+            )
 
             Result.success(threadId)
         } catch (e: CancellationException) {

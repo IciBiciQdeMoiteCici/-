@@ -190,7 +190,7 @@ fun PhotoPickerSection(
                 if (isProcessing) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Обработка на снимка...")
+                    Text("Обработка на снимка")
                 } else {
                     Icon(
                         imageVector = Icons.Filled.AddPhotoAlternate,

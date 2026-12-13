@@ -47,17 +47,11 @@ function validServicePayload(ownerId, overrides = {}) {
 
 async function seedUser(uid, overrides = {}) {
   const now = new Date(Date.now() - 10000);
-  const futureMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await context.firestore().collection("users").doc(uid).set({
       userId: uid,
       displayName: "Тест Потребител",
       city: "София",
-      subscriptionActive: true,
-      subscriptionTrialUntil: futureMs,
-      subscriptionStatus: "active",
-      subscriptionExpiresAt: futureMs,
-      usedPromoCode: "",
       createdAt: now,
       updatedAt: now,
       ...overrides,
@@ -233,7 +227,7 @@ test("Orders: buyer creates, seller progresses, terminal state locks", async () 
   );
 });
 
-test("Onboarding fields, OTHER customCategory, and image gallery bounds", async () => {
+test("Onboarding without phone requirement, new categories, subcategory, pricingType, and gallery bounds", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const now = new Date(Date.now() - 5000);
 
@@ -241,13 +235,11 @@ test("Onboarding fields, OTHER customCategory, and image gallery bounds", async 
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
       displayName: "Алиса",
-      city: "Пловдив",
-      phone: "+359888112233",
-      phoneConfirmed: true,
+      city: "София — Лозенец",
       role: "PROVIDER",
-      interestedCategories: ["PROGRAMMING", "OTHER"],
-      customServices: ["3D принтиране"],
-      portfolioDescription: "Изработка на прототипи и детайли.",
+      interestedCategories: ["REPAIRS_APPLIANCES", "GARDEN_LANDSCAPING", "OTHER"],
+      customServices: ["Монтаж на климатици", "Триизмерно принтиране"],
+      portfolioDescription: "Монтаж и поддръжка с гаранция.",
       portfolioImages: ["data:image/jpeg;base64,AAAA"],
       onboardingCompleted: true,
       createdAt: now,
@@ -263,24 +255,24 @@ test("Onboarding fields, OTHER customCategory, and image gallery bounds", async 
     })
   );
 
-  // Grant active subscription so Alice can publish services
+  // Accept expanded category, subcategory, and HOURLY pricingType
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      subscriptionActive: true,
-      subscriptionStatus: "active",
-      subscriptionTrialUntil: Date.now() + 86400000,
-      subscriptionExpiresAt: Date.now() + 86400000,
-      updatedAt: new Date(Date.now() - 1000),
-    })
+    aliceDb.collection("services").doc("svc_hourly").set(
+      validServicePayload(ALICE_UID, {
+        category: "GARDEN_LANDSCAPING",
+        subcategory: "Косене на трева и поддръжка на тревни площи",
+        pricingType: "HOURLY",
+        ownerPhone: "+359888112233",
+        galleryImages: ["data:image/jpeg;base64,BBBB"],
+      })
+    )
   );
 
-  // Accept OTHER category with customCategory and galleryImages
-  await assertSucceeds(
-    aliceDb.collection("services").doc("svc_custom").set(
+  // Reject invalid pricingType
+  await assertFails(
+    aliceDb.collection("services").doc("svc_bad_pricing").set(
       validServicePayload(ALICE_UID, {
-        category: "OTHER",
-        customCategory: "3D принтиране",
-        galleryImages: ["data:image/jpeg;base64,BBBB"],
+        pricingType: "WEEKLY",
       })
     )
   );
@@ -386,8 +378,6 @@ test("Public profiles, ownerPhone on services, and thread unread tracking", asyn
       userId: ALICE_UID,
       displayName: "Алиса",
       city: "София",
-      phone: "+359888112233",
-      phoneConfirmed: true,
       role: "PROVIDER",
       createdAt: now,
       updatedAt: now,
@@ -432,79 +422,50 @@ test("Public profiles, ownerPhone on services, and thread unread tracking", asyn
   );
 });
 
-test("Subscription fields succeed on /users and /publicProfiles while bank card fields are rejected", async () => {
+test("Free marketplace: any authenticated user can publish listings and send chat messages without subscription", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const now = new Date(Date.now() - 5000);
-  const trialUntil = Date.now() + 30 * 24 * 60 * 60 * 1000;
 
-  // Create /users and /publicProfiles with default inactive subscription
-  const validProfile = {
-    userId: ALICE_UID,
-    displayName: "Алиса",
-    city: "София",
-    onboardingCompleted: false,
-    subscriptionActive: false,
-    subscriptionTrialUntil: 0,
-    createdAt: now,
-    updatedAt: now,
-  };
-  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validProfile));
-  await assertSucceeds(aliceDb.collection("publicProfiles").doc(ALICE_UID).set(validProfile));
-
-  // Owner can activate and later deactivate subscription status without card fields
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      subscriptionActive: true,
-      subscriptionTrialUntil: trialUntil,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-  await assertSucceeds(
-    aliceDb.collection("publicProfiles").doc(ALICE_UID).update({
-      subscriptionActive: true,
-      subscriptionTrialUntil: trialUntil,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      subscriptionActive: false,
-      subscriptionTrialUntil: 0,
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-
-  // Cross-user subscription update must fail
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).update({
-      subscriptionActive: true,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Writing removed bank card fields must fail on both create and update
-  await assertFails(
-    bobDb.collection("users").doc(BOB_UID).set({
-      userId: BOB_UID,
-      displayName: "Боб",
-      city: "Варна",
-      billingCardNumber: "4532000011114242",
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Алиса",
+      city: "София",
+      onboardingCompleted: true,
       createdAt: now,
       updatedAt: now,
     })
   );
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      billingCardholderName: "Alice",
-      updatedAt: new Date(Date.now() - 500),
+
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_free").set(
+      validServicePayload(ALICE_UID, {
+        category: "CONSTRUCTION",
+        subcategory: "Монтаж на гипсокартон",
+        pricingType: "TOTAL",
+        ownerPhone: "+359888112233",
+      })
+    )
+  );
+
+  const threadId = `${ALICE_UID}_${BOB_UID}`;
+  await assertSucceeds(
+    aliceDb.collection("threads").doc(threadId).set({
+      participantUids: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Алиса", [BOB_UID]: "Боб" },
+      serviceTitle: "Монтаж на гипсокартон",
+      lastMessage: "Здравейте, свободен ли сте?",
+      createdAt: now,
+      updatedAt: now,
     })
   );
-  await assertFails(
-    aliceDb.collection("publicProfiles").doc(ALICE_UID).update({
-      billingExpDate: "12/28",
-      billingPostalCode: "1000",
-      updatedAt: new Date(Date.now() - 500),
+  await assertSucceeds(
+    aliceDb.collection("threads").doc(threadId).collection("messages").doc("msg_1").set({
+      senderId: ALICE_UID,
+      senderName: "Алиса",
+      participantUids: [ALICE_UID, BOB_UID],
+      text: "Здравейте, свободен ли сте?",
+      createdAt: now,
     })
   );
 });
@@ -700,159 +661,6 @@ test("Threads: two-party service completion confirmation and rating prompt state
   );
 });
 
-test("Promo codes: single-use redemption unlocks services/messages and expired/inactive accounts are blocked", async () => {
-  const unauthDb = testEnv.unauthenticatedContext().firestore();
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const now = new Date(Date.now() - 5000);
-
-  // Seed promo codes and inactive Alice
-  await testEnv.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore();
-    await db.collection("promo_codes").doc("TEST6M").set({
-      active: true,
-      usedCount: 0,
-      maxUses: 2,
-      durationDays: 180,
-    });
-    await db.collection("promo_codes").doc("EXHAUSTED").set({
-      active: true,
-      usedCount: 5,
-      maxUses: 5,
-      durationDays: 180,
-    });
-    await db.collection("promo_codes").doc("DISABLED").set({
-      active: false,
-      usedCount: 0,
-      maxUses: 10,
-      durationDays: 180,
-    });
-  });
-
-  await seedUser(ALICE_UID, {
-    subscriptionActive: false,
-    subscriptionTrialUntil: 0,
-    subscriptionStatus: "inactive",
-    subscriptionExpiresAt: 0,
-    usedPromoCode: "",
-  });
-
-  // Unauthenticated cannot read or update promo_codes
-  await assertFails(unauthDb.collection("promo_codes").doc("TEST6M").get());
-  await assertFails(unauthDb.collection("promo_codes").doc("TEST6M").update({ usedCount: 1 }));
-
-  // Logged-in user can get promo code doc by ID, cannot list collection or create/delete
-  await assertSucceeds(aliceDb.collection("promo_codes").doc("TEST6M").get());
-  await assertFails(aliceDb.collection("promo_codes").get());
-  await assertFails(aliceDb.collection("promo_codes").doc("TEST6M").delete());
-
-  // Inactive user CANNOT create a listing or start a chat message
-  await assertFails(aliceDb.collection("services").doc("svc_blocked").set(validServicePayload(ALICE_UID)));
-  const threadId = `${ALICE_UID}_${BOB_UID}`;
-  await assertFails(
-    aliceDb.collection("threads").doc(threadId).set({
-      participantUids: [ALICE_UID, BOB_UID],
-      participantNames: { [ALICE_UID]: "Алиса", [BOB_UID]: "Боб" },
-      serviceTitle: "Ремонт",
-      lastMessage: "Здравейте",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Cannot directly increment promo_codes without redeeming on own user document
-  await assertFails(aliceDb.collection("promo_codes").doc("TEST6M").update({ usedCount: 1 }));
-
-  // Cannot redeem exhausted or inactive promo code
-  const exhaustedBatch = aliceDb.batch();
-  exhaustedBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
-    subscriptionStatus: "active",
-    subscriptionActive: true,
-    subscriptionExpiresAt: Date.now() + 180 * 86400000,
-    subscriptionTrialUntil: Date.now() + 180 * 86400000,
-    usedPromoCode: "EXHAUSTED",
-    updatedAt: new Date(Date.now() - 1000),
-  });
-  exhaustedBatch.update(aliceDb.collection("promo_codes").doc("EXHAUSTED"), { usedCount: 6 });
-  await assertFails(exhaustedBatch.commit());
-
-  const disabledBatch = aliceDb.batch();
-  disabledBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
-    subscriptionStatus: "active",
-    subscriptionActive: true,
-    subscriptionExpiresAt: Date.now() + 180 * 86400000,
-    subscriptionTrialUntil: Date.now() + 180 * 86400000,
-    usedPromoCode: "DISABLED",
-    updatedAt: new Date(Date.now() - 1000),
-  });
-  disabledBatch.update(aliceDb.collection("promo_codes").doc("DISABLED"), { usedCount: 1 });
-  await assertFails(disabledBatch.commit());
-
-  // Valid single-use promo redemption batch succeeds!
-  const expiresAt = Date.now() + 180 * 24 * 60 * 60 * 1000;
-  const validBatch = aliceDb.batch();
-  validBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
-    subscriptionStatus: "active",
-    subscriptionActive: true,
-    subscriptionExpiresAt: expiresAt,
-    subscriptionTrialUntil: expiresAt,
-    usedPromoCode: "TEST6M",
-    updatedAt: new Date(Date.now() - 1000),
-  });
-  validBatch.update(aliceDb.collection("promo_codes").doc("TEST6M"), { usedCount: 1 });
-  await assertSucceeds(validBatch.commit());
-
-  // Now Alice has active access and CAN create a service listing and a thread/message
-  await assertSucceeds(aliceDb.collection("services").doc("svc_unlocked").set(validServicePayload(ALICE_UID)));
-  await assertSucceeds(
-    aliceDb.collection("threads").doc(threadId).set({
-      participantUids: [ALICE_UID, BOB_UID],
-      participantNames: { [ALICE_UID]: "Алиса", [BOB_UID]: "Боб" },
-      serviceTitle: "Ремонт",
-      lastMessage: "Здравейте, вече имам достъп!",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-  await assertSucceeds(
-    aliceDb.collection("threads").doc(threadId).collection("messages").doc("msg_1").set({
-      senderId: ALICE_UID,
-      senderName: "Алиса",
-      participantUids: [ALICE_UID, BOB_UID],
-      text: "Здравейте, вече имам достъп!",
-      createdAt: now,
-    })
-  );
-
-  // Alice CANNOT redeem a promo code a second time on the same account
-  const secondBatch = aliceDb.batch();
-  secondBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
-    usedPromoCode: "TEST6M",
-    updatedAt: new Date(Date.now() - 500),
-  });
-  secondBatch.update(aliceDb.collection("promo_codes").doc("TEST6M"), { usedCount: 2 });
-  await assertFails(secondBatch.commit());
-
-  // Expired user CANNOT create a listing or message
-  await seedUser(BOB_UID, {
-    subscriptionActive: true,
-    subscriptionTrialUntil: Date.now() - 60000,
-    subscriptionStatus: "active",
-    subscriptionExpiresAt: Date.now() - 60000,
-    usedPromoCode: "TEST6M",
-  });
-  await assertFails(bobDb.collection("services").doc("svc_expired").set(validServicePayload(BOB_UID)));
-  await assertFails(
-    bobDb.collection("threads").doc(threadId).collection("messages").doc("msg_expired").set({
-      senderId: BOB_UID,
-      senderName: "Боб",
-      participantUids: [ALICE_UID, BOB_UID],
-      text: "Изтекъл абонамент",
-      createdAt: now,
-    })
-  );
-});
-
 test("Services support multi-city ownerCities, nationwide scope, and 0-day unlimited deadline", async () => {
   await seedUser(ALICE_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
@@ -860,7 +668,7 @@ test("Services support multi-city ownerCities, nationwide scope, and 0-day unlim
   await assertSucceeds(
     aliceDb.collection("services").doc("svc_multi_city").set(
       validServicePayload(ALICE_UID, {
-        ownerCity: "София, Пловдив +1",
+        ownerCity: "София, Пловдив и още 1 района",
         ownerCities: ["София", "Пловдив", "Варна"],
         basicDays: 0,
         standardDays: 0,
@@ -879,6 +687,174 @@ test("Services support multi-city ownerCities, nationwide scope, and 0-day unlim
         premiumDays: 0,
       })
     )
+  );
+});
+
+test("FCM tokens: owner registers, refreshes, and deletes; cross-user denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+  const sampleToken = "fcm_token_example_1234567890";
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("fcmTokens").doc("tok_1").set({
+      token: sampleToken,
+      platform: "android",
+      updatedAt: now,
+    })
+  );
+
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("fcmTokens").doc("tok_1").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("fcmTokens").doc("tok_2").set({
+      token: sampleToken,
+      platform: "android",
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("fcmTokens").doc("tok_1").delete()
+  );
+});
+
+test("User notifications: authenticated sender creates for recipient, owner reads/marks read/deletes", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  // Bob sends notification to Alice for a new order
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_1").set({
+      recipientUid: ALICE_UID,
+      senderId: BOB_UID,
+      senderName: "Боб",
+      type: "ORDER_NEW",
+      title: "Нова заявка",
+      body: "Боб изпрати запитване за вашата обява.",
+      read: false,
+      targetType: "orders",
+      targetId: "ord_1",
+      peerId: BOB_UID,
+      peerName: "Боб",
+      serviceId: "svc_1",
+      serviceTitle: "Ремонт на баня",
+      createdAt: now,
+    })
+  );
+
+  // Spoofed senderId fails
+  await assertFails(
+    charlieDb.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_spoof").set({
+      recipientUid: ALICE_UID,
+      senderId: BOB_UID,
+      senderName: "Боб",
+      type: "ORDER_NEW",
+      title: "Спам",
+      body: "Фалшив изпращач",
+      read: false,
+      targetType: "orders",
+      createdAt: now,
+    })
+  );
+
+  // Bob & Charlie cannot read or mark read Alice's notifications
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_1").get()
+  );
+  await assertFails(
+    charlieDb.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_1").update({ read: true })
+  );
+
+  // Alice can read, mark as read, and delete her notification
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").get()
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_1").update({ read: true })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_1").delete()
+  );
+});
+
+test("Services: multi-select subcategories array and listingStatus lifecycle transitions", async () => {
+  await seedUser(ALICE_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_multi_sub").set(
+      validServicePayload(ALICE_UID, {
+        category: "CONSTRUCTION",
+        subcategory: "Монтаж на гипсокартон",
+        subcategories: [
+          "Монтаж на гипсокартон",
+          "Окачени тавани",
+          "Шпакловка и финишно изравняване",
+          "Вътрешно боядисване",
+        ],
+        listingStatus: "ACTIVE",
+        active: true,
+      })
+    )
+  );
+
+  // Exceeding 25 subcategories fails
+  await assertFails(
+    aliceDb.collection("services").doc("svc_too_many_subs").set(
+      validServicePayload(ALICE_UID, {
+        subcategories: Array.from({ length: 26 }, (_, i) => `Услуга ${i + 1}`),
+      })
+    )
+  );
+
+  // Owner updates status to IN_PROGRESS -> COMPLETED -> PAUSED -> ACTIVE
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_multi_sub").update({
+      listingStatus: "IN_PROGRESS",
+      active: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_multi_sub").update({
+      listingStatus: "COMPLETED",
+      active: false,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_multi_sub").update({
+      listingStatus: "PAUSED",
+      active: false,
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_multi_sub").update({
+      listingStatus: "ACTIVE",
+      active: true,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Invalid listingStatus and non-owner status updates fail
+  await assertFails(
+    aliceDb.collection("services").doc("svc_multi_sub").update({
+      listingStatus: "ARCHIVED",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    bobDb.collection("services").doc("svc_multi_sub").update({
+      listingStatus: "PAUSED",
+      active: false,
+      updatedAt: new Date(Date.now() - 200),
+    })
   );
 });
 

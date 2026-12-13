@@ -56,11 +56,20 @@ fun handleFirestoreError(
 }
 
 fun friendlyFirestoreMessage(error: Throwable): String {
-    val msg = error.message.orEmpty()
+    val root = generateSequence(error) { it.cause }.lastOrNull() ?: error
+    val msg = (error.message.orEmpty() + " " + root.message.orEmpty()).lowercase()
     return when {
-        "PERMISSION_DENIED" in msg -> "Нямате права за тази операция или данните са невалидни."
-        "UNAVAILABLE" in msg || "network" in msg.lowercase() -> "Няма връзка със сървъра. Проверете интернета."
-        "Quota exceeded" in msg -> "Дневният лимит на базата данни е достигнат. Опитайте по-късно."
+        "permission_denied" in msg -> "Нямате права за тази операция или данните са невалидни."
+        "deadline_exceeded" in msg || "timeout" in msg || root is java.net.SocketTimeoutException ->
+            "Връзката със сървъра отне твърде дълго време. Проверете интернет сигнала и опитайте отново."
+        "unavailable" in msg ||
+            "network" in msg ||
+            "unable to resolve host" in msg ||
+            "failed to connect" in msg ||
+            root is java.net.UnknownHostException ||
+            root is java.net.ConnectException ->
+            "Няма стабилна интернет връзка. Проверете мрежата и опитайте отново."
+        "quota exceeded" in msg -> "Дневният лимит на базата данни е достигнат. Опитайте по-късно."
         else -> error.localizedMessage ?: "Възникна грешка при връзка със сървъра."
     }
 }

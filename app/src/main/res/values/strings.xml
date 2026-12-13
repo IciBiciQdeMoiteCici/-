@@ -1,10 +1,18 @@
 <resources>
     <string name="app_name">УслугиБГ</string>
     <string name="nav_home">Начало</string>
-    <string name="nav_explore">Търсене</string>
-    <string name="nav_create">Публикувай</string>
+    <string name="nav_explore">Каталог</string>
+    <string name="nav_create">Нова обява</string>
     <string name="nav_messages">Съобщения</string>
     <string name="nav_profile">Профил</string>
     <string name="google_sign_in">Вход с Google</string>
     <string name="google_sign_out">Изход от профила</string>
+    <string name="shortcut_create_short">Нова обява</string>
+    <string name="shortcut_create_long">Публикувай нова обява</string>
+    <string name="shortcut_explore_short">Каталог</string>
+    <string name="shortcut_explore_long">Търси услуги и майстори</string>
+    <string name="shortcut_messages_short">Съобщения</string>
+    <string name="shortcut_messages_long">Отвори чатовете</string>
+    <string name="shortcut_orders_short">Поръчки</string>
+    <string name="shortcut_orders_long">Прегледай заявки и поръчки</string>
 </resources>

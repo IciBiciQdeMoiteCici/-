@@ -1,7 +1,7 @@
 {
   "entities": {
     "UserProfile": {
-      "description": "Authenticated user profile with onboarding preferences, phone contact, custom services, and portfolio images",
+      "description": "Authenticated user profile with onboarding preferences, skills, and portfolio images",
       "properties": {
         "userId": { "type": "string" },
         "displayName": { "type": "string" },
@@ -11,7 +11,6 @@
         "skills": { "type": "array", "items": { "type": "string" } },
         "hourlyRateBgn": { "type": "integer" },
         "phone": { "type": "string" },
-        "phoneConfirmed": { "type": "boolean" },
         "role": { "type": "string" },
         "interestedCategories": { "type": "array", "items": { "type": "string" } },
         "customServices": { "type": "array", "items": { "type": "string" } },
@@ -19,28 +18,13 @@
         "portfolioImages": { "type": "array", "items": { "type": "string" } },
         "onboardingCompleted": { "type": "boolean" },
         "photoUrl": { "type": "string" },
-        "subscriptionActive": { "type": "boolean" },
-        "subscriptionTrialUntil": { "type": "integer" },
-        "subscriptionStatus": { "type": "string" },
-        "subscriptionExpiresAt": { "type": "integer" },
-        "usedPromoCode": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "displayName", "city", "createdAt", "updatedAt"]
     },
-    "PromoCode": {
-      "description": "Promotional access code allowing single-use free subscription access per account",
-      "properties": {
-        "active": { "type": "boolean" },
-        "usedCount": { "type": "integer" },
-        "maxUses": { "type": "integer" },
-        "durationDays": { "type": "integer" }
-      },
-      "required": ["active", "usedCount", "maxUses", "durationDays"]
-    },
     "ServiceListing": {
-      "description": "Real user-published service listing with standard or custom category, photos, and 3 pricing tiers",
+      "description": "User-published service listing or request with category, subcategory, pricing type, contact phone, and photos",
       "properties": {
         "ownerId": { "type": "string" },
         "ownerName": { "type": "string" },
@@ -51,7 +35,10 @@
         "title": { "type": "string" },
         "listingType": { "type": "string" },
         "category": { "type": "string" },
+        "subcategory": { "type": "string" },
+        "subcategories": { "type": "array", "items": { "type": "string" } },
         "customCategory": { "type": "string" },
+        "pricingType": { "type": "string" },
         "description": { "type": "string" },
         "tags": { "type": "array", "items": { "type": "string" } },
         "galleryImages": { "type": "array", "items": { "type": "string" } },
@@ -68,6 +55,7 @@
         "premiumPriceBgn": { "type": "integer" },
         "premiumDays": { "type": "integer" },
         "active": { "type": "boolean" },
+        "listingStatus": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -164,12 +152,43 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "senderName", "participantUids", "text", "createdAt"]
+    },
+    "FcmToken": {
+      "description": "Registered Firebase Cloud Messaging token for push notifications",
+      "properties": {
+        "token": { "type": "string" },
+        "platform": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform", "updatedAt"]
+    },
+    "UserNotification": {
+      "description": "In-app and push notification record for orders, messages, reviews, and system alerts",
+      "properties": {
+        "recipientUid": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "read": { "type": "boolean" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "peerId": { "type": "string" },
+        "peerName": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "senderId", "senderName", "type", "title", "body", "read", "targetType", "createdAt"]
     }
   },
   "firestore": {
     "/users/{userId}": { "schema": "UserProfile", "description": "Private user profile document" },
+    "/users/{userId}/fcmTokens/{tokenId}": { "schema": "FcmToken", "description": "FCM push notification tokens" },
+    "/users/{userId}/notifications/{notifId}": { "schema": "UserNotification", "description": "User notification inbox" },
     "/publicProfiles/{userId}": { "schema": "UserProfile", "description": "Public marketplace profile viewable from listings" },
-    "/promo_codes/{code}": { "schema": "PromoCode", "description": "Promotional access codes" },
     "/users/{userId}/favorites/{serviceId}": { "schema": "Favorite", "description": "Saved favorite services" },
     "/services/{serviceId}": { "schema": "ServiceListing", "description": "Published service listings" },
     "/services/{serviceId}/reviews/{reviewId}": { "schema": "Review", "description": "Service reviews" },

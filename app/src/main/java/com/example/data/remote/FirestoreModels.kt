@@ -14,52 +14,82 @@ enum class ServiceCategory(
     CONSTRUCTION(
         displayName = "Строителство и ремонти",
         shortName = "Строителство",
-        subtitle = "Зидария, шпакловка, плочки, бани"
-    ),
-    PROGRAMMING(
-        displayName = "Програмиране и код",
-        shortName = "Програмиране",
-        subtitle = "Уеб, мобилни приложения, скриптове, API"
-    ),
-    DESIGN(
-        displayName = "Дизайн и видео",
-        shortName = "Дизайн",
-        subtitle = "Лого, UI/UX, интериор, видео монтаж"
+        subtitle = "Гипсокартон, шпакловка, плочки, покриви"
     ),
     PLUMBING_ELECTRIC(
-        displayName = "Електро и ВиК",
-        shortName = "Електро / ВиК",
-        subtitle = "Ел. табла, ВиК аварии, монтаж на уреди"
+        displayName = "Електрически инсталации и водопровод",
+        shortName = "Електро и водопровод",
+        subtitle = "Табла, осветление, течове, отопление"
     ),
-    MARKETING(
-        displayName = "Маркетинг и SEO",
-        shortName = "Маркетинг",
-        subtitle = "Реклами, SEO оптимизация, социални мрежи"
-    ),
-    COPYWRITING(
-        displayName = "Преводи и текстове",
-        shortName = "Преводи",
-        subtitle = "Преводи, статии, бизнес документи"
-    ),
-    TUTORING(
-        displayName = "Уроци и консултации",
-        shortName = "Обучения",
-        subtitle = "Уроци, ИТ менторство, езици"
+    REPAIRS_APPLIANCES(
+        displayName = "Техника, климатици и домашни ремонти",
+        shortName = "Техника и ремонти",
+        subtitle = "Климатици, уреди, мебели, ключарство"
     ),
     HOME_CLEANING(
-        displayName = "Почистване и градина",
+        displayName = "Почистване и дезинфекция",
         shortName = "Почистване",
-        subtitle = "Основно почистване, озеленяване"
+        subtitle = "Домове, офиси, прозорци, мека мебел"
+    ),
+    GARDEN_LANDSCAPING(
+        displayName = "Градинарство и озеленяване",
+        shortName = "Градинарство",
+        subtitle = "Косене, поливни системи, дървета, дворове"
     ),
     AUTO_MOVING(
-        displayName = "Транспорт и хамали",
+        displayName = "Транспорт, преместване и автоуслуги",
         shortName = "Транспорт",
-        subtitle = "Преместване, товарен бус, автоуслуги"
+        subtitle = "Преместване, хамали, пътна помощ, автосервиз"
+    ),
+    PROGRAMMING(
+        displayName = "Програмиране и технологии",
+        shortName = "Програмиране",
+        subtitle = "Уебсайтове, мобилни приложения, поддръжка"
+    ),
+    DESIGN(
+        displayName = "Графичен и интериорен дизайн",
+        shortName = "Дизайн",
+        subtitle = "Лого, интериор, визуализации, видео монтаж"
+    ),
+    MARKETING(
+        displayName = "Маркетинг и дигитална реклама",
+        shortName = "Маркетинг",
+        subtitle = "Социални мрежи, реклами, стратегия"
+    ),
+    COPYWRITING(
+        displayName = "Текстове, редакция и преводи",
+        shortName = "Преводи",
+        subtitle = "Статии, документи, езикови преводи"
+    ),
+    TUTORING(
+        displayName = "Частни уроци и обучения",
+        shortName = "Обучения",
+        subtitle = "Математика, езици, музика, курсове"
+    ),
+    BEAUTY_WELLNESS(
+        displayName = "Красота, грижа и здраве",
+        shortName = "Красота",
+        subtitle = "Фризьорство, маникюр, масаж, тренировки"
+    ),
+    EVENTS_CATERING(
+        displayName = "Събития, фотография и кетъринг",
+        shortName = "Събития",
+        subtitle = "Сватби, фотографи, украса, кетъринг"
+    ),
+    ACCOUNTING_LEGAL(
+        displayName = "Счетоводство, право и имоти",
+        shortName = "Счетоводство",
+        subtitle = "Фирми, данъци, договори, консултации"
+    ),
+    CHILDCARE_ELDERCARE(
+        displayName = "Грижа за деца, възрастни и любимци",
+        shortName = "Лична грижа",
+        subtitle = "Детегледачки, асистенти, разходка на кучета"
     ),
     OTHER(
-        displayName = "Други услуги (Къстъм)",
-        shortName = "Други",
-        subtitle = "Персонализирана услуга по ваш избор"
+        displayName = "Персонализирана услуга",
+        shortName = "Персонализирана",
+        subtitle = "Шивачество, занаяти, специализирани дейности"
     );
 
     companion object {
@@ -68,10 +98,29 @@ enum class ServiceCategory(
     }
 }
 
+enum class PricingType(
+    val displayName: String,
+    val unitLabel: String
+) {
+    TOTAL(
+        displayName = "Обща цена",
+        unitLabel = "евро обща цена"
+    ),
+    HOURLY(
+        displayName = "Цена на час",
+        unitLabel = "евро на час"
+    );
+
+    companion object {
+        fun fromKey(key: String?): PricingType =
+            entries.firstOrNull { it.name.equals(key?.trim(), ignoreCase = true) } ?: TOTAL
+    }
+}
+
 enum class UserRole(val displayName: String, val subtitle: String) {
     SEEKER(
         displayName = "Търся услуги",
-        subtitle = "Искам да намирам майстори, програмисти и специалисти"
+        subtitle = "Искам да намирам майстори и специалисти за моите задачи"
     ),
     PROVIDER(
         displayName = "Предлагам услуги",
@@ -95,18 +144,33 @@ enum class ListingType(
 ) {
     OFFER(
         sectionTitle = "Предлагам услуга",
-        badgeLabel = "Предлагам",
+        badgeLabel = "Предлагам услуга",
         shortTabLabel = "Предлагам"
     ),
     REQUEST(
         sectionTitle = "Търся услуга",
-        badgeLabel = "Търся",
+        badgeLabel = "Търся услуга",
         shortTabLabel = "Търся"
     );
 
     companion object {
         fun fromKey(key: String): ListingType =
             entries.firstOrNull { it.name == key } ?: OFFER
+    }
+}
+
+enum class ListingStatus(val displayName: String) {
+    ACTIVE("Активна"),
+    IN_PROGRESS("В изпълнение"),
+    COMPLETED("Завършена"),
+    PAUSED("Спряна");
+
+    companion object {
+        fun fromKey(key: String?, fallbackActive: Boolean = true): ListingStatus {
+            val clean = key?.trim().orEmpty()
+            return entries.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+                ?: if (fallbackActive) ACTIVE else PAUSED
+        }
     }
 }
 
@@ -135,7 +199,6 @@ data class UserProfile(
     val skills: List<String> = emptyList(),
     val hourlyRateBgn: Int = 0,
     val phone: String = "",
-    val phoneConfirmed: Boolean = false,
     val role: String = UserRole.BOTH.name,
     val interestedCategories: List<String> = emptyList(),
     val customServices: List<String> = emptyList(),
@@ -143,33 +206,9 @@ data class UserProfile(
     val portfolioImages: List<String> = emptyList(),
     val onboardingCompleted: Boolean = false,
     val photoUrl: String = "",
-    val subscriptionActive: Boolean = false,
-    val subscriptionTrialUntil: Long = 0L,
-    val subscriptionStatus: String = "inactive",
-    val subscriptionExpiresAt: Long = 0L,
-    val usedPromoCode: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
-
-fun UserProfile.effectiveSubscriptionExpiresAt(): Long =
-    maxOf(subscriptionExpiresAt, subscriptionTrialUntil)
-
-fun UserProfile.hasActiveSubscription(nowMillis: Long = System.currentTimeMillis()): Boolean {
-    val markedActive = subscriptionStatus.equals("active", ignoreCase = true) ||
-        (subscriptionActive && subscriptionStatus.isBlank())
-    if (!markedActive) return false
-    val expiresAt = effectiveSubscriptionExpiresAt()
-    return expiresAt > nowMillis
-}
-
-fun UserProfile.isSubscriptionExpired(nowMillis: Long = System.currentTimeMillis()): Boolean {
-    val markedActive = subscriptionStatus.equals("active", ignoreCase = true) ||
-        (subscriptionActive && subscriptionStatus.isBlank())
-    if (!markedActive) return false
-    val expiresAt = effectiveSubscriptionExpiresAt()
-    return expiresAt in 1L..nowMillis
-}
 
 @Keep
 @IgnoreExtraProperties
@@ -184,7 +223,10 @@ data class ServiceListing(
     val title: String = "",
     val listingType: String = ListingType.OFFER.name,
     val category: String = ServiceCategory.CONSTRUCTION.name,
+    val subcategory: String = "",
+    val subcategories: List<String> = emptyList(),
     val customCategory: String = "",
+    val pricingType: String = PricingType.TOTAL.name,
     val description: String = "",
     val tags: List<String> = emptyList(),
     val galleryImages: List<String> = emptyList(),
@@ -201,9 +243,30 @@ data class ServiceListing(
     val premiumPriceBgn: Int = 0,
     val premiumDays: Int = 0,
     val active: Boolean = true,
+    val listingStatus: String = ListingStatus.ACTIVE.name,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun ServiceListing.resolvedPricingType(): PricingType =
+    PricingType.fromKey(pricingType)
+
+fun ServiceListing.formatPriceFull(amountEur: Int = basicPriceBgn): String =
+    "$amountEur ${resolvedPricingType().unitLabel}"
+
+fun ServiceListing.resolvedSubcategories(): List<String> =
+    subcategories.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        .ifEmpty { listOfNotNull(subcategory.trim().takeIf { it.isNotEmpty() }) }
+        .ifEmpty { listOfNotNull(customCategory.trim().takeIf { it.isNotEmpty() }) }
+
+fun ServiceListing.resolvedSubcategoryLabel(): String {
+    val subs = resolvedSubcategories()
+    if (subs.isNotEmpty()) return subs.joinToString(", ")
+    return ServiceCategory.fromKey(category).displayName
+}
+
+fun ServiceListing.resolvedListingStatus(): ListingStatus =
+    ListingStatus.fromKey(listingStatus, fallbackActive = active)
 
 fun ServiceListing.resolvedCities(): List<String> =
     ownerCities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -216,17 +279,16 @@ fun formatOwnerCitySummary(cities: List<String>, fallback: String = "София"
     val clean = cities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     return when {
         clean.isEmpty() -> fallback
-        "Цяла България" in clean -> "Цяла България"
-        clean.size == 1 -> clean.first()
-        clean.size == 2 -> {
-            val joined = clean.joinToString(", ")
-            if (joined.length <= 40) joined else "${clean[0]} +1"
-        }
-        else -> {
-            val two = "${clean[0]}, ${clean[1]} +${clean.size - 2}"
-            if (two.length <= 40) two else "${clean[0]} +${clean.size - 1}"
-        }
+        ServiceCatalog.NATIONWIDE in clean -> ServiceCatalog.NATIONWIDE
+        clean.size <= 3 -> clean.joinToString(", ")
+        else -> "${clean[0]}, ${clean[1]} и още ${clean.size - 2} района"
     }
+}
+
+fun formatDaysFull(days: Int): String = when {
+    days <= 0 -> "По договорка"
+    days == 1 -> "1 ден"
+    else -> "$days дни"
 }
 
 @Keep
@@ -308,5 +370,39 @@ data class ChatMessage(
     val senderName: String = "",
     val participantUids: List<String> = emptyList(),
     val text: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+enum class NotificationType(val displayLabel: String) {
+    ORDER_NEW("Нова заявка"),
+    ORDER_STATUS("Промяна на статус"),
+    MESSAGE("Ново съобщение"),
+    REVIEW("Нова оценка"),
+    SYSTEM("Системно известие");
+
+    companion object {
+        fun fromKey(key: String?): NotificationType =
+            entries.firstOrNull { it.name.equals(key?.trim(), ignoreCase = true) } ?: SYSTEM
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AppNotification(
+    @DocumentId val id: String = "",
+    val recipientUid: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val type: String = NotificationType.SYSTEM.name,
+    val title: String = "",
+    val body: String = "",
+    val read: Boolean = false,
+    val targetType: String = "notifications",
+    val targetId: String = "",
+    val peerId: String = "",
+    val peerName: String = "",
+    val serviceId: String = "",
+    val serviceTitle: String = "",
+    val userId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )

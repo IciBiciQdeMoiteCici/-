@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.RateReview
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,7 +47,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -96,8 +95,6 @@ fun PublicProfileScreen(
     ownerRatings: Map<String, UserRatingSummary>,
     favoriteIds: Set<String>,
     thread: ChatThread? = null,
-    hasActiveSubscription: Boolean = true,
-    onRequireSubscription: (String) -> Unit = {},
     isSavingReview: Boolean,
     onBack: () -> Unit,
     onServiceClick: (String) -> Unit,
@@ -139,7 +136,6 @@ fun PublicProfileScreen(
         ?: fallbackListing?.ownerCity.orEmpty()
     val phone = publicProfile?.phone?.takeIf { it.isNotBlank() }
         ?: userListings.firstOrNull { it.ownerPhone.isNotBlank() }?.ownerPhone.orEmpty()
-    val phoneConfirmed = publicProfile?.phoneConfirmed == true
     val role = publicProfile?.let { UserRole.fromKey(it.role) }
     val isSelf = targetUserId == currentUserId
     val defaultServiceTitle = fallbackListing?.title ?: "Изпълнена услуга"
@@ -163,7 +159,7 @@ fun PublicProfileScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Профил", maxLines = 1) },
+                title = { Text("Профил") },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("public_profile_back_btn")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -189,12 +185,8 @@ fun PublicProfileScreen(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    if (!hasActiveSubscription) {
-                                        onRequireSubscription(
-                                            "Нужен е активен абонамент в профила, за да се обаждате."
-                                        )
-                                    } else if (phone.isBlank()) {
-                                        onShowMessage("Потребителят не е добавил телефонен номер.")
+                                    if (phone.isBlank()) {
+                                        onShowMessage("Потребителят не е посочил телефонен номер в обявите си.")
                                     } else if (!dialPhoneNumber(context, phone)) {
                                         onShowMessage("Неуспешно отваряне на телефонния указател.")
                                     }
@@ -203,7 +195,7 @@ fun PublicProfileScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .testTag("public_profile_call_btn")
                             ) {
                                 Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -214,14 +206,8 @@ fun PublicProfileScreen(
                             VibrantGradientButton(
                                 text = "Съобщение",
                                 onClick = {
-                                    if (!hasActiveSubscription) {
-                                        onRequireSubscription(
-                                            "Нужен е активен абонамент в профила, за да пишете съобщения."
-                                        )
-                                    } else {
-                                        val title = fallbackListing?.title ?: "Запитване към $displayName"
-                                        onOpenChat(targetUserId, displayName, title)
-                                    }
+                                    val title = fallbackListing?.title ?: "Запитване към $displayName"
+                                    onOpenChat(targetUserId, displayName, title)
                                 },
                                 leadingIcon = Icons.AutoMirrored.Filled.Chat,
                                 height = 48.dp,
@@ -285,11 +271,11 @@ fun PublicProfileScreen(
                                     )
                                     val subParts = listOfNotNull(
                                         role?.displayName,
-                                        publicProfile?.hourlyRateBgn?.takeIf { it > 0 }?.let { "$it €/ч" }
+                                        publicProfile?.hourlyRateBgn?.takeIf { it > 0 }?.let { "$it евро на час" }
                                     )
                                     if (subParts.isNotEmpty()) {
                                         Text(
-                                            text = subParts.joinToString(" · "),
+                                            text = subParts.joinToString(", "),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -338,15 +324,7 @@ fun PublicProfileScreen(
 
                                 if (phone.isNotBlank()) {
                                     Surface(
-                                        onClick = {
-                                            if (!isSelf && !hasActiveSubscription) {
-                                                onRequireSubscription(
-                                                    "Нужен е активен абонамент в профила (4,99 € / месец или пробен период), за да виждате номера и да се обаждате."
-                                                )
-                                            } else {
-                                                dialPhoneNumber(context, phone)
-                                            }
-                                        },
+                                        onClick = { dialPhoneNumber(context, phone) },
                                         shape = RoundedCornerShape(10.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                     ) {
@@ -355,14 +333,14 @@ fun PublicProfileScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
-                                                imageVector = if (phoneConfirmed) Icons.Filled.Verified else Icons.Filled.Phone,
+                                                imageVector = Icons.Filled.Phone,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(15.dp)
                                             )
                                             Spacer(modifier = Modifier.width(5.dp))
                                             Text(
-                                                text = if (isSelf || hasActiveSubscription) phone else "Нужен е абонамент",
+                                                text = phone,
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -381,11 +359,11 @@ fun PublicProfileScreen(
 
                             val skillLabels = remember(publicProfile) {
                                 val cats = publicProfile?.interestedCategories.orEmpty().mapNotNull { key ->
-                                    ServiceCategory.entries.firstOrNull { it.name == key }?.shortName
+                                    ServiceCategory.entries.firstOrNull { it.name == key }?.displayName
                                 }
                                 (cats + publicProfile?.customServices.orEmpty() + publicProfile?.skills.orEmpty())
                                     .distinct()
-                                    .take(10)
+                                    .take(24)
                             }
                             if (skillLabels.isNotEmpty()) {
                                 FlowRow(
@@ -443,7 +421,7 @@ fun PublicProfileScreen(
                     }
                 }
 
-                if (!isSelf && targetUserId.isNotBlank() && (hasActiveSubscription || thread != null)) {
+                if (!isSelf && targetUserId.isNotBlank()) {
                     item {
                         ServiceCompletionBanner(
                             currentUserId = currentUserId,

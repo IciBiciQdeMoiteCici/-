@@ -1,31 +1,22 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,26 +28,27 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.RateReview
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WorkOutline
-import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +56,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,32 +71,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.local.AppPreferences
+import com.example.data.remote.ListingStatus
 import com.example.data.remote.ProfileReview
+import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
-import com.example.data.remote.effectiveSubscriptionExpiresAt
-import com.example.data.remote.hasActiveSubscription
+import com.example.data.remote.resolvedListingStatus
 import com.example.ui.UiState
-import com.example.ui.components.BULGARIAN_CITIES
 import com.example.ui.components.Base64Photo
+import com.example.ui.components.CityPickerDialog
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.ListingCardSkeleton
+import com.example.ui.components.MultiCategorySubcategoryPickerDialog
 import com.example.ui.components.PhotoLightboxDialog
 import com.example.ui.components.PhotoPickerSection
 import com.example.ui.components.ProfileReviewCard
@@ -110,11 +103,8 @@ import com.example.ui.components.ProfileReviewsHeaderCard
 import com.example.ui.components.RatingSummaryPill
 import com.example.ui.components.SellerAvatar
 import com.example.ui.components.ServiceListingCard
-import com.example.ui.components.VibrantGradientButton
-import com.example.ui.theme.SuccessGreen
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.ui.theme.ProfileAccent
+import com.example.ui.theme.ProfileContainer
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -128,6 +118,19 @@ fun ProfileScreen(
     ownerRatings: Map<String, UserRatingSummary>,
     favoriteIds: Set<String>,
     messagesCount: Int,
+    pendingOrdersCount: Int = 0,
+    requestedProfileSection: Int? = null,
+    onConsumeRequestedProfileSection: () -> Unit = {},
+    appPreferences: AppPreferences = AppPreferences(),
+    hasNotificationPermission: Boolean = true,
+    isPushRegistered: Boolean = false,
+    onRequestNotificationPermission: () -> Unit = {},
+    onToggleNotifyMessages: (Boolean) -> Unit = {},
+    onToggleNotifyOrders: (Boolean) -> Unit = {},
+    onToggleNotifyReviews: (Boolean) -> Unit = {},
+    onToggleNotifySystem: (Boolean) -> Unit = {},
+    onOpenOrders: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
     onUpdateProfile: (
         displayName: String,
         headline: String,
@@ -142,34 +145,28 @@ fun ProfileScreen(
         portfolioDescription: String,
         portfolioImages: List<String>
     ) -> Unit,
-    isBillingBusy: Boolean,
-    isPromoBusy: Boolean,
-    promoErrorMessage: String?,
-    onActivateSubscription: () -> Unit,
-    onRefreshSubscription: () -> Unit,
-    onManagePlaySubscription: () -> Unit,
-    onRedeemPromoCode: (String) -> Unit,
-    onClearPromoError: () -> Unit,
-    onCheckSubscriptionExpiration: () -> Unit,
     onServiceClick: (String) -> Unit,
     onEditService: (String) -> Unit,
+    onUpdateServiceStatus: (String, ListingStatus) -> Unit = { _, _ -> },
     onDeleteService: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onNavigateToCreate: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LaunchedEffect(Unit) {
-        onCheckSubscriptionExpiration()
-    }
-
     var selectedSection by remember { mutableIntStateOf(0) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var deleteCandidateId by remember { mutableStateOf<String?>(null) }
     var previewPhoto by remember { mutableStateOf<String?>(null) }
-    var showSubscriptionDialog by remember { mutableStateOf(false) }
-    var promoCodeInput by remember { mutableStateOf("") }
+
+    LaunchedEffect(requestedProfileSection) {
+        val target = requestedProfileSection
+        if (target != null && target in 0..2) {
+            selectedSection = target
+            onConsumeRequestedProfileSection()
+        }
+    }
 
     val favoriteServices = remember(allServicesState, favoriteIds) {
         val all = (allServicesState as? UiState.Success)?.data.orEmpty()
@@ -201,8 +198,8 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                    border = BorderStroke(1.dp, ProfileAccent.copy(alpha = 0.25f))
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -222,7 +219,11 @@ fun ProfileScreen(
                                         .clip(CircleShape)
                                 )
                             } else {
-                                SellerAvatar(name = profile.displayName, sizeDp = 60)
+                                SellerAvatar(
+                                    name = profile.displayName,
+                                    sizeDp = 60,
+                                    accentColor = ProfileAccent
+                                )
                             }
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -233,10 +234,10 @@ fun ProfileScreen(
                                 val subtitleParts = listOfNotNull(
                                     userRole.displayName,
                                     profile.city.takeIf { it.isNotBlank() },
-                                    if (profile.hourlyRateBgn > 0) "${profile.hourlyRateBgn} €/ч" else null
+                                    if (profile.hourlyRateBgn > 0) "${profile.hourlyRateBgn} евро на час" else null
                                 )
                                 Text(
-                                    text = subtitleParts.joinToString(" · "),
+                                    text = subtitleParts.joinToString(", "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -255,7 +256,7 @@ fun ProfileScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Edit,
                                     contentDescription = "Редактирай профила",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = ProfileAccent
                                 )
                             }
                         }
@@ -264,10 +265,10 @@ fun ProfileScreen(
                             RatingSummaryPill(summary = myRatingSummary)
                         }
 
-                        // Calm 3-column stats strip
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = ProfileContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, ProfileAccent.copy(alpha = 0.16f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -282,13 +283,21 @@ fun ProfileScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 ProfileStatPill(
+                                    value = pendingOrdersCount.toString(),
+                                    label = "Поръчки",
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(onClick = onOpenOrders)
+                                        .testTag("profile_orders_stat")
+                                )
+                                ProfileStatPill(
                                     value = favoriteServices.size.toString(),
                                     label = "Любими",
                                     modifier = Modifier.weight(1f)
                                 )
                                 ProfileStatPill(
                                     value = messagesCount.toString(),
-                                    label = "Съобщения",
+                                    label = "Чатове",
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -297,7 +306,7 @@ fun ProfileScreen(
                         if (profile.phone.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = if (profile.phoneConfirmed) Icons.Filled.Verified else Icons.Filled.Phone,
+                                    imageVector = Icons.Filled.Phone,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
@@ -321,9 +330,9 @@ fun ProfileScreen(
 
                         val pickedLabels = remember(profile.interestedCategories, profile.customServices, profile.skills) {
                             val cats = profile.interestedCategories.mapNotNull { key ->
-                                ServiceCategory.entries.firstOrNull { it.name == key }?.shortName
+                                ServiceCategory.entries.firstOrNull { it.name == key }?.displayName
                             }
-                            (cats + profile.customServices + profile.skills).distinct().take(8)
+                            (cats + profile.customServices + profile.skills).distinct().take(24)
                         }
                         if (pickedLabels.isNotEmpty()) {
                             FlowRow(
@@ -380,22 +389,6 @@ fun ProfileScreen(
             }
 
             item {
-                val isSubscriptionActive = profile.hasActiveSubscription()
-                val effectiveExpiresAt = profile.effectiveSubscriptionExpiresAt()
-                val isPromoSubscription = isSubscriptionActive && profile.usedPromoCode.isNotBlank()
-                val formattedRenewalDate = remember(effectiveExpiresAt) {
-                    if (effectiveExpiresAt > 0L) {
-                        SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
-                            .format(Date(effectiveExpiresAt))
-                    } else {
-                        null
-                    }
-                }
-                LaunchedEffect(isSubscriptionActive) {
-                    if (isSubscriptionActive) {
-                        promoCodeInput = ""
-                    }
-                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -408,212 +401,87 @@ fun ProfileScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSubscriptionActive) {
-                                    SuccessGreen.copy(alpha = 0.14f)
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.WorkspacePremium,
-                                        contentDescription = null,
-                                        tint = if (isSubscriptionActive) Color(0xFF047857) else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Абонамент (4,99 € / месец)",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (isSubscriptionActive) {
-                                    SuccessGreen.copy(alpha = 0.14f)
-                                } else {
-                                    MaterialTheme.colorScheme.errorContainer
-                                },
-                                border = if (isSubscriptionActive) {
-                                    BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.35f))
-                                } else {
-                                    null
-                                }
                             ) {
-                                Text(
-                                    text = if (isSubscriptionActive) "Активен" else "Неактивен",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isSubscriptionActive) {
-                                        Color(0xFF047857)
-                                    } else {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    },
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = when {
-                                isPromoSubscription && formattedRenewalDate != null ->
-                                    "Активен с промокод до $formattedRenewalDate."
-                                isPromoSubscription ->
-                                    "Активен с промокод."
-                                isSubscriptionActive && formattedRenewalDate != null ->
-                                    "Абонаментът е активен до $formattedRenewalDate."
-                                isSubscriptionActive ->
-                                    "Абонаментът ви е активен."
-                                else ->
-                                    "Активирайте абонамент или пробен период за публикуване и чат."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isPromoSubscription) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (isPromoSubscription) FontWeight.Medium else FontWeight.Normal
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (!isSubscriptionActive) {
-                                VibrantGradientButton(
-                                    text = "Активирай / Пробен период",
-                                    onClick = onActivateSubscription,
-                                    enabled = !isBillingBusy && !isPromoBusy,
-                                    isLoading = isBillingBusy,
-                                    loadingText = "Свързване...",
-                                    height = 48.dp,
-                                    cornerRadius = 999.dp,
-                                    modifier = Modifier
-                                        .weight(1.65f)
-                                        .testTag("activate_subscription_btn")
-                                )
-                            } else {
-                                OutlinedButton(
-                                    onClick = onManagePlaySubscription,
-                                    shape = RoundedCornerShape(999.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                    modifier = Modifier
-                                        .weight(1.65f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("manage_play_subscription_btn")
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ProfileContainer,
+                                    modifier = Modifier.size(32.dp)
                                 ) {
-                                    Text(
-                                        text = "Управление в Google Play",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { showSubscriptionDialog = true },
-                                enabled = !isBillingBusy,
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .weight(0.85f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("manage_subscription_btn")
-                            ) {
-                                Text(
-                                    text = "Детайли",
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = !isSubscriptionActive,
-                            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
-                            exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Text(
-                                    text = "Промокод за безплатен достъп",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                OutlinedTextField(
-                                    value = promoCodeInput,
-                                    onValueChange = { raw ->
-                                        val normalized = raw.uppercase().filterNot(Char::isWhitespace).take(40)
-                                        promoCodeInput = normalized
-                                        if (promoErrorMessage != null) {
-                                            onClearPromoError()
-                                        }
-                                    },
-                                    placeholder = {
-                                        Text(
-                                            text = "Въведете промокод",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.NotificationsActive,
+                                            contentDescription = null,
+                                            tint = ProfileAccent,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                    },
-                                    singleLine = true,
-                                    enabled = !isPromoBusy,
-                                    isError = promoErrorMessage != null,
-                                    keyboardOptions = KeyboardOptions(
-                                        capitalization = KeyboardCapitalization.Characters,
-                                        imeAction = ImeAction.Done
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = {
-                                            if (promoCodeInput.isNotBlank() && !isPromoBusy) {
-                                                onRedeemPromoCode(promoCodeInput)
-                                            }
-                                        }
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("promo_code_input")
-                                )
-                                AnimatedVisibility(visible = promoErrorMessage != null) {
-                                    Text(
-                                        text = promoErrorMessage.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.testTag("promo_code_error")
-                                    )
-                                }
-                                Button(
-                                    onClick = { onRedeemPromoCode(promoCodeInput) },
-                                    enabled = !isPromoBusy && promoCodeInput.isNotBlank(),
-                                    shape = RoundedCornerShape(999.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("apply_promo_code_btn")
-                                ) {
-                                    if (isPromoBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Проверка...")
-                                    } else {
-                                        Text("Приложи")
                                     }
                                 }
+                                Column {
+                                    Text(
+                                        text = "Настройки за известия",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = when {
+                                            !hasNotificationPermission -> "Нужно е разрешение за известия"
+                                            isPushRegistered -> "Известия: Активни"
+                                            else -> "Известия: Готови"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (!hasNotificationPermission) MaterialTheme.colorScheme.error else ProfileAccent
+                                    )
+                                }
+                            }
+                            if (!hasNotificationPermission) {
+                                TextButton(
+                                    onClick = onRequestNotificationPermission,
+                                    modifier = Modifier.testTag("profile_enable_push_btn")
+                                ) {
+                                    Text("Разреши", color = ProfileAccent, fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = onOpenNotifications,
+                                    modifier = Modifier.testTag("profile_open_notifications_btn")
+                                ) {
+                                    Text("Център", color = ProfileAccent, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        NotificationPreferenceRow(
+                            title = "Съобщения и отговори",
+                            checked = appPreferences.notifyMessages,
+                            onCheckedChange = onToggleNotifyMessages,
+                            tag = "pref_notify_messages"
+                        )
+                        NotificationPreferenceRow(
+                            title = "Нови заявки и статус на поръчки",
+                            checked = appPreferences.notifyOrders,
+                            onCheckedChange = onToggleNotifyOrders,
+                            tag = "pref_notify_orders"
+                        )
+                        NotificationPreferenceRow(
+                            title = "Оценки и отзиви",
+                            checked = appPreferences.notifyReviews,
+                            onCheckedChange = onToggleNotifyReviews,
+                            tag = "pref_notify_reviews"
+                        )
+                        NotificationPreferenceRow(
+                            title = "Системни известия",
+                            checked = appPreferences.notifySystem,
+                            onCheckedChange = onToggleNotifySystem,
+                            tag = "pref_notify_system"
+                        )
                     }
                 }
             }
@@ -625,70 +493,57 @@ fun ProfileScreen(
                     Triple(1, if (favoriteServices.isNotEmpty()) "Любими (${favoriteServices.size})" else "Любими", "profile_favorites_tab"),
                     Triple(2, if (profileReviews.isNotEmpty()) "Отзиви (${profileReviews.size})" else "Отзиви", "profile_reviews_tab")
                 )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isNarrow = maxWidth < 330.dp
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        tabItems.forEach { (idx, label, tag) ->
-                            val isSelected = selectedSection == idx
-                            val interactionSource = remember { MutableInteractionSource() }
-                            val isPressed by interactionSource.collectIsPressedAsState()
-                            val scale by animateFloatAsState(
-                                targetValue = if (isPressed) 0.96f else 1f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                                label = "profile_tab_scale_$idx"
-                            )
-                            val bgColor by animateColorAsState(
-                                targetValue = if (isSelected) Color.White else Color.Transparent,
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                label = "profile_tab_bg_$idx"
-                            )
-                            val fgColor by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                label = "profile_tab_fg_$idx"
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = bgColor,
-                                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) else null,
-                                shadowElevation = if (isSelected) 2.dp else 0.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .scale(scale)
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = androidx.compose.material3.ripple(),
-                                        onClick = { selectedSection = idx }
-                                    )
-                                    .testTag(tag)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 2.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            tabItems.forEach { (idx, label, tag) ->
+                                val isSelected = selectedSection == idx
+                                val bgColor by animateColorAsState(
+                                    targetValue = if (isSelected) Color.White else Color.Transparent,
+                                    animationSpec = tween(120),
+                                    label = "profile_tab_bg_$idx"
+                                )
+                                val fgColor by animateColorAsState(
+                                    targetValue = if (isSelected) ProfileAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    animationSpec = tween(120),
+                                    label = "profile_tab_fg_$idx"
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = bgColor,
+                                    border = if (isSelected) BorderStroke(1.dp, ProfileAccent.copy(alpha = 0.25f)) else null,
+                                    shadowElevation = if (isSelected) 2.dp else 0.dp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(onClick = { selectedSection = idx })
+                                        .testTag(tag)
                                 ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            fontSize = 12.sp,
-                                            letterSpacing = (-0.15).sp
-                                        ),
-                                        color = fgColor,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = if (isNarrow) 10.5.sp else 12.sp
+                                            ),
+                                            color = fgColor
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -699,10 +554,8 @@ fun ProfileScreen(
             if (selectedSection == 0) {
                 when (myServicesState) {
                     is UiState.Loading -> {
-                        item {
-                            Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
-                            }
+                        items(2) {
+                            ListingCardSkeleton()
                         }
                     }
                     is UiState.Error -> {
@@ -721,38 +574,66 @@ fun ProfileScreen(
                             }
                         } else {
                             items(myServicesState.data, key = { it.id }) { service ->
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.animateItem()
-                                ) {
-                                    ServiceListingCard(
-                                        service = service,
-                                        isFavorite = service.id in favoriteIds,
-                                        isOwnListing = true,
-                                        onClick = { onServiceClick(service.id) },
-                                        onToggleFavorite = { onToggleFavorite(service.id) },
-                                        ownerRating = ownerRatings[service.ownerId]
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        TextButton(
-                                            onClick = { deleteCandidateId = service.id },
-                                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                                        ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Изтрий")
-                                        }
-                                        TextButton(onClick = { onEditService(service.id) }) {
-                                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Редактирай")
+                                val currentStatus = service.resolvedListingStatus()
+                                ServiceListingCard(
+                                    service = service,
+                                    isFavorite = service.id in favoriteIds,
+                                    isOwnListing = true,
+                                    onClick = { onServiceClick(service.id) },
+                                    onToggleFavorite = { onToggleFavorite(service.id) },
+                                    ownerRating = ownerRatings[service.ownerId],
+                                    accentColor = ProfileAccent,
+                                    showStatusBadge = true,
+                                    ownerFooterSlot = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                ListingStatus.entries.forEach { statusOption ->
+                                                    val isPicked = currentStatus == statusOption
+                                                    FilterChip(
+                                                        selected = isPicked,
+                                                        onClick = {
+                                                            if (!isPicked) {
+                                                                onUpdateServiceStatus(service.id, statusOption)
+                                                            }
+                                                        },
+                                                        label = {
+                                                            Text(
+                                                                text = statusOption.displayName,
+                                                                style = MaterialTheme.typography.labelSmall
+                                                            )
+                                                        },
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            selectedContainerColor = ProfileAccent,
+                                                            selectedLabelColor = Color.White
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                TextButton(
+                                                    onClick = { deleteCandidateId = service.id },
+                                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                                ) {
+                                                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Изтрий")
+                                                }
+                                                TextButton(onClick = { onEditService(service.id) }) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Редактирай")
+                                                }
+                                            }
                                         }
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -775,7 +656,7 @@ fun ProfileScreen(
                             onClick = { onServiceClick(service.id) },
                             onToggleFavorite = { onToggleFavorite(service.id) },
                             ownerRating = ownerRatings[service.ownerId],
-                            modifier = Modifier.animateItem()
+                            accentColor = ProfileAccent
                         )
                     }
                 }
@@ -800,8 +681,7 @@ fun ProfileScreen(
                     items(profileReviews, key = { it.id }) { review ->
                         ProfileReviewCard(
                             review = review,
-                            isOwnReview = false,
-                            modifier = Modifier.animateItem()
+                            isOwnReview = false
                         )
                     }
                 }
@@ -815,7 +695,7 @@ fun ProfileScreen(
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .defaultMinSize(minHeight = 50.dp)
                         .testTag("profile_signout_btn")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -890,125 +770,6 @@ fun ProfileScreen(
     if (zooming != null) {
         PhotoLightboxDialog(encoded = zooming, onDismiss = { previewPhoto = null })
     }
-
-    if (showSubscriptionDialog) {
-        SubscriptionStatusDialog(
-            profile = profile,
-            isBillingBusy = isBillingBusy,
-            onDismiss = { showSubscriptionDialog = false },
-            onActivateSubscription = {
-                showSubscriptionDialog = false
-                onActivateSubscription()
-            },
-            onRefreshSubscription = {
-                showSubscriptionDialog = false
-                onRefreshSubscription()
-            },
-            onManagePlaySubscription = {
-                showSubscriptionDialog = false
-                onManagePlaySubscription()
-            }
-        )
-    }
-}
-
-@Composable
-private fun SubscriptionStatusDialog(
-    profile: UserProfile,
-    isBillingBusy: Boolean,
-    onDismiss: () -> Unit,
-    onActivateSubscription: () -> Unit,
-    onRefreshSubscription: () -> Unit,
-    onManagePlaySubscription: () -> Unit
-) {
-    val isSubscriptionActive = profile.hasActiveSubscription()
-    val effectiveExpiresAt = profile.effectiveSubscriptionExpiresAt()
-    val isPromoSubscription = isSubscriptionActive && profile.usedPromoCode.isNotBlank()
-    val formattedRenewalDate = remember(effectiveExpiresAt) {
-        if (effectiveExpiresAt > 0L) {
-            SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG"))
-                .format(Date(effectiveExpiresAt))
-        } else {
-            null
-        }
-    }
-    val statusText = when {
-        isPromoSubscription && formattedRenewalDate != null -> "Активен (Промокод) до $formattedRenewalDate"
-        isPromoSubscription -> "Активен (Промокод)"
-        isSubscriptionActive && formattedRenewalDate != null -> "Активен за 1 месец (до $formattedRenewalDate)"
-        isSubscriptionActive -> "Активен за 1 месец (4,99 € / месец)"
-        else -> "Неактивен абонамент"
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Абонамент в Google Play") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSubscriptionActive) {
-                        SuccessGreen.copy(alpha = 0.14f)
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isSubscriptionActive) Color(0xFF047857) else MaterialTheme.colorScheme.error
-                        )
-                        Text(
-                            text = if (isPromoSubscription) {
-                                "Достъпът е активиран с промокод."
-                            } else {
-                                "Месечен абонамент 4,99 € / месец с автоматично подновяване през Google Play."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (!isSubscriptionActive) {
-                Button(
-                    onClick = onActivateSubscription,
-                    enabled = !isBillingBusy
-                ) {
-                    Text("Активирай (4,99 € / мес.)")
-                }
-            } else {
-                Button(onClick = onManagePlaySubscription) {
-                    Text("Управление в Google Play")
-                }
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = onRefreshSubscription,
-                    enabled = !isBillingBusy
-                ) {
-                    Text("Провери статус")
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Затвори")
-                }
-            }
-        }
-    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1031,10 +792,13 @@ private fun EditProfileDialog(
         portfolioImages: List<String>
     ) -> Unit
 ) {
-    val cities = remember { BULGARIAN_CITIES.filter { it != "Всички градове" } }
     var displayName by remember { mutableStateOf(profile.displayName) }
     var headline by remember { mutableStateOf(profile.headline) }
-    var city by remember { mutableStateOf(profile.city.ifBlank { "София" }) }
+    var city by remember {
+        mutableStateOf(
+            profile.city.takeIf { it.isNotBlank() && it != ServiceCatalog.ALL_LOCATIONS } ?: "София"
+        )
+    }
     var bio by remember { mutableStateOf(profile.bio) }
     var customServicesText by remember {
         mutableStateOf((profile.customServices + profile.skills).distinct().joinToString(", "))
@@ -1053,6 +817,9 @@ private fun EditProfileDialog(
     var portfolioImages by remember { mutableStateOf(profile.portfolioImages) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    var showCityPicker by remember { mutableStateOf(false) }
+    var showCatalogPicker by remember { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Редакция на профил и портфолио") },
@@ -1066,18 +833,18 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { if (it.length <= 60) displayName = it; errorMsg = null },
-                    label = { Text("Име (мин. 2 символа)") },
+                    label = { Text("Име или фирма (минимум 2 символа)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = headline,
                     onValueChange = { if (it.length <= 100) headline = it },
-                    label = { Text("Професия / специализация") },
+                    label = { Text("Професия или специализация") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Роля", style = MaterialTheme.typography.labelMedium)
+                Text("Роля в приложението", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     UserRole.entries.forEach { candidate ->
                         FilterChip(
@@ -1087,17 +854,48 @@ private fun EditProfileDialog(
                         )
                     }
                 }
-                Text("Град", style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(cities, key = { it }) { itemCity ->
-                        FilterChip(
-                            selected = city == itemCity,
-                            onClick = { city = itemCity },
-                            label = { Text(itemCity) }
-                        )
+                Text("Населено място", style = MaterialTheme.typography.labelMedium)
+                Surface(
+                    onClick = { showCityPicker = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(city, modifier = Modifier.weight(1f))
+                        Icon(Icons.Filled.ChevronRight, contentDescription = "Избери град")
                     }
                 }
-                Text("Категории услуги", style = MaterialTheme.typography.labelMedium)
+
+                Text("Категории и подкатегории", style = MaterialTheme.typography.labelMedium)
+                Surface(
+                    onClick = { showCatalogPicker = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Category, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Избери от пълния каталог (${selectedCategories.size} категории)",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Filled.ChevronRight, contentDescription = "Отвори каталога", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(ServiceCategory.entries, key = { it.name }) { cat ->
                         val picked = cat in selectedCategories
@@ -1107,21 +905,21 @@ private fun EditProfileDialog(
                                 if (picked) selectedCategories.remove(cat)
                                 else selectedCategories.add(cat)
                             },
-                            label = { Text(cat.shortName) }
+                            label = { Text(cat.displayName) }
                         )
                     }
                 }
                 OutlinedTextField(
                     value = customServicesText,
                     onValueChange = { customServicesText = it },
-                    label = { Text("Къстъм услуги и умения (със запетая)") },
+                    label = { Text("Конкретни дейности и умения, разделени със запетая") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { if (it.length <= 500) bio = it },
-                    label = { Text("За мен и опит") },
+                    label = { Text("За мен и професионален опит") },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
@@ -1140,23 +938,22 @@ private fun EditProfileDialog(
                     title = "Портфолио снимки",
                     subtitle = "До 4 снимки"
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = rateText,
-                        onValueChange = { rateText = it.filter(Char::isDigit).take(4) },
-                        label = { Text("Ставка (€/ч)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { if (it.length <= 30) phone = it },
-                        label = { Text("Телефон") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.2f)
-                    )
-                }
+                OutlinedTextField(
+                    value = rateText,
+                    onValueChange = { rateText = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Ставка в евро на час (по желание)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { if (it.length <= 30) phone = it },
+                    label = { Text("Телефон (по желание)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 if (errorMsg != null) {
                     Text(
                         text = errorMsg.orEmpty(),
@@ -1177,7 +974,7 @@ private fun EditProfileDialog(
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
                             .distinct()
-                            .take(12)
+                            .take(30)
                         val rate = (rateText.toIntOrNull() ?: 0).coerceIn(0, 5000)
                         onSave(
                             cleanName,
@@ -1205,6 +1002,32 @@ private fun EditProfileDialog(
             }
         }
     )
+
+    if (showCityPicker) {
+        CityPickerDialog(
+            selectedCities = setOf(city),
+            multiSelect = false,
+            includeAllOption = false,
+            onConfirm = { picked -> picked.firstOrNull()?.let { city = it } },
+            onDismiss = { showCityPicker = false }
+        )
+    }
+
+    if (showCatalogPicker) {
+        val currentList = remember(customServicesText) {
+            customServicesText.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+        MultiCategorySubcategoryPickerDialog(
+            selectedCategories = selectedCategories.toSet(),
+            selectedSubcategories = currentList,
+            onConfirm = { cats, subs ->
+                selectedCategories.clear()
+                selectedCategories.addAll(cats)
+                customServicesText = subs.joinToString(", ")
+            },
+            onDismiss = { showCatalogPicker = false }
+        )
+    }
 }
 
 @Composable
@@ -1214,7 +1037,7 @@ private fun ProfileStatPill(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.padding(vertical = 4.dp, horizontal = 6.dp),
+        modifier = modifier.padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -1226,6 +1049,41 @@ private fun ProfileStatPill(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun NotificationPreferenceRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = ProfileAccent,
+                checkedBorderColor = ProfileAccent
+            ),
+            modifier = Modifier.testTag(tag)
         )
     }
 }
