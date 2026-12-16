@@ -4,81 +4,85 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Celebration
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Construction
-import androidx.compose.material.icons.filled.DesignServices
-import androidx.compose.material.icons.filled.ElectricalServices
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FamilyRestroom
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Handyman
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Park
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.WorkOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.DesignServices
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ElectricalServices
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.PersonSearch
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.remote.BULGARIAN_CITIES as CATALOG_CITIES
 import com.example.data.remote.ListingStatus
 import com.example.data.remote.ListingType
@@ -87,36 +91,36 @@ import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.citiesDisplayText
 import com.example.data.remote.formatDaysFull
-import com.example.data.remote.formatPriceFull
 import com.example.data.remote.resolvedListingStatus
 import com.example.data.remote.resolvedSubcategories
 import com.example.ui.ListingTypeFilter
-import com.example.ui.theme.MessagesAccent
-import com.example.ui.theme.RatingGold
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.VibrantBluePrimary
-import java.util.Locale
+import com.example.ui.theme.ControlHeight
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.MediaRatio
+import com.example.ui.theme.Motion
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Space
+import com.example.ui.theme.extended
 
 val BULGARIAN_CITIES: List<String> = CATALOG_CITIES
 
 fun categoryIcon(category: ServiceCategory): ImageVector = when (category) {
-    ServiceCategory.CONSTRUCTION -> Icons.Filled.Construction
-    ServiceCategory.PLUMBING_ELECTRIC -> Icons.Filled.ElectricalServices
-    ServiceCategory.REPAIRS_APPLIANCES -> Icons.Filled.Build
-    ServiceCategory.HOME_CLEANING -> Icons.Filled.CleaningServices
-    ServiceCategory.GARDEN_LANDSCAPING -> Icons.Filled.Park
-    ServiceCategory.AUTO_MOVING -> Icons.Filled.LocalShipping
-    ServiceCategory.PROGRAMMING -> Icons.Filled.Code
-    ServiceCategory.DESIGN -> Icons.Filled.DesignServices
-    ServiceCategory.MARKETING -> Icons.Filled.Campaign
-    ServiceCategory.COPYWRITING -> Icons.Filled.Translate
-    ServiceCategory.TUTORING -> Icons.AutoMirrored.Filled.MenuBook
-    ServiceCategory.BEAUTY_WELLNESS -> Icons.Filled.Spa
-    ServiceCategory.EVENTS_CATERING -> Icons.Filled.Celebration
-    ServiceCategory.ACCOUNTING_LEGAL -> Icons.Filled.AccountBalance
-    ServiceCategory.CHILDCARE_ELDERCARE -> Icons.Filled.FamilyRestroom
-    ServiceCategory.OTHER -> Icons.Filled.Handyman
+    ServiceCategory.CONSTRUCTION -> Icons.Rounded.Construction
+    ServiceCategory.PLUMBING_ELECTRIC -> Icons.Rounded.ElectricalServices
+    ServiceCategory.REPAIRS_APPLIANCES -> Icons.Rounded.Build
+    ServiceCategory.HOME_CLEANING -> Icons.Rounded.CleaningServices
+    ServiceCategory.GARDEN_LANDSCAPING -> Icons.Rounded.Park
+    ServiceCategory.AUTO_MOVING -> Icons.Rounded.LocalShipping
+    ServiceCategory.PROGRAMMING -> Icons.Rounded.Code
+    ServiceCategory.DESIGN -> Icons.Rounded.DesignServices
+    ServiceCategory.MARKETING -> Icons.Rounded.Campaign
+    ServiceCategory.COPYWRITING -> Icons.Rounded.EditNote
+    ServiceCategory.TUTORING -> Icons.AutoMirrored.Rounded.MenuBook
+    ServiceCategory.BEAUTY_WELLNESS -> Icons.Rounded.Spa
+    ServiceCategory.EVENTS_CATERING -> Icons.Rounded.Celebration
+    ServiceCategory.ACCOUNTING_LEGAL -> Icons.Rounded.AccountBalance
+    ServiceCategory.CHILDCARE_ELDERCARE -> Icons.Rounded.FamilyRestroom
+    ServiceCategory.OTHER -> Icons.Rounded.Handyman
 }
 
 @Composable
@@ -142,33 +146,133 @@ fun dialPhoneNumber(context: Context, rawPhone: String): Boolean {
     }.getOrDefault(false)
 }
 
+/** Opens a web page, map or other link in another app. False when no app can open it. */
+fun openLink(context: Context, link: String): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching {
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+}
+
+/* ───────────────────────── Status & type ───────────────────────── */
+
+/** Listing status as a pill. Colour and icon both carry the state, so it never relies on colour alone. */
 @Composable
 fun ListingStatusBadge(
     status: ListingStatus,
     modifier: Modifier = Modifier
 ) {
-    val (bgColor, fgColor) = when (status) {
-        ListingStatus.ACTIVE -> SuccessGreen.copy(alpha = 0.14f) to SuccessGreen
-        ListingStatus.IN_PROGRESS -> VibrantBluePrimary.copy(alpha = 0.14f) to VibrantBluePrimary
-        ListingStatus.COMPLETED -> MessagesAccent.copy(alpha = 0.15f) to MessagesAccent
-        ListingStatus.PAUSED -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+    val (tone, icon) = when (status) {
+        ListingStatus.ACTIVE -> PillTone.Success to Icons.Rounded.RadioButtonChecked
+        ListingStatus.IN_PROGRESS -> PillTone.Highlight to Icons.Rounded.Autorenew
+        ListingStatus.COMPLETED -> PillTone.Primary to Icons.Rounded.TaskAlt
+        ListingStatus.PAUSED -> PillTone.Neutral to Icons.Rounded.PauseCircle
     }
+    StatusPill(text = status.displayName, tone = tone, icon = icon, compact = true, modifier = modifier)
+}
+
+/**
+ * The owner's status switch for one listing: the four statuses side by side in one line, the
+ * current one raised on white in its own colour. Each segment is a radio button for TalkBack and
+ * is tagged [tagPrefix] plus the status name, so it can be tapped directly.
+ */
+@Composable
+fun ListingStatusSelector(
+    current: ListingStatus,
+    onSelect: (ListingStatus) -> Unit,
+    tagPrefix: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.25f)),
-        modifier = modifier
+        shape = RoundedCornerShape(Radius.md),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Text(
-            text = status.displayName,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = fgColor,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(4.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ListingStatus.entries.forEach { option ->
+                val isSelected = option == current
+                val accent = when (option) {
+                    ListingStatus.ACTIVE -> MaterialTheme.extended.success
+                    ListingStatus.IN_PROGRESS -> MaterialTheme.extended.warning
+                    ListingStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+                    ListingStatus.PAUSED -> MaterialTheme.colorScheme.onSurface
+                }
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
+                    animationSpec = tween(Motion.FAST),
+                    label = "status_bg_${option.name}"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(Motion.FAST),
+                    label = "status_fg_${option.name}"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .heightIn(min = 40.dp)
+                        .shadow(if (isSelected) 1.dp else 0.dp, RoundedCornerShape(Radius.sm))
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .background(bg)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { if (!isSelected) onSelect(option) }
+                        )
+                        .testTag("$tagPrefix${option.name}")
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = option.displayName,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = fg,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** "Предлагам" / "Търся" marker. On photos it sits on a white chip for legibility. */
+@Composable
+fun ListingTypePill(
+    listingType: ListingType,
+    modifier: Modifier = Modifier,
+    onImage: Boolean = false
+) {
+    val tone = when {
+        listingType == ListingType.REQUEST -> PillTone.Request
+        onImage -> PillTone.OnImage
+        else -> PillTone.Primary
+    }
+    StatusPill(
+        text = listingType.shortTabLabel,
+        tone = tone,
+        icon = if (listingType == ListingType.REQUEST) Icons.Rounded.PersonSearch else Icons.Rounded.WorkOutline,
+        compact = true,
+        modifier = modifier
+    )
+}
+
+/**
+ * Segmented control for All / Offers / Requests. The white thumb slides between options;
+ * each option is a real tab for TalkBack and keeps its original test tag.
+ */
 @Composable
 fun ListingTypeSegmentedFilter(
     selected: ListingTypeFilter,
@@ -176,127 +280,86 @@ fun ListingTypeSegmentedFilter(
     modifier: Modifier = Modifier,
     accentColor: Color = MaterialTheme.colorScheme.primary
 ) {
+    val options = ListingTypeFilter.entries
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val isCompact = maxWidth < 355.dp
-        val isMediumNarrow = maxWidth < 385.dp
+        val inner = maxWidth - 8.dp
+        val segment = inner / options.size
+        val showIcons = maxWidth >= 360.dp
+        val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+        val reduced = LocalReducedMotion.current
+        val thumbOffset by animateDpAsState(
+            targetValue = segment * selectedIndex,
+            animationSpec = if (reduced) snap() else tween(Motion.STANDARD, easing = Motion.Standard),
+            label = "segment_thumb"
+        )
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(Radius.md),
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (isCompact) {
-                FlowRow(
+            Box(modifier = Modifier.padding(4.dp)) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ListingTypeFilter.entries.forEach { option ->
-                        ListingTypePillItem(
-                            option = option,
-                            isSelected = selected == option,
-                            accentColor = accentColor,
-                            fontSizeSp = 12f,
-                            showIcon = true,
-                            onClick = { onSelect(option) },
-                            modifier = Modifier
-                                .fillMaxWidth(0.48f)
-                                .weight(1f, fill = true)
-                        )
-                    }
-                }
-            } else {
+                        .offset { IntOffset(thumbOffset.roundToPx(), 0) }
+                        .width(segment)
+                        .height(ControlHeight.medium)
+                        .shadow(1.dp, RoundedCornerShape(Radius.sm))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(Radius.sm))
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(ControlHeight.medium)
+                        .selectableGroup()
                 ) {
-                    ListingTypeFilter.entries.forEach { option ->
-                        val pillWeight = when (option) {
-                            ListingTypeFilter.OFFER -> 1.18f
-                            ListingTypeFilter.ALL -> 0.91f
-                            ListingTypeFilter.REQUEST -> 0.91f
-                        }
-                        ListingTypePillItem(
-                            option = option,
-                            isSelected = selected == option,
-                            accentColor = accentColor,
-                            fontSizeSp = if (isMediumNarrow) 11.5f else 12.5f,
-                            showIcon = !isMediumNarrow,
-                            onClick = { onSelect(option) },
-                            modifier = Modifier.weight(pillWeight)
+                    options.forEach { option ->
+                        val isSelected = option == selected
+                        val optionColor = if (option == ListingTypeFilter.REQUEST) MaterialTheme.colorScheme.secondary else accentColor
+                        val fg by animateColorAsState(
+                            targetValue = if (isSelected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(Motion.FAST),
+                            label = "segment_fg_${option.name}"
                         )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(Radius.sm))
+                                .selectable(
+                                    selected = isSelected,
+                                    onClick = { onSelect(option) },
+                                    role = Role.Tab
+                                )
+                                .testTag("listing_type_filter_${option.name}"),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (showIcons) {
+                                Icon(
+                                    imageVector = when (option) {
+                                        ListingTypeFilter.ALL -> Icons.Rounded.Apps
+                                        ListingTypeFilter.OFFER -> Icons.Rounded.WorkOutline
+                                        ListingTypeFilter.REQUEST -> Icons.Rounded.PersonSearch
+                                    },
+                                    contentDescription = null,
+                                    tint = fg,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = fg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ListingTypePillItem(
-    option: ListingTypeFilter,
-    isSelected: Boolean,
-    accentColor: Color,
-    fontSizeSp: Float,
-    showIcon: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        animationSpec = tween(120),
-        label = "filter_pill_bg_${option.name}"
-    )
-    val fgColor by animateColorAsState(
-        targetValue = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(120),
-        label = "filter_pill_fg_${option.name}"
-    )
-    val optionIcon = when (option) {
-        ListingTypeFilter.ALL -> Icons.Filled.Apps
-        ListingTypeFilter.OFFER -> Icons.Filled.WorkOutline
-        ListingTypeFilter.REQUEST -> Icons.Filled.Search
-    }
-
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = bgColor,
-        border = if (isSelected) BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)) else null,
-        shadowElevation = if (isSelected) 2.dp else 0.dp,
-        modifier = modifier
-            .defaultMinSize(minHeight = 42.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
-            .testTag("listing_type_filter_${option.name}")
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (showIcon) {
-                Icon(
-                    imageVector = optionIcon,
-                    contentDescription = null,
-                    tint = fgColor,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            Text(
-                text = option.label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = fontSizeSp.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = fgColor,
-                softWrap = false
-            )
         }
     }
 }
@@ -308,29 +371,88 @@ fun SellerAvatar(
     sizeDp: Int = 38,
     accentColor: Color = MaterialTheme.colorScheme.primary
 ) {
-    val initials = name.trim()
-        .split(" ")
-        .filter { it.isNotBlank() }
-        .take(2)
-        .joinToString("") { it.first().uppercase() }
-        .ifEmpty { "У" }
+    val tint = if (accentColor == MaterialTheme.colorScheme.primary) null else accentColor.copy(alpha = 0.14f) to accentColor
+    UserAvatar(name = name, size = sizeDp.dp, modifier = modifier, tint = tint)
+}
 
-    Box(
-        modifier = modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .background(accentColor.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center
-    ) {
+/* ───────────────────────── Listing cards ───────────────────────── */
+
+private fun ServiceListing.categoryLine(): String {
+    val category = ServiceCategory.fromKey(this.category)
+    val subs = resolvedSubcategories().filter { it != category.displayName }
+    return when {
+        subs.isEmpty() -> category.displayName
+        subs.size == 1 -> "${category.shortName} · ${subs.first()}"
+        else -> "${category.shortName} · ${subs.first()} +${subs.size - 1}"
+    }
+}
+
+private fun ServiceListing.deadlineText(isRequest: Boolean): String = when {
+    basicDays <= 0 -> "Срок по договорка"
+    isRequest -> "Желан срок: ${formatDaysFull(basicDays)}"
+    else -> "Срок: ${formatDaysFull(basicDays)}"
+}
+
+/** Price, or a plain note when an old listing has none. Requests read as a budget. */
+@Composable
+fun ListingPrice(
+    service: ServiceListing,
+    modifier: Modifier = Modifier,
+    large: Boolean = false
+) {
+    if (service.basicPriceBgn <= 0) {
         Text(
-            text = initials,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = accentColor
+            text = "Цена по договаряне",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
+        return
+    }
+    PriceLabel(
+        amountEur = service.basicPriceBgn,
+        unit = service.priceUnitShort(),
+        prefix = if (service.isRequestListing()) "Бюджет" else null,
+        large = large,
+        modifier = modifier
+    )
+}
+
+/** Photo, or the category's illustrated cover when the listing has no photos. */
+@Composable
+fun ListingCover(
+    service: ServiceListing,
+    modifier: Modifier = Modifier
+) {
+    val cover = service.coverImage()
+    if (cover != null) {
+        Base64Photo(encoded = cover, contentDescription = null, modifier = modifier)
+    } else {
+        CategoryCover(category = ServiceCategory.fromKey(service.category), modifier = modifier)
+    }
+}
+
+@Composable
+internal fun MetaItem(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The main listing card, read top to bottom in the order people decide: photo, what kind of
+ * work it is and when it was posted, the title, where and how soon, then who offers it and for
+ * how much. A rating appears only when real reviews back it; with none, the provider's own
+ * headline (if any) takes that line instead.
+ */
 @Composable
 fun ServiceListingCard(
     service: ServiceListing,
@@ -344,139 +466,361 @@ fun ServiceListingCard(
     showStatusBadge: Boolean = false,
     ownerFooterSlot: (@Composable () -> Unit)? = null
 ) {
-    val category = ServiceCategory.fromKey(service.category)
-    val categoryLabel = category.displayName
-    val resolvedSubs = service.resolvedSubcategories().filter { it != categoryLabel }
     val listingType = ListingType.fromKey(service.listingType)
     val isRequest = listingType == ListingType.REQUEST
     val status = service.resolvedListingStatus()
+    val interaction = remember { MutableInteractionSource() }
+    val posted = formatRelativeTime(service.createdAt?.toDate())
 
-    val heartTintOnPhoto = if (isFavorite) RoseAccent else Color.White
-    val heartTintOnSurface = if (isFavorite) RoseAccent else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Card(
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.lg),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        interactionSource = interaction,
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(interaction, 0.985f)
             .testTag("service_card_${service.id}")
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(
-            width = 1.dp,
-            color = when {
-                status != ListingStatus.ACTIVE -> MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                isRequest -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
-                else -> MaterialTheme.colorScheme.outlineVariant
-            }
-        )
     ) {
         Column {
-            if (service.galleryImages.isNotEmpty()) {
-                Box(
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 240.dp)
+                    .coverAspect()
+                    .clipToBounds()
+            ) {
+                ListingCover(service = service, modifier = Modifier.fillMaxSize())
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(172.dp)
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 12.dp, end = 60.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Base64Photo(
-                        encoded = service.galleryImages.first(),
-                        contentDescription = service.title,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
+                    ListingTypePill(listingType = listingType, onImage = true)
+                    if (service.hiddenByModerator) {
+                        HiddenListingBadge()
+                    } else if (showStatusBadge || status != ListingStatus.ACTIVE) {
+                        ListingStatusBadge(status = status)
+                    }
+                }
+                FavoriteToggle(
+                    isFavorite = isFavorite,
+                    onToggle = onToggleFavorite,
+                    onImage = true,
+                    tag = "favorite_btn_${service.id}",
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                )
+                if (service.galleryImages.size > 1) {
+                    StatusPill(
+                        text = "${service.galleryImages.size} снимки",
+                        tone = PillTone.OnImage,
+                        icon = Icons.Rounded.PhotoLibrary,
+                        compact = true,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.36f),
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.24f)
-                                    )
-                                )
-                            )
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp)
                     )
-                    FlowRow(
+                }
+            }
+
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = service.categoryLine(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isRequest) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (posted.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = posted,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = service.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MetaItem(
+                        icon = Icons.Rounded.LocationOn,
+                        text = service.citiesDisplayText(),
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    MetaItem(icon = Icons.Rounded.Schedule, text = service.deadlineText(isRequest))
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UserAvatar(name = service.ownerName, size = 36.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = service.ownerName.ifBlank { "Потребител" },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val reviewCount = ownerRating?.reviewCount ?: 0
+                        when {
+                            isOwnListing -> Text(
+                                text = "Моя обява",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = accentColor
+                            )
+                            reviewCount > 0 -> RatingInline(
+                                average = ownerRating?.averageRating ?: 0.0,
+                                count = reviewCount
+                            )
+                            service.ownerTitle.isNotBlank() -> Text(
+                                text = service.ownerTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    ListingPrice(service = service)
+                }
+                if (ownerFooterSlot != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HairlineDivider()
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ownerFooterSlot()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Narrow card for horizontal carousels on Home. Width comes from the caller. The title keeps
+ * two lines' room so the cards in one row line up.
+ */
+@Composable
+fun ServiceCardCompact(
+    service: ServiceListing,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+    ownerRating: UserRatingSummary? = null,
+    tag: String? = null
+) {
+    val listingType = ListingType.fromKey(service.listingType)
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.lg),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        interactionSource = interaction,
+        modifier = modifier
+            .pressScale(interaction, 0.98f)
+            .tagIf(tag)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .coverAspect()
+                    .clipToBounds()
+            ) {
+                ListingCover(service = service, modifier = Modifier.fillMaxSize())
+                if (listingType == ListingType.REQUEST) {
+                    ListingTypePill(
+                        listingType = listingType,
+                        onImage = true,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = 12.dp, top = 12.dp, end = 52.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (isRequest) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.secondary
-                            ) {
-                                Text(
-                                    text = listingType.badgeLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSecondary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.Black.copy(alpha = 0.56f)
-                        ) {
-                            Text(
-                                text = categoryLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                            .padding(10.dp)
+                    )
+                }
+                FavoriteToggle(
+                    isFavorite = isFavorite,
+                    onToggle = onToggleFavorite,
+                    onImage = true,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(2.dp)
+                )
+            }
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
+                Text(
+                    text = service.categoryLine(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = service.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                MetaItem(icon = Icons.Rounded.LocationOn, text = service.citiesDisplayText())
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UserAvatar(name = service.ownerName, size = 24.dp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = service.ownerName.ifBlank { "Потребител" },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (ownerRating != null && ownerRating.reviewCount > 0) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        RatingInline(average = ownerRating.averageRating, count = ownerRating.reviewCount)
                     }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                ListingPrice(service = service)
+            }
+        }
+    }
+}
 
-                    IconButton(
-                        onClick = onToggleFavorite,
+/** Dense row for lists of requests and recent activity: thumbnail, title, place, price. */
+@Composable
+fun ServiceRowCard(
+    service: ServiceListing,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val category = ServiceCategory.fromKey(service.category)
+    val interaction = remember { MutableInteractionSource() }
+    val posted = formatRelativeTime(service.createdAt?.toDate())
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.md),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        interactionSource = interaction,
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(interaction, 0.985f)
+            .tagIf(tag)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val cover = service.coverImage()
+            if (cover != null) {
+                Base64Photo(
+                    encoded = cover,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(Radius.sm))
+                )
+            } else {
+                CategoryEmblem(category = category, modifier = Modifier.size(72.dp))
+            }
+            Spacer(modifier = Modifier.width(Space.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = service.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = listOf(service.citiesDisplayText(), posted).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                ListingPrice(service = service)
+            }
+            if (trailing != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                trailing()
+            }
+        }
+    }
+}
+
+/**
+ * Portfolio photos in two columns; an odd last photo spans the full width. At most [maxVisible]
+ * show here and the last of them says how many more there are; every photo opens the viewer,
+ * where all of them can be swiped through.
+ */
+@Composable
+fun PortfolioGrid(
+    images: List<String>,
+    onOpen: (Int) -> Unit,
+    tagPrefix: String,
+    modifier: Modifier = Modifier,
+    maxVisible: Int = 6
+) {
+    val visible = images.take(maxVisible)
+    val hidden = images.size - visible.size
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        visible.indices.chunked(2).forEach { rowIndices ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowIndices.forEach { idx ->
+                    val single = rowIndices.size == 1
+                    val showsMore = hidden > 0 && idx == visible.lastIndex
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("favorite_btn_${service.id}")
+                            .weight(1f)
+                            .aspectRatio(if (single) 2f else 1f)
+                            .clip(RoundedCornerShape(Radius.sm))
+                            .clickable(onClickLabel = "Отвори снимката") { onOpen(idx) }
+                            .testTag("$tagPrefix$idx")
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.40f),
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    contentDescription = if (isFavorite) "Премахни от любими" else "Запази в любими",
-                                    tint = heartTintOnPhoto,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (service.galleryImages.size > 1) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.Black.copy(alpha = 0.56f),
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        Base64Photo(
+                            encoded = visible[idx],
+                            contentDescription = "Портфолио снимка ${idx + 1}",
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (showsMore) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.48f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.PhotoLibrary,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "${service.galleryImages.size} снимки",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "+$hidden",
+                                    style = MaterialTheme.typography.titleLarge,
                                     color = Color.White
                                 )
                             }
@@ -484,233 +828,11 @@ fun ServiceListingCard(
                     }
                 }
             }
-
-            Column(modifier = Modifier.padding(16.dp)) {
-                if (service.galleryImages.isEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            if (isRequest) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.secondary
-                                ) {
-                                    Text(
-                                        text = listingType.badgeLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSecondary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            if (showStatusBadge || status != ListingStatus.ACTIVE) {
-                                ListingStatusBadge(status = status)
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = categoryIcon(category),
-                                        contentDescription = null,
-                                        tint = accentColor,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = categoryLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        IconButton(
-                            onClick = onToggleFavorite,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("favorite_btn_${service.id}")
-                        ) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (isFavorite) "Премахни от любими" else "Запази в любими",
-                                tint = heartTintOnSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                } else if (showStatusBadge || status != ListingStatus.ACTIVE) {
-                    ListingStatusBadge(status = status)
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-
-                if (resolvedSubs.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        resolvedSubs.forEach { subLabel ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = accentColor.copy(alpha = 0.09f),
-                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.16f))
-                            ) {
-                                Text(
-                                    text = subLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = accentColor,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                Text(
-                    text = service.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(5.dp))
-
-                Text(
-                    text = service.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SellerAvatar(name = service.ownerName, sizeDp = 34, accentColor = accentColor)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = service.ownerName,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (ownerRating != null && ownerRating.reviewCount > 0) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Star,
-                                            contentDescription = null,
-                                            tint = RatingGold,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                        Text(
-                                            text = String.format(
-                                                Locale.US,
-                                                "%.1f (%d)",
-                                                ownerRating.averageRating,
-                                                ownerRating.reviewCount
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                                if (isOwnListing) {
-                                    Text(
-                                        text = "Моя обява",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = accentColor
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val deadlineText = when {
-                                service.basicDays <= 0 -> "Срок по договорка"
-                                isRequest -> "Желан срок: ${formatDaysFull(service.basicDays)}"
-                                else -> "Срок: ${formatDaysFull(service.basicDays)}"
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Filled.LocationOn,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = service.citiesDisplayText(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Schedule,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = deadlineText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    val formattedPrice = service.formatPriceFull(service.basicPriceBgn)
-                    val priceLabel = if (isRequest) "Бюджет: $formattedPrice" else formattedPrice
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = accentColor.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = priceLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = accentColor,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                    if (ownerFooterSlot != null) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                        ownerFooterSlot()
-                    }
-                }
-            }
         }
     }
 }
+
+/* ───────────────────────── States ───────────────────────── */
 
 @Composable
 fun EmptyStateCard(
@@ -721,59 +843,24 @@ fun EmptyStateCard(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
-                    )
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        EmptyState(
+            title = title,
+            subtitle = subtitle,
+            actionLabel = actionLabel,
+            onAction = onAction,
+            art = { artModifier ->
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            if (actionLabel != null && onAction != null) {
-                Spacer(modifier = Modifier.height(16.dp))
-                VibrantGradientButton(
-                    text = actionLabel,
-                    onClick = onAction,
-                    height = 48.dp,
-                    cornerRadius = 999.dp,
-                    modifier = Modifier.fillMaxWidth(0.86f)
-                )
-            }
-        }
+        )
     }
 }
 
@@ -782,31 +869,7 @@ fun ErrorStateCard(
     message: String,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.08f)
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ErrorOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-    }
+    InlineMessage(text = message, tone = PillTone.Danger, icon = Icons.Rounded.ErrorOutline, modifier = modifier)
 }
 
 @Composable
@@ -818,43 +881,41 @@ fun GoogleSignInActionButton(
     label: String = "Вход с Google"
 ) {
     if (outlined) {
-        OutlinedButton(
+        Surface(
             onClick = onClick,
             enabled = !isLoading,
+            shape = RoundedCornerShape(Radius.md),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentColor = MaterialTheme.colorScheme.primary,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = modifier
-                .minimumInteractiveComponentSize()
-                .testTag("google_signin_button"),
-            shape = RoundedCornerShape(999.dp)
+                .height(ControlHeight.large)
+                .testTag("google_signin_button")
         ) {
-            if (isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = label, style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.padding(horizontal = Space.lg),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = label, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     } else {
-        Button(
+        AppButton(
+            text = label,
             onClick = onClick,
-            enabled = !isLoading,
-            modifier = modifier
-                .minimumInteractiveComponentSize()
-                .testTag("google_signin_button"),
-            shape = RoundedCornerShape(999.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = label, style = MaterialTheme.typography.labelLarge)
-            }
-        }
+            loading = isLoading,
+            leadingIcon = Icons.Rounded.AccountCircle,
+            modifier = modifier.testTag("google_signin_button")
+        )
     }
 }
+
+/** Keeps a 16:10 box for media that has not loaded yet; avoids layout jumps. */
+fun Modifier.coverAspect(): Modifier = this.aspectRatio(MediaRatio.COVER)

@@ -2,9 +2,14 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,52 +18,70 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Laptop
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NorthWest
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.example.data.location.BulgarianLocations
 import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
@@ -66,18 +89,45 @@ import com.example.data.remote.UserRatingSummary
 import com.example.ui.ListingTypeFilter
 import com.example.ui.PriceRangeFilter
 import com.example.ui.PricingTypeFilter
+import com.example.data.remote.ProfessionShortcuts
+import com.example.ui.SearchCriteria
+import com.example.ui.ServiceModeFilter
+import com.example.ui.ServiceSearch
 import com.example.ui.SortOption
 import com.example.ui.UiState
+import com.example.ui.components.pressScale
+import com.example.ui.components.AppTextButton
+import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppSearchField
+import com.example.ui.components.CategoryEmblem
 import com.example.ui.components.CityPickerDialog
-import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.EmptyState
 import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.HairlineDivider
 import com.example.ui.components.ListingCardSkeleton
 import com.example.ui.components.ListingTypeSegmentedFilter
+import com.example.ui.components.SceneArt
+import com.example.ui.components.SceneIllustration
+import com.example.ui.components.SegmentItem
+import com.example.ui.components.SegmentedTabs
 import com.example.ui.components.ServiceListingCard
 import com.example.ui.components.SingleCategoryMultiSubcategoryPickerDialog
-import com.example.ui.components.categoryIcon
-import com.example.ui.theme.ExploreAccent
-import com.example.ui.theme.ExploreContainer
+import com.example.ui.theme.IconSize
+import com.example.ui.theme.ControlHeight
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.Motion
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Space
+import com.example.ui.theme.extended
+import kotlinx.coroutines.delay
+
+/** Minimum owner rating, applied on top of the view model's filters. 0 means "any". */
+private val RatingOptions = listOf(
+    0f to "Всеки рейтинг",
+    4.5f to "4.5 и нагоре",
+    4f to "4 и нагоре",
+    3f to "3 и нагоре"
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -108,565 +158,512 @@ fun ExploreScreen(
     onServiceClick: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onNavigateToCreate: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    autoFocusSearch: Boolean = false,
+    onAutoFocusConsumed: () -> Unit = {},
+    homeCity: String = "",
+    serviceModeFilter: ServiceModeFilter = ServiceModeFilter.ALL,
+    onSelectServiceModeFilter: (ServiceModeFilter) -> Unit = {},
+    /** The business directory beside the listings; null leaves only the listings. */
+    directory: DirectoryTab? = null
 ) {
+    val showsBusinesses = directory?.selected == true
+    val reduced = LocalReducedMotion.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
+    var searchFocused by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    var modeMenuExpanded by remember { mutableStateOf(false) }
     var priceMenuExpanded by remember { mutableStateOf(false) }
     var pricingTypeMenuExpanded by remember { mutableStateOf(false) }
+    var ratingMenuExpanded by remember { mutableStateOf(false) }
     var showCityPicker by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
+    var minRating by rememberSaveable { mutableFloatStateOf(0f) }
+    val listState = rememberLazyListState()
 
+    val cityActive = selectedCity != ServiceCatalog.ALL_LOCATIONS && selectedCity != "Всички градове"
     val hasActiveFilters = searchQuery.isNotBlank() ||
         selectedCategory != null ||
         selectedSubcategories.isNotEmpty() ||
-        (selectedCity != ServiceCatalog.ALL_LOCATIONS && selectedCity != "Всички градове") ||
-        sortOption != SortOption.TOP_RATED ||
+        cityActive ||
+        sortOption != SortOption.DEFAULT ||
+        serviceModeFilter != ServiceModeFilter.ALL ||
         priceFilter != PriceRangeFilter.ALL ||
         pricingTypeFilter != PricingTypeFilter.ALL ||
-        listingTypeFilter != ListingTypeFilter.ALL
+        listingTypeFilter != ListingTypeFilter.ALL ||
+        minRating > 0f
+    val clearAll: () -> Unit = {
+        minRating = 0f
+        onClearFilters()
+    }
+
+    // Every filter that narrows the results, each with its own way back. A profession shortcut
+    // (a category plus its subcategories) shows as one chip, so the electrician preset is not
+    // thirteen separate chips.
+    val profession = remember(selectedCategory, selectedSubcategories) {
+        ProfessionShortcuts.matching(selectedCategory, selectedSubcategories)
+    }
+    val activeFilters: List<ActiveFilter> = buildList {
+        if (listingTypeFilter != ListingTypeFilter.ALL) {
+            add(ActiveFilter("type", if (listingTypeFilter == ListingTypeFilter.OFFER) "Предлагам услуга" else "Търся услуга") {
+                onSelectListingTypeFilter(ListingTypeFilter.ALL)
+            })
+        }
+        if (profession != null) {
+            add(ActiveFilter("profession", profession.label) { onSelectCategoryAndSubcategories(null, emptySet()) })
+        } else {
+            if (selectedCategory != null) {
+                add(ActiveFilter("category", selectedCategory.shortName) { onSelectCategory(null) })
+            }
+            selectedSubcategories.forEach { sub ->
+                add(ActiveFilter("sub_$sub", sub) { onToggleSubcategory(sub) })
+            }
+        }
+        if (cityActive) add(ActiveFilter("city", selectedCity) { onSelectCity(ServiceCatalog.ALL_LOCATIONS) })
+        if (serviceModeFilter != ServiceModeFilter.ALL) {
+            add(ActiveFilter("mode", serviceModeFilter.label) { onSelectServiceModeFilter(ServiceModeFilter.ALL) })
+        }
+        if (priceFilter != PriceRangeFilter.ALL) {
+            add(ActiveFilter("price", priceFilter.label) { onSelectPriceFilter(PriceRangeFilter.ALL) })
+        }
+        if (pricingTypeFilter != PricingTypeFilter.ALL) {
+            add(ActiveFilter("pricing", pricingTypeFilter.label) { onSelectPricingTypeFilter(PricingTypeFilter.ALL) })
+        }
+        if (minRating > 0f) {
+            val label = RatingOptions.firstOrNull { it.first == minRating }?.second ?: "Рейтинг"
+            add(ActiveFilter("rating", "Рейтинг $label") { minRating = 0f })
+        }
+    }
 
     val quickSubcategories = remember(selectedCategory) {
         selectedCategory?.let { ServiceCatalog.subcategoriesFor(it).take(14) }.orEmpty()
     }
+    val trimmedQuery = searchQuery.trim()
+    val subcategorySuggestions = remember(trimmedQuery) {
+        if (trimmedQuery.length < 2) emptyList() else ServiceCatalog.searchSubcategories(trimmedQuery).take(6)
+    }
+    val categorySuggestions = remember(trimmedQuery) {
+        if (trimmedQuery.length < 2) {
+            emptyList()
+        } else {
+            ServiceCategory.entries.filter {
+                it.displayName.contains(trimmedQuery, ignoreCase = true) ||
+                    it.shortName.contains(trimmedQuery, ignoreCase = true)
+            }.take(3)
+        }
+    }
+    val showSuggestions = searchFocused && !showsBusinesses && (subcategorySuggestions.isNotEmpty() || categorySuggestions.isNotEmpty())
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        LazyColumn(
+    // Owner-rating filter is a presentation filter on top of the shared criteria.
+    val visibleState: UiState<List<ServiceListing>> = remember(filteredServicesState, minRating, ownerRatings) {
+        val state = filteredServicesState
+        if (state is UiState.Success && minRating > 0f) {
+            UiState.Success(
+                state.data.filter { service ->
+                    val rating = ownerRatings[service.ownerId]
+                    rating != null && rating.reviewCount > 0 && rating.averageRating >= minRating
+                }
+            )
+        } else {
+            state
+        }
+    }
+
+    LaunchedEffect(autoFocusSearch) {
+        if (autoFocusSearch) {
+            delay(Motion.EMPHASIZED.toLong())
+            runCatching { focusRequester.requestFocus() }
+            onAutoFocusConsumed()
+        }
+    }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress && searchFocused) focusManager.clearFocus()
+    }
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
             modifier = Modifier
                 .widthIn(max = 720.dp)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
         ) {
-            item {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = Space.screen, end = Space.screen, top = 14.dp, bottom = 10.dp)
+            ) {
+                // The switch sits beside the title, and below it when large text leaves no room.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        placeholder = { Text("Търсене на услуга, подкатегория, майстор или град") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = ExploreAccent
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onSearchQueryChange("") },
-                                    modifier = Modifier.testTag("clear_search_btn")
-                                ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Изчисти търсенето")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            focusedBorderColor = ExploreAccent,
-                            unfocusedBorderColor = ExploreAccent.copy(alpha = 0.28f)
-                        ),
+                    Text(
+                        text = "Търсене",
+                        style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("explore_search_input")
+                            .align(Alignment.CenterVertically)
+                            .semantics { heading() }
                     )
-
-                    ListingTypeSegmentedFilter(
-                        selected = listingTypeFilter,
-                        onSelect = onSelectListingTypeFilter,
-                        accentColor = ExploreAccent
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val categoryChipLabel = when {
-                            selectedSubcategories.size == 1 -> selectedSubcategories.first()
-                            selectedSubcategories.size > 1 -> "Подкатегории (${selectedSubcategories.size})"
-                            selectedCategory != null -> selectedCategory.displayName
-                            else -> "Категории и подкатегории"
-                        }
-                        FilterChip(
-                            selected = selectedCategory != null || selectedSubcategories.isNotEmpty(),
-                            onClick = { showCategoryPicker = true },
-                            shape = RoundedCornerShape(999.dp),
-                            label = { Text(categoryChipLabel) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = selectedCategory?.let { categoryIcon(it) } ?: Icons.Filled.Category,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                selectedContainerColor = ExploreAccent,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
+                    if (directory != null) {
+                        SegmentedTabs(
+                            items = listOf(
+                                SegmentItem(label = "Обяви", tag = "explore_listings_tab"),
+                                SegmentItem(label = "Фирми", tag = "explore_businesses_tab")
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedCategory != null || selectedSubcategories.isNotEmpty(),
-                                borderColor = MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier.testTag("category_subcategory_filter_btn")
+                            selectedIndex = if (showsBusinesses) 1 else 0,
+                            onSelect = { directory.onSelect(it == 1) },
+                            modifier = Modifier.width(204.dp)
                         )
-
-                        FilterChip(
-                            selected = selectedCity != ServiceCatalog.ALL_LOCATIONS && selectedCity != "Всички градове",
-                            onClick = { showCityPicker = true },
-                            shape = RoundedCornerShape(999.dp),
-                            label = {
-                                Text(
-                                    if (selectedCity == ServiceCatalog.ALL_LOCATIONS || selectedCity == "Всички градове") {
-                                        "Населено място"
-                                    } else {
-                                        selectedCity
-                                    }
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.LocationOn,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                selectedContainerColor = ExploreAccent,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedCity != ServiceCatalog.ALL_LOCATIONS && selectedCity != "Всички градове",
-                                borderColor = MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier.testTag("city_dropdown_button")
-                        )
-
-                        Box {
-                            FilterChip(
-                                selected = priceFilter != PriceRangeFilter.ALL,
-                                onClick = { priceMenuExpanded = true },
-                                shape = RoundedCornerShape(999.dp),
-                                label = {
-                                    Text(if (priceFilter == PriceRangeFilter.ALL) "Ценови диапазон" else priceFilter.label)
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Payments,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                    selectedContainerColor = ExploreAccent,
-                                    selectedLabelColor = Color.White,
-                                    selectedLeadingIconColor = Color.White
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = priceFilter != PriceRangeFilter.ALL,
-                                    borderColor = MaterialTheme.colorScheme.outlineVariant
-                                ),
-                                modifier = Modifier.testTag("price_dropdown_button")
-                            )
-                            DropdownMenu(
-                                expanded = priceMenuExpanded,
-                                onDismissRequest = { priceMenuExpanded = false }
-                            ) {
-                                PriceRangeFilter.entries.forEach { range ->
-                                    DropdownMenuItem(
-                                        text = { Text(range.label) },
-                                        onClick = {
-                                            onSelectPriceFilter(range)
-                                            priceMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        Box {
-                            FilterChip(
-                                selected = pricingTypeFilter != PricingTypeFilter.ALL,
-                                onClick = { pricingTypeMenuExpanded = true },
-                                shape = RoundedCornerShape(999.dp),
-                                label = {
-                                    Text(
-                                        if (pricingTypeFilter == PricingTypeFilter.ALL) "Начин на плащане"
-                                        else pricingTypeFilter.label
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Schedule,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                    selectedContainerColor = ExploreAccent,
-                                    selectedLabelColor = Color.White,
-                                    selectedLeadingIconColor = Color.White
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = pricingTypeFilter != PricingTypeFilter.ALL,
-                                    borderColor = MaterialTheme.colorScheme.outlineVariant
-                                ),
-                                modifier = Modifier.testTag("pricing_type_dropdown_button")
-                            )
-                            DropdownMenu(
-                                expanded = pricingTypeMenuExpanded,
-                                onDismissRequest = { pricingTypeMenuExpanded = false }
-                            ) {
-                                PricingTypeFilter.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text(option.label) },
-                                        onClick = {
-                                            onSelectPricingTypeFilter(option)
-                                            pricingTypeMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        Box {
-                            FilterChip(
-                                selected = sortOption != SortOption.TOP_RATED,
-                                onClick = { sortMenuExpanded = true },
-                                shape = RoundedCornerShape(999.dp),
-                                label = { Text(sortOption.label) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                    selectedContainerColor = ExploreAccent,
-                                    selectedLabelColor = Color.White,
-                                    selectedLeadingIconColor = Color.White
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = sortOption != SortOption.TOP_RATED,
-                                    borderColor = MaterialTheme.colorScheme.outlineVariant
-                                ),
-                                modifier = Modifier.testTag("sort_dropdown_button")
-                            )
-                            DropdownMenu(
-                                expanded = sortMenuExpanded,
-                                onDismissRequest = { sortMenuExpanded = false }
-                            ) {
-                                SortOption.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text(option.label) },
-                                        onClick = {
-                                            onSelectSortOption(option)
-                                            sortMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = hasActiveFilters,
-                            enter = fadeIn(tween(120)),
-                            exit = fadeOut(tween(100))
-                        ) {
-                            TextButton(
-                                onClick = onClearFilters,
-                                modifier = Modifier.testTag("clear_all_filters_btn")
-                            ) {
-                                Text("Изчисти филтрите", color = ExploreAccent, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                AppSearchField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = if (showsBusinesses) "Име на фирма, услуга или град…" else "Услуга, майстор, умение или град…",
+                    focusRequester = focusRequester,
+                    onFocusChange = { searchFocused = it },
+                    onSearch = { keyboard?.hide() },
+                    inputTag = "explore_search_input",
+                    clearTag = "clear_search_btn"
+                )
             }
 
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Box(modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("explore_results_list"),
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    item {
-                        val allSelected = selectedCategory == null
-                        FilterChip(
-                            selected = allSelected,
-                            onClick = { onSelectCategory(null) },
-                            shape = RoundedCornerShape(999.dp),
-                            label = { Text("Всички категории") },
-                            leadingIcon = if (allSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                selectedContainerColor = ExploreAccent,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = allSelected,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant
-                            )
+                    if (directory != null && showsBusinesses) {
+                        businessResults(
+                            tab = directory,
+                            text = searchQuery,
+                            category = selectedCategory,
+                            place = selectedCity.takeIf { cityActive },
+                            onSelectCategory = onSelectCategory,
+                            onPickPlace = { showCityPicker = true },
+                            onClearFilters = clearAll,
+                            onOpenBusiness = {
+                                focusManager.clearFocus()
+                                directory.onOpenBusiness(it)
+                            }
+                        )
+                        return@LazyColumn
+                    }
+
+                    item(key = "type_filter") {
+                        ListingTypeSegmentedFilter(
+                            selected = listingTypeFilter,
+                            onSelect = onSelectListingTypeFilter,
+                            modifier = Modifier.padding(horizontal = Space.screen, vertical = 4.dp)
                         )
                     }
-                    items(ServiceCategory.entries, key = { it.name }) { category ->
-                        val isSelected = selectedCategory == category
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectCategory(if (isSelected) null else category) },
-                            shape = RoundedCornerShape(999.dp),
-                            label = { Text(category.displayName) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (isSelected) Icons.Filled.Check else categoryIcon(category),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                selectedContainerColor = ExploreAccent,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
-                    }
-                }
-            }
 
-            if (selectedCategory != null && quickSubcategories.isNotEmpty()) {
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(quickSubcategories, key = { "sub_pill_$it" }) { sub ->
-                            val isPicked = sub in selectedSubcategories
-                            FilterChip(
-                                selected = isPicked,
-                                onClick = { onToggleSubcategory(sub) },
-                                shape = RoundedCornerShape(999.dp),
-                                label = { Text(sub) },
-                                leadingIcon = if (isPicked) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                } else null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = ExploreContainer.copy(alpha = 0.45f),
-                                    selectedContainerColor = ExploreAccent,
-                                    selectedLabelColor = Color.White,
-                                    selectedLeadingIconColor = Color.White
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = isPicked,
-                                    borderColor = ExploreAccent.copy(alpha = 0.25f)
-                                )
-                            )
-                        }
-                        item {
-                            FilterChip(
-                                selected = false,
-                                onClick = { showCategoryPicker = true },
-                                shape = RoundedCornerShape(999.dp),
-                                label = { Text("Всички подкатегории (${ServiceCatalog.subcategoriesFor(selectedCategory).size})") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Category,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = false,
-                                    borderColor = MaterialTheme.colorScheme.outlineVariant
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (selectedSubcategories.isNotEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = ExploreContainer.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, ExploreAccent.copy(alpha = 0.28f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .testTag("explore_selected_subcategories_box")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                    item(key = "filter_chips") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = Space.screen),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Избрани подкатегории (${selectedSubcategories.size})",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = ExploreAccent
+                            item {
+                                val categoryChipLabel = when {
+                                    selectedSubcategories.size == 1 -> selectedSubcategories.first()
+                                    selectedSubcategories.size > 1 -> "Подкатегории (${selectedSubcategories.size})"
+                                    selectedCategory != null -> selectedCategory.shortName
+                                    else -> "Категория"
+                                }
+                                AppFilterChip(
+                                    selected = selectedCategory != null || selectedSubcategories.isNotEmpty(),
+                                    onClick = { showCategoryPicker = true },
+                                    label = categoryChipLabel,
+                                    leadingIcon = Icons.Rounded.Category,
+                                    trailingIcon = Icons.Rounded.ExpandMore,
+                                    modifier = Modifier.testTag("category_subcategory_filter_btn")
                                 )
-                                TextButton(
-                                    onClick = onClearSubcategories,
-                                    modifier = Modifier.testTag("explore_clear_subcategories_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.DeleteSweep,
-                                        contentDescription = null,
-                                        tint = ExploreAccent,
-                                        modifier = Modifier.size(16.dp)
+                            }
+                            item {
+                                AppFilterChip(
+                                    selected = cityActive,
+                                    onClick = { showCityPicker = true },
+                                    label = if (cityActive) selectedCity else "Населено място",
+                                    leadingIcon = Icons.Rounded.LocationOn,
+                                    trailingIcon = Icons.Rounded.ExpandMore,
+                                    modifier = Modifier.testTag("city_dropdown_button")
+                                )
+                            }
+                            item {
+                                Box {
+                                    AppFilterChip(
+                                        selected = serviceModeFilter != ServiceModeFilter.ALL,
+                                        onClick = { modeMenuExpanded = true },
+                                        label = if (serviceModeFilter == ServiceModeFilter.ALL) "Начин на работа" else serviceModeFilter.label,
+                                        leadingIcon = Icons.Rounded.Laptop,
+                                        trailingIcon = Icons.Rounded.ExpandMore,
+                                        modifier = Modifier.testTag("service_mode_dropdown_button")
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Изчисти избора", color = ExploreAccent)
+                                    FilterMenu(
+                                        expanded = modeMenuExpanded,
+                                        onDismiss = { modeMenuExpanded = false },
+                                        options = ServiceModeFilter.entries.map { it to it.label },
+                                        selected = serviceModeFilter,
+                                        onSelect = onSelectServiceModeFilter
+                                    )
                                 }
                             }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                selectedSubcategories.toList().forEach { sub ->
-                                    InputChip(
-                                        selected = true,
-                                        onClick = { onToggleSubcategory(sub) },
-                                        label = { Text(sub, style = MaterialTheme.typography.labelSmall) },
-                                        trailingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Filled.Close,
-                                                contentDescription = "Премахни $sub",
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        },
-                                        colors = InputChipDefaults.inputChipColors(
-                                            selectedContainerColor = Color.White,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSurface
-                                        )
+                            item {
+                                Box {
+                                    AppFilterChip(
+                                        selected = priceFilter != PriceRangeFilter.ALL,
+                                        onClick = { priceMenuExpanded = true },
+                                        label = if (priceFilter == PriceRangeFilter.ALL) "Цена" else priceFilter.label,
+                                        leadingIcon = Icons.Rounded.Payments,
+                                        trailingIcon = Icons.Rounded.ExpandMore,
+                                        modifier = Modifier.testTag("price_dropdown_button")
+                                    )
+                                    FilterMenu(
+                                        expanded = priceMenuExpanded,
+                                        onDismiss = { priceMenuExpanded = false },
+                                        options = PriceRangeFilter.entries.map { it to it.label },
+                                        selected = priceFilter,
+                                        onSelect = onSelectPriceFilter
+                                    )
+                                }
+                            }
+                            item {
+                                Box {
+                                    AppFilterChip(
+                                        selected = pricingTypeFilter != PricingTypeFilter.ALL,
+                                        onClick = { pricingTypeMenuExpanded = true },
+                                        label = if (pricingTypeFilter == PricingTypeFilter.ALL) "Начин на плащане" else pricingTypeFilter.label,
+                                        leadingIcon = Icons.Rounded.Schedule,
+                                        trailingIcon = Icons.Rounded.ExpandMore,
+                                        modifier = Modifier.testTag("pricing_type_dropdown_button")
+                                    )
+                                    FilterMenu(
+                                        expanded = pricingTypeMenuExpanded,
+                                        onDismiss = { pricingTypeMenuExpanded = false },
+                                        options = PricingTypeFilter.entries.map { it to it.label },
+                                        selected = pricingTypeFilter,
+                                        onSelect = onSelectPricingTypeFilter
+                                    )
+                                }
+                            }
+                            item {
+                                Box {
+                                    AppFilterChip(
+                                        selected = minRating > 0f,
+                                        onClick = { ratingMenuExpanded = true },
+                                        label = RatingOptions.firstOrNull { it.first == minRating }?.second?.takeIf { minRating > 0f } ?: "Рейтинг",
+                                        leadingIcon = Icons.Rounded.Star,
+                                        trailingIcon = Icons.Rounded.ExpandMore,
+                                        modifier = Modifier.testTag("rating_dropdown_button")
+                                    )
+                                    FilterMenu(
+                                        expanded = ratingMenuExpanded,
+                                        onDismiss = { ratingMenuExpanded = false },
+                                        options = RatingOptions,
+                                        selected = minRating,
+                                        onSelect = { minRating = it }
                                     )
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            when (filteredServicesState) {
-                is UiState.Loading -> {
-                    items(3) {
-                        ListingCardSkeleton(modifier = Modifier.padding(horizontal = 16.dp))
+                    item(key = "category_row") {
+                        CategoryRow(selected = selectedCategory, onSelect = onSelectCategory)
                     }
-                }
 
-                is UiState.Error -> {
-                    item {
-                        ErrorStateCard(
-                            message = filteredServicesState.message,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
-                }
-
-                is UiState.Success -> {
-                    val listings = filteredServicesState.data
-                    if (listings.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Filled.SearchOff,
-                                title = "Няма намерени обяви",
-                                subtitle = if (hasActiveFilters) {
-                                    "Няма резултати по избраните филтри."
-                                } else {
-                                    "Все още няма публикувани услуги."
-                                },
-                                actionLabel = if (hasActiveFilters) "Изчисти филтрите" else "Публикувай услуга",
-                                onAction = if (hasActiveFilters) onClearFilters else onNavigateToCreate,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
-                    } else {
-                        item {
-                            Row(
+                    if (selectedCategory == null) {
+                        item(key = "profession_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = Space.screen),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(top = 8.dp)
+                                    .testTag("explore_profession_row")
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = ExploreContainer,
-                                    border = BorderStroke(1.dp, ExploreAccent.copy(alpha = 0.25f))
-                                ) {
-                                    val count = listings.size
+                                item(key = "profession_label") {
                                     Text(
-                                        text = if (count == 1) "1 обява в каталога" else "$count обяви в каталога",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = ExploreAccent,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        text = "Професии",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                items(ProfessionShortcuts.all, key = { "profession_${it.id}" }) { shortcut ->
+                                    AppFilterChip(
+                                        selected = false,
+                                        onClick = { onSelectCategoryAndSubcategories(shortcut.category, shortcut.subcategories) },
+                                        label = shortcut.label,
+                                        modifier = Modifier.testTag("profession_${shortcut.id}")
                                     )
                                 }
                             }
                         }
-                        items(listings, key = { it.id }) { service ->
-                            ServiceListingCard(
-                                service = service,
-                                isFavorite = service.id in favoriteIds,
-                                isOwnListing = service.ownerId == currentUserId,
-                                onClick = { onServiceClick(service.id) },
-                                onToggleFavorite = { onToggleFavorite(service.id) },
-                                ownerRating = ownerRatings[service.ownerId],
-                                accentColor = ExploreAccent,
-                                modifier = Modifier.padding(horizontal = 16.dp)
+                    }
+
+                    if (selectedCategory != null && quickSubcategories.isNotEmpty()) {
+                        item(key = "quick_subs_${selectedCategory.name}") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = Space.screen),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .padding(top = 10.dp)
+                                    .then(if (reduced) Modifier else Modifier.animateItem())
+                            ) {
+                                items(quickSubcategories, key = { "sub_pill_$it" }) { sub ->
+                                    AppFilterChip(
+                                        selected = sub in selectedSubcategories,
+                                        onClick = { onToggleSubcategory(sub) },
+                                        label = sub,
+                                        leadingIcon = if (sub in selectedSubcategories) Icons.Rounded.Check else null
+                                    )
+                                }
+                                item {
+                                    AppFilterChip(
+                                        selected = false,
+                                        onClick = { showCategoryPicker = true },
+                                        label = "Всички подкатегории (${ServiceCatalog.subcategoriesFor(selectedCategory).size})",
+                                        leadingIcon = Icons.Rounded.Category
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (activeFilters.isNotEmpty()) {
+                        item(key = "active_filters") {
+                            ActiveFiltersStrip(
+                                filters = activeFilters,
+                                onClearAll = clearAll,
+                                modifier = Modifier
+                                    .padding(top = 10.dp)
+                                    .then(if (reduced) Modifier else Modifier.animateItem())
                             )
                         }
                     }
+
+                    when (visibleState) {
+                        is UiState.Loading -> {
+                            items(3, key = { "skeleton_$it" }) {
+                                ListingCardSkeleton(
+                                    modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 16.dp)
+                                )
+                            }
+                        }
+
+                        is UiState.Error -> {
+                            item(key = "error") {
+                                ErrorStateCard(
+                                    message = visibleState.message,
+                                    modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 20.dp)
+                                )
+                            }
+                        }
+
+                        is UiState.Success -> {
+                            val listings = visibleState.data
+                            item(key = "results_header") {
+                                ResultsHeader(
+                                    count = listings.size,
+                                    sortOption = sortOption,
+                                    sortMenuExpanded = sortMenuExpanded,
+                                    onOpenSort = { sortMenuExpanded = true },
+                                    onDismissSort = { sortMenuExpanded = false },
+                                    onSelectSort = onSelectSortOption,
+                                    modifier = Modifier.padding(start = Space.screen, end = 8.dp, top = 12.dp)
+                                )
+                            }
+                            val orderNote = ServiceSearch.explain(
+                                SearchCriteria(city = selectedCity, sort = sortOption, homeCity = homeCity)
+                            )
+                            if (orderNote != null && listings.isNotEmpty()) {
+                                item(key = "order_note") {
+                                    Text(
+                                        text = orderNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(start = Space.screen, end = Space.screen, bottom = 4.dp)
+                                            .testTag("explore_order_note")
+                                    )
+                                }
+                            }
+                            if (listings.isEmpty()) {
+                                item(key = "empty") {
+                                    EmptyState(
+                                        title = "Няма намерени обяви",
+                                        subtitle = if (hasActiveFilters) {
+                                            "Няма резултати по избраните филтри. Опитайте с по-широко търсене или друго населено място."
+                                        } else {
+                                            "Все още няма публикувани услуги."
+                                        },
+                                        art = { SceneIllustration(SceneArt.Search, it) },
+                                        actionLabel = if (hasActiveFilters) "Изчисти филтрите" else "Публикувай услуга",
+                                        onAction = if (hasActiveFilters) clearAll else onNavigateToCreate,
+                                        actionTag = "explore_empty_action"
+                                    )
+                                }
+                            } else {
+                                items(listings, key = { it.id }) { service ->
+                                    ServiceListingCard(
+                                        service = service,
+                                        isFavorite = service.id in favoriteIds,
+                                        isOwnListing = service.ownerId == currentUserId,
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            onServiceClick(service.id)
+                                        },
+                                        onToggleFavorite = { onToggleFavorite(service.id) },
+                                        ownerRating = ownerRatings[service.ownerId],
+                                        modifier = Modifier
+                                            .padding(start = Space.screen, end = Space.screen, top = 12.dp)
+                                            .then(
+                                                if (reduced) Modifier else Modifier.animateItem(
+                                                    fadeInSpec = tween(Motion.STANDARD),
+                                                    fadeOutSpec = tween(Motion.FAST)
+                                                )
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showSuggestions,
+                    enter = if (reduced) fadeIn(tween(Motion.FAST)) else fadeIn(tween(Motion.FAST)) + expandVertically(tween(Motion.STANDARD, easing = Motion.EmphasizedDecelerate), expandFrom = Alignment.Top),
+                    exit = if (reduced) fadeOut(tween(Motion.INSTANT)) else fadeOut(tween(Motion.FAST)) + shrinkVertically(tween(Motion.FAST), shrinkTowards = Alignment.Top),
+                    modifier = Modifier.padding(horizontal = Space.screen)
+                ) {
+                    SuggestionsPanel(
+                        query = trimmedQuery,
+                        categories = categorySuggestions,
+                        subcategories = subcategorySuggestions,
+                        onPickCategory = { category ->
+                            onSelectCategory(category)
+                            onSearchQueryChange("")
+                            focusManager.clearFocus()
+                        },
+                        onPickSubcategory = { category, sub ->
+                            onSelectCategoryAndSubcategories(category, setOf(sub))
+                            onSearchQueryChange("")
+                            focusManager.clearFocus()
+                        },
+                        onSearchText = {
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                        }
+                    )
                 }
             }
         }
@@ -692,7 +689,328 @@ fun ExploreScreen(
             onConfirm = { picked ->
                 picked.firstOrNull()?.let(onSelectCity)
             },
-            onDismiss = { showCityPicker = false }
+            onDismiss = { showCityPicker = false },
+            contextPlace = selectedCity.takeUnless { BulgarianLocations.isArea(it) } ?: homeCity
         )
     }
 }
+
+@Composable
+internal fun <T> FilterMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                trailingIcon = if (isSelected) {
+                    { Icon(Icons.Rounded.Check, contentDescription = "Избрано", tint = MaterialTheme.colorScheme.primary) }
+                } else {
+                    null
+                },
+                onClick = {
+                    onSelect(value)
+                    onDismiss()
+                }
+            )
+        }
+    }
+}
+
+/** Every category as a chip, with "Всички категории" in front. Tapping the chosen one clears it. */
+@Composable
+internal fun CategoryRow(selected: ServiceCategory?, onSelect: (ServiceCategory?) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Space.screen),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 8.dp)
+    ) {
+        item {
+            AppFilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = "Всички категории",
+                leadingIcon = if (selected == null) Icons.Rounded.Check else null,
+                modifier = Modifier.testTag("explore_category_all")
+            )
+        }
+        items(ServiceCategory.entries, key = { it.name }) { category ->
+            CategoryChip(
+                category = category,
+                selected = selected == category,
+                onClick = { onSelect(if (selected == category) null else category) }
+            )
+        }
+    }
+}
+
+/** Category chip with the category's own emblem; selected state uses the navy fill. */
+@Composable
+private fun CategoryChip(
+    category: ServiceCategory,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.pill),
+        color = if (selected) scheme.primary else scheme.surfaceContainerLowest,
+        contentColor = if (selected) scheme.onPrimary else scheme.onSurface,
+        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .testTag("explore_category_${category.name}")
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CategoryEmblem(category = category, modifier = Modifier.size(32.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = category.shortName,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1
+            )
+            if (selected) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+/** One active filter as a chip: its label and how to undo just that filter. */
+private class ActiveFilter(val key: String, val label: String, val onRemove: () -> Unit)
+
+/**
+ * The filters in force, one removable chip each, led by "Изчисти всички" so clearing everything
+ * never needs a scroll. One line that scrolls sideways, however many subcategories are picked.
+ */
+@Composable
+private fun ActiveFiltersStrip(
+    filters: List<ActiveFilter>,
+    onClearAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("explore_active_filters"),
+        contentPadding = PaddingValues(start = Space.screen - 12.dp, end = Space.screen),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        item(key = "clear_all") {
+            AppTextButton(
+                text = "Изчисти всички",
+                onClick = onClearAll,
+                modifier = Modifier.testTag("clear_all_filters_btn")
+            )
+        }
+        items(filters, key = { "active_${it.key}" }) { filter ->
+            RemovableFilterChip(
+                label = filter.label,
+                onRemove = filter.onRemove,
+                modifier = Modifier.testTag("active_filter_${filter.key}")
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemovableFilterChip(
+    label: String,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onRemove,
+        shape = RoundedCornerShape(Radius.pill),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        interactionSource = interaction,
+        modifier = modifier
+            .pressScale(interaction, 0.96f)
+            .semantics { contentDescription = "Филтър $label, премахни" }
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = ControlHeight.small)
+                .padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 220.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+        }
+    }
+}
+
+/** Result count on the left, the sort order on the right where people look for it. */
+@Composable
+private fun ResultsHeader(
+    count: Int,
+    sortOption: SortOption,
+    sortMenuExpanded: Boolean,
+    onOpenSort: () -> Unit,
+    onDismissSort: () -> Unit,
+    onSelectSort: (SortOption) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (count == 1) "1 резултат" else "$count резултата",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() }
+        )
+        Box {
+            AppTextButton(
+                text = sortOption.label,
+                onClick = onOpenSort,
+                leadingIcon = Icons.AutoMirrored.Rounded.Sort,
+                trailingIcon = Icons.Rounded.ExpandMore,
+                contentDescription = "Подреждане: ${sortOption.label}",
+                modifier = Modifier.testTag("sort_dropdown_button")
+            )
+            FilterMenu(
+                expanded = sortMenuExpanded,
+                onDismiss = onDismissSort,
+                options = SortOption.entries.map { it to it.label },
+                selected = sortOption,
+                onSelect = onSelectSort
+            )
+        }
+    }
+}
+
+@Composable
+private fun SuggestionsPanel(
+    query: String,
+    categories: List<ServiceCategory>,
+    subcategories: List<Pair<ServiceCategory, String>>,
+    onPickCategory: (ServiceCategory) -> Unit,
+    onPickSubcategory: (ServiceCategory, String) -> Unit,
+    onSearchText: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(Radius.md),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("explore_suggestions")
+    ) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            SuggestionRow(
+                icon = Icons.Rounded.Search,
+                text = buildAnnotatedString {
+                    append("Търси „")
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(query) }
+                    append("“")
+                },
+                caption = null,
+                onClick = onSearchText
+            )
+            if (categories.isNotEmpty() || subcategories.isNotEmpty()) {
+                HairlineDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+            categories.forEach { category ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPickCategory(category) }
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CategoryEmblem(category = category, modifier = Modifier.size(36.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(highlight(category.displayName, query), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Категория", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            subcategories.forEach { (category, sub) ->
+                SuggestionRow(
+                    icon = Icons.Rounded.NorthWest,
+                    text = highlight(sub, query),
+                    caption = category.shortName,
+                    onClick = { onPickSubcategory(category, sub) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionRow(
+    icon: ImageVector,
+    text: AnnotatedString,
+    caption: String?,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (caption != null) {
+                Text(caption, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Bolds the part of [text] that matches the query, so users see why a suggestion appeared. */
+private fun highlight(text: String, query: String): AnnotatedString = buildAnnotatedString {
+    val index = if (query.isBlank()) -1 else text.indexOf(query, ignoreCase = true)
+    if (index < 0) {
+        append(text)
+    } else {
+        append(text.substring(0, index))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text.substring(index, index + query.length)) }
+        append(text.substring(index + query.length))
+    }
+}
+

@@ -1,43 +1,43 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircleOutline
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.RateReview
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,14 +46,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.ChatThread
 import com.example.data.remote.ProfileReview
 import com.example.data.remote.UserRatingSummary
-import com.example.ui.theme.RatingGold
-import java.text.SimpleDateFormat
+import com.example.ui.theme.ControlHeight
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.Radius
+import com.example.ui.theme.extended
 import java.util.Locale
 
 @Composable
@@ -63,36 +72,99 @@ fun RatingSummaryPill(
 ) {
     if (summary.reviewCount <= 0) return
     val reviewWord = if (summary.reviewCount == 1) "отзив" else "отзива"
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = RatingGold.copy(alpha = 0.16f),
+    Row(
         modifier = modifier
+            .clip(RoundedCornerShape(Radius.pill))
+            .background(MaterialTheme.extended.highlightContainer)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = String.format(
+                    Locale.US, "Рейтинг %.1f от 5, %d %s", summary.averageRating, summary.reviewCount, reviewWord
+                )
+            },
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Icon(
+            imageVector = Icons.Rounded.Star,
+            contentDescription = null,
+            tint = MaterialTheme.extended.star,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = String.format(Locale.US, "%.1f", summary.averageRating),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.extended.onHighlightContainer
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = "(${summary.reviewCount} $reviewWord)",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.extended.onHighlightContainer,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+private val RatingWords = listOf("Много слабо", "Слабо", "Добре", "Много добре", "Отлично")
+
+/**
+ * Five 48dp stars that behave as one radio group, with the meaning of the chosen value
+ * spelled out underneath. [tagPrefix] keeps the existing per-star test tags.
+ */
+@Composable
+fun StarRatingPicker(
+    rating: Int,
+    onRatingChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    tagPrefix: String? = null
+) {
+    val reduced = LocalReducedMotion.current
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = Icons.Filled.Star,
-                contentDescription = null,
-                tint = RatingGold,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = String.format(
-                    Locale.US,
-                    "%.1f (%d %s)",
-                    summary.averageRating,
-                    summary.reviewCount,
-                    reviewWord
-                ),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false
-            )
+            (1..5).forEach { star ->
+                val filled = star <= rating
+                val scale by animateFloatAsState(
+                    targetValue = if (filled) 1f else 0.9f,
+                    animationSpec = if (reduced) tween(0) else spring(dampingRatio = 0.45f, stiffness = 520f),
+                    label = "rating_star_$star"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .selectable(
+                            selected = star == rating,
+                            role = Role.RadioButton,
+                            onClick = { onRatingChange(star) }
+                        )
+                        .semantics { contentDescription = "$star от 5 звезди" }
+                        .tagIf(tagPrefix?.let { "$it$star" }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (filled) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = null,
+                        tint = if (filled) MaterialTheme.extended.star else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                    )
+                }
+            }
         }
+        Text(
+            text = RatingWords.getOrElse(rating - 1) { "" },
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -101,94 +173,57 @@ fun ProfileReviewCard(
     review: ProfileReview,
     isOwnReview: Boolean,
     onEditClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Only a review with words can be reported, because the words are what a moderator judges. */
+    onReport: (() -> Unit)? = null
 ) {
-    val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("bg-BG")) }
-    val dateLabel = review.updatedAt?.toDate()?.let { dateFormatter.format(it) }
-        ?: review.createdAt?.toDate()?.let { dateFormatter.format(it) }
-        ?: ""
+    val date = review.updatedAt?.toDate() ?: review.createdAt?.toDate()
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    SellerAvatar(name = review.authorName, sizeDp = 32)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isOwnReview) "${review.authorName} (Вие)" else review.authorName,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        if (dateLabel.isNotBlank()) {
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                UserAvatar(name = review.authorName, size = 36.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isOwnReview) "${review.authorName} (Вие)" else review.authorName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RatingStars(rating = review.rating.coerceIn(1, 5).toDouble(), starSize = 13.dp)
+                        if (date != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = dateLabel,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = formatRelativeTime(date),
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    repeat(5) { idx ->
-                        val filled = idx < review.rating.coerceIn(1, 5)
+                if (isOwnReview && onEditClick != null) {
+                    IconButton(onClick = onEditClick) {
                         Icon(
-                            imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                            contentDescription = null,
-                            tint = if (filled) RatingGold else MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Редактирай отзива",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    if (isOwnReview && onEditClick != null) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        IconButton(
-                            onClick = onEditClick,
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "Редактирай отзива",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                } else if (!isOwnReview && onReport != null && review.comment.isNotBlank()) {
+                    ReportReviewButton(author = review.authorName, onClick = onReport)
                 }
             }
-
             if (review.orderContext.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Text(
-                        text = "Поръчка: ${review.orderContext}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.height(10.dp))
+                TagChip(text = "Поръчка: ${review.orderContext}", tone = PillTone.Primary)
             }
-
-            Text(
-                text = review.comment,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            if (review.comment.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(text = review.comment, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }
@@ -206,13 +241,43 @@ fun ProfileReviewDialog(
     var orderContext by remember(existingReview) { mutableStateOf(existingReview?.orderContext.orEmpty()) }
     var comment by remember(existingReview) { mutableStateOf(existingReview?.comment.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    // Deleting a review cannot be undone, so it asks once more. The edits above stay as they were
+    // if the person steps back.
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text("Изтриване на отзива") },
+            text = {
+                Text(
+                    text = "Отзивът ви за $targetName ще бъде премахнат от профила. Това не може да се отмени.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                AppButton(
+                    text = "Изтрий отзива",
+                    onClick = onDelete,
+                    enabled = !isSaving,
+                    tone = ButtonTone.Danger,
+                    height = ControlHeight.medium,
+                    modifier = Modifier.testTag("confirm_delete_profile_review_btn")
+                )
+            },
+            dismissButton = {
+                AppTextButton(text = "Назад", onClick = { confirmDelete = false })
+            }
+        )
+        return
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         title = {
-            Text(
-                text = if (existingReview != null) "Редактирай отзива" else "Отзив за $targetName"
-            )
+            Text(text = if (existingReview != null) "Редактирай отзива" else "Отзив за $targetName")
         },
         text = {
             Column(
@@ -223,44 +288,26 @@ fun ProfileReviewDialog(
             ) {
                 Text(
                     text = "Оценете с от 1 до 5 звезди коректността и изпълнението:",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    (1..5).forEach { star ->
-                        val selected = star <= rating
-                        IconButton(
-                            onClick = { rating = star },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("profile_review_star_$star")
-                        ) {
-                            Icon(
-                                imageVector = if (selected) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                contentDescription = "$star от 5 звезди",
-                                tint = if (selected) RatingGold else MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-                    }
-                }
-
+                StarRatingPicker(
+                    rating = rating,
+                    onRatingChange = { rating = it },
+                    tagPrefix = "profile_review_star_",
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(
                     value = orderContext,
                     onValueChange = { if (it.length <= 120) orderContext = it },
                     label = { Text("Изпълнена поръчка / услуга (по избор)") },
                     placeholder = { Text("Например: Ремонт на баня, коректно плащане") },
                     singleLine = true,
+                    shape = RoundedCornerShape(Radius.sm),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_review_context_input")
                 )
-
                 OutlinedTextField(
                     value = comment,
                     onValueChange = {
@@ -268,44 +315,37 @@ fun ProfileReviewDialog(
                         errorMsg = null
                     },
                     label = { Text("Кратък отзив (качество и коректност)") },
-                    placeholder = { Text("Опишете как мина поръчката и колко коректен е клиентът или изпълнителят") },
+                    placeholder = { Text("Опишете как мина поръчката и колко коректен е клиентът или изпълнителят…") },
+                    supportingText = {
+                        Text("${comment.length} / 600", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
+                    },
+                    isError = errorMsg != null,
                     minLines = 3,
                     maxLines = 5,
+                    shape = RoundedCornerShape(Radius.sm),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_review_comment_input")
                 )
-
                 if (errorMsg != null) {
-                    Text(
-                        text = errorMsg.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    InlineMessage(text = errorMsg.orEmpty())
                 }
-
                 if (existingReview != null && onDelete != null) {
-                    OutlinedButton(
-                        onClick = onDelete,
+                    AppOutlinedButton(
+                        text = "Изтрий моя отзив",
+                        onClick = { confirmDelete = true },
                         enabled = !isSaving,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        leadingIcon = Icons.Rounded.DeleteOutline,
+                        contentColor = MaterialTheme.colorScheme.error,
+                        height = ControlHeight.medium,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Изтрий моя отзив", color = MaterialTheme.colorScheme.error)
-                    }
+                    )
                 }
             }
         },
         confirmButton = {
-            Button(
+            AppButton(
+                text = if (existingReview != null) "Запази" else "Публикувай",
                 onClick = {
                     val clean = comment.trim()
                     if (clean.length < 2) {
@@ -315,15 +355,13 @@ fun ProfileReviewDialog(
                     }
                 },
                 enabled = !isSaving,
+                loading = isSaving,
+                height = ControlHeight.medium,
                 modifier = Modifier.testTag("submit_profile_review_btn")
-            ) {
-                Text(if (existingReview != null) "Запази" else "Публикувай")
-            }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Отказ")
-            }
+            AppTextButton(text = "Отказ", onClick = onDismiss)
         }
     )
 }
@@ -336,26 +374,36 @@ fun ProfileReviewsHeaderCard(
     onWriteReviewClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    AppCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (summary.reviewCount > 0) {
+                Text(
+                    text = String.format(Locale.US, "%.1f", summary.averageRating),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Отзиви и коректност",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleSmall
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 if (summary.reviewCount > 0) {
-                    RatingSummaryPill(summary = summary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RatingStars(rating = summary.averageRating, starSize = 14.dp)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (summary.reviewCount == 1) "1 отзив" else "${summary.reviewCount} отзива",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 } else {
                     Text(
                         text = "Все още няма оставени отзиви",
@@ -365,24 +413,14 @@ fun ProfileReviewsHeaderCard(
                 }
             }
             if (canWriteReview) {
-                Button(
+                Spacer(modifier = Modifier.width(8.dp))
+                AppButton(
+                    text = if (hasExistingOwnReview) "Редактирай" else "Остави отзив",
                     onClick = onWriteReviewClick,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    leadingIcon = Icons.Rounded.RateReview,
+                    height = ControlHeight.medium,
                     modifier = Modifier.testTag("open_profile_review_dialog_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.RateReview,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (hasExistingOwnReview) "Редактирай" else "Остави отзив",
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                )
             }
         }
     }
@@ -399,55 +437,53 @@ fun ServiceCompletionBanner(
     onMarkCompleted: () -> Unit,
     onConfirmCompletion: () -> Unit,
     onOpenRatingDialog: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** This person blocked the other one, who can then confirm nothing. What they confirmed before still counts. */
+    isBlocked: Boolean = false
 ) {
     val confirmedBy = thread?.completionConfirmedBy.orEmpty()
     val ratedBy = thread?.completionRatedByUids.orEmpty()
     val iConfirmed = currentUserId in confirmedBy
     val peerConfirmed = peerId in confirmedBy
     val bothConfirmed = iConfirmed && peerConfirmed
+    if (isBlocked && !peerConfirmed) return
 
-    val containerColor = when {
-        bothConfirmed -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        peerConfirmed && !iConfirmed -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    val ext = MaterialTheme.extended
+    val container = when {
+        bothConfirmed -> ext.successContainer
+        peerConfirmed && !iConfirmed -> ext.requestContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (bothConfirmed || (peerConfirmed && !iConfirmed)) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+    // Docked under the chat's top bar at full width, so it reads as part of the header rather
+    // than a card floating over the messages.
+    Surface(
+        color = container,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("service_completion_banner")
     ) {
+        Column {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when {
                 bothConfirmed -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.TaskAlt,
+                            imageVector = Icons.Rounded.TaskAlt,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            tint = ext.success,
+                            modifier = Modifier.size(20.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Изпълнението е потвърдено от двете страни",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.titleSmall,
+                            color = ext.onSuccessContainer
                         )
                     }
                     FlowRow(
@@ -455,36 +491,22 @@ fun ServiceCompletionBanner(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
+                        AppButton(
+                            text = if (currentUserId in ratedBy) "Промени рейтинга" else "Дай рейтинг",
                             onClick = onOpenRatingDialog,
                             enabled = !isBusy,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
-                                .testTag("open_completion_rating_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (currentUserId in ratedBy) "Промени рейтинга" else "Дай рейтинг"
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onMarkCompleted,
-                            enabled = !isBusy,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
-                                .testTag("mark_new_service_completed_btn")
-                        ) {
-                            Text(
-                                text = "Свърших нова услуга"
+                            leadingIcon = Icons.Rounded.Star,
+                            tone = ButtonTone.Highlight,
+                            height = ControlHeight.medium,
+                            modifier = Modifier.testTag("open_completion_rating_btn")
+                        )
+                        if (!isBlocked) {
+                            AppOutlinedButton(
+                                text = "Свърших нова услуга",
+                                onClick = onMarkCompleted,
+                                enabled = !isBusy,
+                                height = ControlHeight.medium,
+                                modifier = Modifier.testTag("mark_new_service_completed_btn")
                             )
                         }
                     }
@@ -493,76 +515,63 @@ fun ServiceCompletionBanner(
                 peerConfirmed && !iConfirmed -> {
                     Text(
                         text = "$peerName отбеляза, че услугата е свършена. Потвърждавате ли изпълнението?",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = ext.onRequestContainer
                     )
-                    Button(
+                    AppButton(
+                        text = "Потвърди изпълнението",
                         onClick = onConfirmCompletion,
                         enabled = !isBusy,
-                        shape = RoundedCornerShape(12.dp),
+                        loading = isBusy,
+                        leadingIcon = Icons.Rounded.TaskAlt,
+                        tone = ButtonTone.Secondary,
+                        height = ControlHeight.medium,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("confirm_service_completed_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TaskAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Потвърди изпълнението")
-                    }
+                    )
                 }
 
                 iConfirmed -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.Top) {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircleOutline,
+                            imageVector = Icons.Rounded.CheckCircleOutline,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Отбелязахте „Свърших услугата“. Изчаква се потвърждение от $peerName, след което ще можете да дадете рейтинг.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
                 else -> {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+                    RowWithButton(
+                        button = {
+                            AppOutlinedButton(
+                                text = "Свърших услугата",
+                                onClick = onMarkCompleted,
+                                enabled = !isBusy,
+                                leadingIcon = Icons.Rounded.CheckCircleOutline,
+                                height = ControlHeight.medium,
+                                modifier = Modifier.testTag("mark_service_completed_btn")
+                            )
+                        }
                     ) {
                         Text(
                             text = "Разбрахте ли се по чат или телефон?",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = 8.dp)
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        FilledTonalButton(
-                            onClick = onMarkCompleted,
-                            enabled = !isBusy,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("mark_service_completed_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "Свърших услугата")
-                        }
                     }
                 }
             }
+        }
+        HairlineDivider()
         }
     }
 }
@@ -591,63 +600,41 @@ fun ServiceCompletionRatingDialog(
 
     AlertDialog(
         onDismissRequest = onSkip,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         icon = {
             Icon(
-                imageVector = Icons.Filled.Star,
+                imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = RatingGold
+                tint = MaterialTheme.extended.star
             )
         },
-        title = {
-            Text(
-                text = "Желаете ли да дадете рейтинг?",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-        },
+        title = { Text(text = "Желаете ли да дадете рейтинг?") },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "И двете страни потвърдиха изпълнението на услугата с $peerName. Изберете от 1 до 5 звезди и добавете кратък коментар:",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    (1..5).forEach { star ->
-                        val selected = star <= rating
-                        IconButton(
-                            onClick = { rating = star },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("completion_rating_star_$star")
-                        ) {
-                            Icon(
-                                imageVector = if (selected) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                contentDescription = "$star от 5 звезди",
-                                tint = if (selected) RatingGold else MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-                    }
-                }
-
+                StarRatingPicker(
+                    rating = rating,
+                    onRatingChange = { rating = it },
+                    tagPrefix = "completion_rating_star_",
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(
                     value = orderContext,
                     onValueChange = { if (it.length <= 120) orderContext = it },
                     label = { Text("Изпълнена услуга (по избор)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(Radius.sm),
                     modifier = Modifier.fillMaxWidth()
                 )
-
                 OutlinedTextField(
                     value = comment,
                     onValueChange = {
@@ -655,25 +642,23 @@ fun ServiceCompletionRatingDialog(
                         errorMsg = null
                     },
                     label = { Text("Кратък коментар") },
-                    placeholder = { Text("Опишете качеството на работа или коректността") },
+                    placeholder = { Text("Опишете качеството на работа или коректността…") },
+                    isError = errorMsg != null,
                     minLines = 2,
                     maxLines = 4,
+                    shape = RoundedCornerShape(Radius.sm),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("completion_rating_comment_input")
                 )
-
                 if (errorMsg != null) {
-                    Text(
-                        text = errorMsg.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    InlineMessage(text = errorMsg.orEmpty())
                 }
             }
         },
         confirmButton = {
-            Button(
+            AppButton(
+                text = "Изпрати рейтинг",
                 onClick = {
                     val clean = comment.trim()
                     if (clean.length < 2) {
@@ -683,18 +668,17 @@ fun ServiceCompletionRatingDialog(
                     }
                 },
                 enabled = !isSaving,
+                loading = isSaving,
+                height = ControlHeight.medium,
                 modifier = Modifier.testTag("submit_completion_rating_btn")
-            ) {
-                Text("Изпрати рейтинг")
-            }
+            )
         },
         dismissButton = {
-            TextButton(
+            AppTextButton(
+                text = "Не сега",
                 onClick = onSkip,
                 modifier = Modifier.testTag("skip_completion_rating_btn")
-            ) {
-                Text("Не сега")
-            }
+            )
         }
     )
 }

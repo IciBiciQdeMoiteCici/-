@@ -2,12 +2,13 @@ package com.example.data.remote
 
 import android.content.Context
 import com.example.R
+import com.example.data.safety.AccountBeingDeletedException
+import com.example.data.safety.DeletedPerson
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -59,10 +60,8 @@ class FirestoreMarketplaceRepository(
                 .whereEqualTo("active", true)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        ServiceListing::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::listing)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -76,10 +75,8 @@ class FirestoreMarketplaceRepository(
                 .whereEqualTo("ownerId", uid)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        ServiceListing::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::listing)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -92,11 +89,7 @@ class FirestoreMarketplaceRepository(
             db.collection("services").document(serviceId)
                 .snapshots()
                 .map { snap ->
-                    if (!snap.exists()) null
-                    else snap.toObject(
-                        ServiceListing::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
+                    if (!snap.exists()) null else snap.read(MarketplaceDocument::listing)
                 }
                 .wrapFirestoreCatch(OperationType.GET, path, uid)
         )
@@ -110,10 +103,8 @@ class FirestoreMarketplaceRepository(
                 .whereGreaterThanOrEqualTo("rating", 1)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        Review::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::review)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -127,10 +118,8 @@ class FirestoreMarketplaceRepository(
                 .whereGreaterThanOrEqualTo("rating", 1)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        ProfileReview::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::profileReview)
+                        .sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -143,11 +132,7 @@ class FirestoreMarketplaceRepository(
             db.collection("users").document(uid)
                 .snapshots()
                 .map { snap ->
-                    if (!snap.exists()) null
-                    else snap.toObject(
-                        UserProfile::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
+                    if (!snap.exists()) null else snap.read(MarketplaceDocument::profile)
                 }
                 .wrapFirestoreCatch(OperationType.GET, path, uid)
         )
@@ -160,11 +145,7 @@ class FirestoreMarketplaceRepository(
             db.collection("publicProfiles").document(targetUserId)
                 .snapshots()
                 .map { snap ->
-                    if (!snap.exists()) null
-                    else snap.toObject(
-                        UserProfile::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
+                    if (!snap.exists()) null else snap.read(MarketplaceDocument::profile)
                 }
                 .wrapFirestoreCatch(OperationType.GET, path, currentUid)
         )
@@ -189,10 +170,8 @@ class FirestoreMarketplaceRepository(
                 .whereArrayContains("participantUids", uid)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        Order::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::order)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -206,10 +185,8 @@ class FirestoreMarketplaceRepository(
                 .whereArrayContains("participantUids", uid)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        ChatThread::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::thread)
+                        .sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -222,11 +199,7 @@ class FirestoreMarketplaceRepository(
             db.collection("threads").document(threadId)
                 .snapshots()
                 .map { snap ->
-                    if (!snap.exists()) null
-                    else snap.toObject(
-                        ChatThread::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
+                    if (!snap.exists()) null else snap.read(MarketplaceDocument::thread)
                 }
                 .wrapFirestoreCatch(OperationType.GET, path, uid)
         )
@@ -240,10 +213,8 @@ class FirestoreMarketplaceRepository(
                 .whereArrayContains("participantUids", uid)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        ChatMessage::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::message)
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -256,10 +227,8 @@ class FirestoreMarketplaceRepository(
             db.collection("users").document(uid).collection("notifications")
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        AppNotification::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.read(MarketplaceDocument::notification)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .wrapFirestoreCatch(OperationType.LIST, path, uid)
         )
@@ -393,7 +362,7 @@ class FirestoreMarketplaceRepository(
         serviceTitle: String = "",
         userId: String = ""
     ) {
-        if (recipientUid.isBlank() || senderId.isBlank()) return
+        if (recipientUid.isBlank() || recipientUid == DeletedPerson.ID || senderId.isBlank()) return
         val cleanSender = senderName.trim().take(60).ifBlank { "Потребител" }
         val cleanTitle = title.trim().take(120).ifBlank { type.displayLabel }
         val cleanBody = body.trim().take(400).ifBlank { return }
@@ -445,6 +414,18 @@ class FirestoreMarketplaceRepository(
         }
     }
 
+    /**
+     * Whether the deletion of this account has begun, here or on another phone. Asked only when the
+     * profile is missing, so for everybody else it costs nothing.
+     */
+    private suspend fun isBeingDeleted(uid: String): Boolean = try {
+        db.collection("account_deletions").document(uid).get().await().exists()
+    } catch (e: FirebaseFirestoreException) {
+        // Security rules from before account deletion know no such note, so there cannot be one.
+        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) false else throw e
+    }
+
+    /** Fails with [AccountBeingDeletedException] when the person is leaving: their profile must not come back. */
     suspend fun ensureUserProfileExists(user: FirebaseUser): Result<Unit> {
         val path = "users/${user.uid}"
         return try {
@@ -452,6 +433,7 @@ class FirestoreMarketplaceRepository(
             check(uid == user.uid)
             val docRef = db.collection("users").document(uid)
             val snap = docRef.get().await()
+            if (!snap.exists() && isBeingDeleted(uid)) return Result.failure(AccountBeingDeletedException())
             val safeName = (user.displayName?.trim()?.takeIf { it.length >= 2 }
                 ?: user.email?.substringBefore('@')?.takeIf { it.length >= 2 }
                 ?: "Потребител").take(60)
@@ -480,26 +462,24 @@ class FirestoreMarketplaceRepository(
                 docRef.set(userCreatePayload).await()
                 syncPublicProfile(uid, baseFields + ("updatedAt" to FieldValue.serverTimestamp()), baseFields)
             } else {
-                val existing = snap.toObject(UserProfile::class.java)
-                if (existing != null) {
-                    val existingFields = mapOf(
-                        "displayName" to existing.displayName.take(60).let { if (it.length < 2) safeName else it },
-                        "headline" to existing.headline.take(100),
-                        "city" to existing.city.take(80).ifBlank { "София" },
-                        "bio" to existing.bio.take(500),
-                        "skills" to existing.skills.take(24),
-                        "hourlyRateBgn" to existing.hourlyRateBgn.coerceIn(0, 5000),
-                        "phone" to existing.phone.take(30),
-                        "role" to UserRole.fromKey(existing.role).name,
-                        "interestedCategories" to existing.interestedCategories.take(16),
-                        "customServices" to existing.customServices.take(30),
-                        "portfolioDescription" to existing.portfolioDescription.take(800),
-                        "portfolioImages" to existing.portfolioImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4),
-                        "onboardingCompleted" to existing.onboardingCompleted,
-                        "photoUrl" to existing.photoUrl.take(500)
-                    )
-                    syncPublicProfile(uid, existingFields + ("updatedAt" to FieldValue.serverTimestamp()), existingFields)
-                }
+                val existing = snap.read(MarketplaceDocument::profile)
+                val existingFields = mapOf(
+                    "displayName" to existing.displayName.take(60).let { if (it.length < 2) safeName else it },
+                    "headline" to existing.headline.take(100),
+                    "city" to existing.city.take(80).ifBlank { "София" },
+                    "bio" to existing.bio.take(500),
+                    "skills" to existing.skills.take(24),
+                    "hourlyRateBgn" to existing.hourlyRateBgn.coerceIn(0, 5000),
+                    "phone" to existing.phone.take(30),
+                    "role" to UserRole.fromKey(existing.role).name,
+                    "interestedCategories" to existing.interestedCategories.take(16),
+                    "customServices" to existing.customServices.take(30),
+                    "portfolioDescription" to existing.portfolioDescription.take(800),
+                    "portfolioImages" to existing.portfolioImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4),
+                    "onboardingCompleted" to existing.onboardingCompleted,
+                    "photoUrl" to existing.photoUrl.take(500)
+                )
+                syncPublicProfile(uid, existingFields + ("updatedAt" to FieldValue.serverTimestamp()), existingFields)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -679,7 +659,7 @@ class FirestoreMarketplaceRepository(
 
             val resolvedStatus = if (existingId.isNullOrBlank()) ListingStatus.ACTIVE else listingStatus
             val isActive = resolvedStatus == ListingStatus.ACTIVE
-            val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.take(10)
+            val cleanTags = tags.map { it.trim().take(120) }.filter { it.isNotEmpty() }.take(10)
             val cleanImages = galleryImages.filter { it.isNotBlank() && it.length <= 200_000 }.take(4)
             val cleanOwnerName = ownerName.trim().take(60).let { if (it.length < 2) "Потребител" else it }
             val cleanCities = ownerCities.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(20)
@@ -908,14 +888,9 @@ class FirestoreMarketplaceRepository(
             ).await()
 
             if (snap != null && snap.exists()) {
-                val buyerId = snap.getString("buyerId").orEmpty()
-                val sellerId = snap.getString("sellerId").orEmpty()
-                val buyerName = snap.getString("buyerName").orEmpty()
-                val sellerName = snap.getString("sellerName").orEmpty()
-                val serviceId = snap.getString("serviceId").orEmpty()
-                val serviceTitle = snap.getString("serviceTitle").orEmpty()
-                val recipientUid = if (uid == sellerId) buyerId else sellerId
-                val actorName = if (uid == sellerId) sellerName else buyerName
+                val order = snap.read(MarketplaceDocument::order)
+                val recipientUid = if (uid == order.sellerId) order.buyerId else order.sellerId
+                val actorName = if (uid == order.sellerId) order.sellerName else order.buyerName
                 if (recipientUid.isNotBlank() && recipientUid != uid) {
                     sendUserNotificationInternal(
                         recipientUid = recipientUid,
@@ -923,13 +898,13 @@ class FirestoreMarketplaceRepository(
                         senderName = actorName,
                         type = NotificationType.ORDER_STATUS,
                         title = "Статус на поръчка: ${nextStatus.displayName}",
-                        body = "$actorName обнови поръчката за „${serviceTitle.ifBlank { "Услуга" }}“.",
+                        body = "$actorName обнови поръчката за „${order.serviceTitle.ifBlank { "Услуга" }}“.",
                         targetType = "orders",
                         targetId = orderId,
                         peerId = uid,
                         peerName = actorName,
-                        serviceId = serviceId,
-                        serviceTitle = serviceTitle
+                        serviceId = order.serviceId,
+                        serviceTitle = order.serviceTitle
                     )
                 }
             }
@@ -981,17 +956,29 @@ class FirestoreMarketplaceRepository(
                 )
             ).await()
 
-            val sellerId = orderSnap?.getString("sellerId").orEmpty()
-            val serviceTitle = orderSnap?.getString("serviceTitle").orEmpty()
-            if (sellerId.isNotBlank() && sellerId != uid) {
-                upsertProfileReviewInternal(
-                    targetUserId = sellerId,
-                    authorId = uid,
-                    authorName = cleanAuthor,
-                    rating = cleanRating,
-                    orderContext = serviceTitle,
-                    comment = cleanComment
-                )
+            val order = orderSnap?.read(MarketplaceDocument::order)
+            val sellerId = order?.sellerId.orEmpty()
+            val serviceTitle = order?.serviceTitle.orEmpty()
+            if (sellerId.isNotBlank() && sellerId != uid && sellerId != DeletedPerson.ID) {
+                // The rating of the person is an extra. The rules accept it only after both confirmed the work in
+                // their chat, and an order can be finished without that. The review above is saved in any case, so
+                // the client must not see an error here.
+                try {
+                    if (bothConfirmedWork(uid, sellerId)) {
+                        upsertProfileReviewInternal(
+                            targetUserId = sellerId,
+                            authorId = uid,
+                            authorName = cleanAuthor,
+                            rating = cleanRating,
+                            orderContext = serviceTitle,
+                            comment = cleanComment
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    handleFirestoreError(e, OperationType.WRITE, "profileReviews/${sellerId}_$uid")
+                }
                 sendUserNotificationInternal(
                     recipientUid = sellerId,
                     senderId = uid,
@@ -1014,6 +1001,15 @@ class FirestoreMarketplaceRepository(
             handleFirestoreError(e, OperationType.CREATE, reviewPath)
             Result.failure(e)
         }
+    }
+
+    /** Whether both people confirmed in their chat that the work is done. Without a chat the answer is no. */
+    private suspend fun bothConfirmedWork(uid: String, peerId: String): Boolean {
+        val thread = db.collection("threads").document(buildThreadId(uid, peerId)).get().await()
+        val confirmedBy = (thread.get("completionConfirmedBy") as? List<*>)
+            ?.filterIsInstance<String>()
+            .orEmpty()
+        return uid in confirmedBy && peerId in confirmedBy
     }
 
     private suspend fun upsertProfileReviewInternal(
@@ -1068,12 +1064,7 @@ class FirestoreMarketplaceRepository(
             require(targetUserId.isNotBlank() && targetUserId != uid) {
                 "Не можете да оценявате собствения си профил."
             }
-            val threadId = buildThreadId(uid, targetUserId)
-            val threadSnap = db.collection("threads").document(threadId).get().await()
-            val confirmedBy = (threadSnap.get("completionConfirmedBy") as? List<*>)
-                ?.filterIsInstance<String>()
-                .orEmpty()
-            require(threadSnap.exists() && uid in confirmedBy && targetUserId in confirmedBy) {
+            require(bothConfirmedWork(uid, targetUserId)) {
                 "Отзив може да се оставя само след като услугата е завършена и потвърдена и от двете страни."
             }
             val cleanComment = comment.trim().take(600)
@@ -1143,6 +1134,7 @@ class FirestoreMarketplaceRepository(
         return try {
             val uid = requireUserId()
             require(peerId.isNotBlank() && peerId != uid) { "Невалиден получател." }
+            require(peerId != DeletedPerson.ID) { DeletedPerson.MESSAGE }
             val cleanText = text.trim().take(1000)
             require(cleanText.isNotEmpty()) { "Съобщението не може да е празно." }
             val cleanMyName = myName.trim().take(60).let { if (it.length < 2) "Потребител" else it }

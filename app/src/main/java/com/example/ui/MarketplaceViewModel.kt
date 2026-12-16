@@ -17,6 +17,7 @@ import com.example.data.remote.OrderStatus
 import com.example.data.remote.PricingType
 import com.example.data.remote.ProfileReview
 import com.example.data.remote.Review
+import com.example.data.location.BulgarianLocations
 import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
@@ -28,6 +29,7 @@ import com.example.data.remote.friendlyFirestoreMessage
 import com.example.data.remote.resolvedCities
 import com.example.data.remote.resolvedPricingType
 import com.example.data.remote.resolvedSubcategories
+import com.example.data.safety.AccountBeingDeletedException
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -36,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -59,10 +63,18 @@ private const val TAG = "MarketplaceVM"
 private const val STOP_TIMEOUT_MS = 5000L
 
 enum class SortOption(val label: String) {
+    /** Near the chosen place first, then by real reviews, then newest. Explained on screen. */
+    RECOMMENDED("Препоръчани"),
     TOP_RATED("Най-висок рейтинг"),
+    MOST_REVIEWED("Най-много отзиви"),
+    NEAREST("Най-близо"),
     NEWEST("Най-нови"),
     PRICE_LOW("Най-ниска цена"),
-    PRICE_HIGH("Най-висока цена")
+    PRICE_HIGH("Най-висока цена");
+
+    companion object {
+        val DEFAULT = RECOMMENDED
+    }
 }
 
 enum class PriceRangeFilter(val label: String) {
@@ -93,7 +105,32 @@ sealed interface UiState<out T> {
 sealed interface ProfileInitState {
     data object Loading : ProfileInitState
     data object Ready : ProfileInitState
+    /** This account is being deleted, here or on another phone. The app only finishes the deletion. */
+    data object Leaving : ProfileInitState
     data class Error(val message: String) : ProfileInitState
+}
+
+/** What blocked people write and offer stays out. Until it is known who they are, nothing is shown. */
+internal fun <T> Flow<UiState<List<T>>>.withoutBlocked(
+    blockedIds: Flow<Set<String>?>,
+    authorOf: (T) -> String
+): Flow<UiState<List<T>>> = combine(blockedIds) { state, blocked ->
+    when {
+        state !is UiState.Success -> state
+        blocked == null -> UiState.Loading
+        blocked.isEmpty() -> state
+        else -> UiState.Success(state.data.filter { authorOf(it) !in blocked })
+    }
+}
+
+/**
+ * The text for something that could not be sent. A refusal can mean that the other person has blocked
+ * this one, so [refused] says neither that nor anything else about the other person.
+ */
+internal fun sendingProblem(error: Throwable, refused: String): String {
+    val wasRefused = generateSequence(error) { it.cause }
+        .any { it is FirebaseFirestoreException && it.code == FirebaseFirestoreException.Code.PERMISSION_DENIED }
+    return if (wasRefused) refused else friendlyFirestoreMessage(error)
 }
 
 data class IncomingMessageBanner(
@@ -124,7 +161,9 @@ class MarketplaceViewModel(
     private val repository: FirestoreMarketplaceRepository,
     private val preferencesRepository: UserPreferencesRepository,
     val currentUserId: String,
-    private val firebaseUser: FirebaseUser
+    private val firebaseUser: FirebaseUser,
+    /** The people this person has blocked. Null as long as it is not known who they are. */
+    private val blockedIds: StateFlow<Set<String>?> = MutableStateFlow(emptySet())
 ) : ViewModel() {
 
     private fun isPureCancellation(error: Throwable): Boolean {
@@ -148,6 +187,7 @@ class MarketplaceViewModel(
     val servicesState: StateFlow<UiState<List<ServiceListing>>> =
         repository.observeActiveServices(currentUserId)
             .toUiStateFlow()
+            .withoutBlocked(blockedIds) { it.ownerId }
             .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     val myServicesState: StateFlow<UiState<List<ServiceListing>>> =
@@ -172,7 +212,7 @@ class MarketplaceViewModel(
                     userId = currentUserId,
                     displayName = firebaseUser.displayName ?: "Потребител",
                     headline = "Специалист и клиент в УслугиБГ",
-                    city = "София",
+                    city = "",
                     photoUrl = firebaseUser.photoUrl?.toString().orEmpty()
                 )
             }
@@ -209,9 +249,14 @@ class MarketplaceViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    val notificationsState: StateFlow<UiState<List<AppNotification>>> =
+    private val allNotifications: StateFlow<UiState<List<AppNotification>>> =
         repository.observeUserNotifications(currentUserId)
             .toUiStateFlow()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    val notificationsState: StateFlow<UiState<List<AppNotification>>> =
+        allNotifications
+            .withoutBlocked(blockedIds) { it.senderId }
             .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     val unreadNotificationsCount: StateFlow<Int> = notificationsState
@@ -220,10 +265,18 @@ class MarketplaceViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    val threadsState: StateFlow<UiState<List<ChatThread>>> =
+    private val allThreads: StateFlow<UiState<List<ChatThread>>> =
         repository.observeThreads(currentUserId)
             .toUiStateFlow()
             .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    val threadsState: StateFlow<UiState<List<ChatThread>>> =
+        allThreads
+            .withoutBlocked(blockedIds, ::peerOf)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    private fun peerOf(thread: ChatThread): String =
+        thread.participantUids.firstOrNull { it != currentUserId }.orEmpty()
 
     val appPreferences: StateFlow<AppPreferences> = preferencesRepository.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppPreferences())
@@ -262,7 +315,7 @@ class MarketplaceViewModel(
     private val _selectedCity = MutableStateFlow(ServiceCatalog.ALL_LOCATIONS)
     val selectedCity: StateFlow<String> = _selectedCity.asStateFlow()
 
-    private val _sortOption = MutableStateFlow(SortOption.TOP_RATED)
+    private val _sortOption = MutableStateFlow(SortOption.DEFAULT)
     val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
 
     private val _priceFilter = MutableStateFlow(PriceRangeFilter.ALL)
@@ -274,40 +327,34 @@ class MarketplaceViewModel(
     private val _listingTypeFilter = MutableStateFlow(ListingTypeFilter.ALL)
     val listingTypeFilter: StateFlow<ListingTypeFilter> = _listingTypeFilter.asStateFlow()
 
+    private val _serviceModeFilter = MutableStateFlow(ServiceModeFilter.ALL)
+    val serviceModeFilter: StateFlow<ServiceModeFilter> = _serviceModeFilter.asStateFlow()
+
+    /** The person's own place, for location-aware ordering; empty until onboarding is complete. */
+    private val homeCity: Flow<String> = userProfile
+        .map { if (it.onboardingCompleted) it.city.trim() else "" }
+        .distinctUntilChanged()
+
     private val _requestedProfileSection = MutableStateFlow<Int?>(null)
     val requestedProfileSection: StateFlow<Int?> = _requestedProfileSection.asStateFlow()
 
-    private data class FilterCriteria(
-        val query: String,
-        val category: ServiceCategory?,
-        val subcategories: Set<String>,
-        val city: String,
-        val sort: SortOption,
-        val priceFilter: PriceRangeFilter,
-        val pricingTypeFilter: PricingTypeFilter,
-        val listingTypeFilter: ListingTypeFilter
-    )
-
-    private val baseFilterCriteria: Flow<FilterCriteria> = combine(
+    private val baseFilterCriteria: Flow<SearchCriteria> = combine(
         _searchQuery,
         _selectedCategory,
         _selectedSubcategories,
         _selectedCity,
         _sortOption
     ) { query, category, subcategories, city, sort ->
-        FilterCriteria(
+        SearchCriteria(
             query = query,
             category = category,
             subcategories = subcategories,
             city = city,
-            sort = sort,
-            priceFilter = PriceRangeFilter.ALL,
-            pricingTypeFilter = PricingTypeFilter.ALL,
-            listingTypeFilter = ListingTypeFilter.ALL
+            sort = sort
         )
     }
 
-    private val filterCriteria: Flow<FilterCriteria> = combine(
+    private val pricedFilterCriteria: Flow<SearchCriteria> = combine(
         baseFilterCriteria,
         _priceFilter,
         _pricingTypeFilter,
@@ -320,6 +367,14 @@ class MarketplaceViewModel(
         )
     }
 
+    private val filterCriteria: Flow<SearchCriteria> = combine(
+        pricedFilterCriteria,
+        _serviceModeFilter,
+        homeCity
+    ) { criteria, mode, home ->
+        criteria.copy(mode = mode, homeCity = home)
+    }
+
     val filteredServicesState: StateFlow<UiState<List<ServiceListing>>> = combine(
         servicesState,
         filterCriteria,
@@ -328,65 +383,7 @@ class MarketplaceViewModel(
         when (state) {
             is UiState.Loading -> UiState.Loading
             is UiState.Error -> state
-            is UiState.Success -> {
-                val q = criteria.query.trim().lowercase()
-                val filtered = state.data.filter { svc ->
-                    val svcType = ListingType.fromKey(svc.listingType)
-                    val matchesType = when (criteria.listingTypeFilter) {
-                        ListingTypeFilter.ALL -> true
-                        ListingTypeFilter.OFFER -> svcType == ListingType.OFFER
-                        ListingTypeFilter.REQUEST -> svcType == ListingType.REQUEST
-                    }
-                    val matchesCategory = criteria.category == null || svc.category == criteria.category.name
-                    val svcSubcategories = svc.resolvedSubcategories()
-                    val matchesSubcategory = criteria.subcategories.isEmpty() ||
-                        criteria.subcategories.any { selectedSub ->
-                            svcSubcategories.any { it.equals(selectedSub, ignoreCase = true) } ||
-                                svc.customCategory.equals(selectedSub, ignoreCase = true) ||
-                                svc.tags.any { it.equals(selectedSub, ignoreCase = true) }
-                        }
-                    val svcCities = svc.resolvedCities()
-                    val matchesCity = criteria.city == ServiceCatalog.ALL_LOCATIONS ||
-                        criteria.city == "Всички градове" ||
-                        criteria.city == ServiceCatalog.NATIONWIDE ||
-                        ServiceCatalog.NATIONWIDE in svcCities ||
-                        svcCities.any { it.equals(criteria.city, ignoreCase = true) }
-                    val matchesPrice = when (criteria.priceFilter) {
-                        PriceRangeFilter.ALL -> true
-                        PriceRangeFilter.UNDER_100 -> svc.basicPriceBgn <= 100
-                        PriceRangeFilter.MID_100_300 -> svc.basicPriceBgn in 101..300
-                        PriceRangeFilter.OVER_300 -> svc.basicPriceBgn > 300
-                    }
-                    val svcPricingType = svc.resolvedPricingType()
-                    val matchesPricingType = when (criteria.pricingTypeFilter) {
-                        PricingTypeFilter.ALL -> true
-                        PricingTypeFilter.TOTAL -> svcPricingType == PricingType.TOTAL
-                        PricingTypeFilter.HOURLY -> svcPricingType == PricingType.HOURLY
-                    }
-                    val matchesQuery = q.isEmpty() ||
-                        svc.title.lowercase().contains(q) ||
-                        svc.description.lowercase().contains(q) ||
-                        svc.ownerName.lowercase().contains(q) ||
-                        svcSubcategories.any { it.lowercase().contains(q) } ||
-                        svc.customCategory.lowercase().contains(q) ||
-                        svcCities.any { it.lowercase().contains(q) } ||
-                        svc.tags.any { it.lowercase().contains(q) } ||
-                        ServiceCategory.fromKey(svc.category).displayName.lowercase().contains(q)
-                    matchesType && matchesCategory && matchesSubcategory && matchesCity && matchesPrice && matchesPricingType && matchesQuery
-                }
-                val sorted = when (criteria.sort) {
-                    SortOption.TOP_RATED -> filtered.sortedWith(
-                        compareByDescending<ServiceListing> { (ratings[it.ownerId]?.reviewCount ?: 0) > 0 }
-                            .thenByDescending { ratings[it.ownerId]?.averageRating ?: 0.0 }
-                            .thenByDescending { ratings[it.ownerId]?.reviewCount ?: 0 }
-                            .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
-                    )
-                    SortOption.NEWEST -> filtered
-                    SortOption.PRICE_LOW -> filtered.sortedBy { it.basicPriceBgn }
-                    SortOption.PRICE_HIGH -> filtered.sortedByDescending { it.basicPriceBgn }
-                }
-                UiState.Success(sorted)
-            }
+            is UiState.Success -> UiState.Success(ServiceSearch.filterAndSort(state.data, criteria, ratings))
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
@@ -442,13 +439,24 @@ class MarketplaceViewModel(
                 _listingTypeFilter.value = ListingTypeFilter.entries.firstOrNull { it.name == savedPrefs.lastListingType }
                     ?: ListingTypeFilter.ALL
                 _sortOption.value = SortOption.entries.firstOrNull { it.name == savedPrefs.lastSortOption }
-                    ?: SortOption.TOP_RATED
+                    ?: SortOption.DEFAULT
             }
         }
         retryProfileInitialization(triggerStreamReload = false)
+        viewModelScope.launch {
+            // A profile that was here and is gone: the account is being deleted on another phone.
+            var hadProfile = false
+            profileState.collect { state ->
+                if (state !is UiState.Success) return@collect
+                if (hadProfile && state.data == null) retryProfileInitialization(triggerStreamReload = false)
+                hadProfile = state.data != null
+            }
+        }
         syncFcmToken()
         viewModelScope.launch {
-            notificationsState.collect { state ->
+            // From the whole list: what a blocked person sent earlier counts as seen, so it does not
+            // pop up as new when they are unblocked.
+            allNotifications.collect { state ->
                 val items = (state as? UiState.Success)?.data ?: return@collect
                 if (!initialNotificationsLoaded) {
                     items.forEach { seenFirestoreNotificationIds.add(it.id) }
@@ -460,7 +468,8 @@ class MarketplaceViewModel(
                 items.forEach { notif ->
                     if (seenFirestoreNotificationIds.add(notif.id) &&
                         !notif.read &&
-                        notif.senderId != currentUserId
+                        notif.senderId != currentUserId &&
+                        notif.senderId !in blockedIds.value.orEmpty()
                     ) {
                         val type = NotificationType.fromKey(notif.type)
                         val isAllowed = when (type) {
@@ -500,18 +509,19 @@ class MarketplaceViewModel(
             }
         }
         viewModelScope.launch {
-            threadsState.collect { state ->
-                val threads = (state as? UiState.Success)?.data ?: return@collect
+            combine(allThreads, blockedIds.filterNotNull(), ::Pair).collect { (state, blocked) ->
+                val everyThread = (state as? UiState.Success)?.data ?: return@collect
+                val (silent, threads) = everyThread.partition { peerOf(it) in blocked }
+                silent.forEach { notifiedSignatures.add(signatureOf(it)) }
                 val activeThread = _activeChatThreadId.value
                 val newestUnread = threads.firstOrNull { thread ->
                     thread.isUnreadFor(currentUserId) && thread.id != activeThread
                 }
                 if (newestUnread != null) {
-                    val peerId = newestUnread.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+                    val peerId = peerOf(newestUnread)
                     if (peerId.isNotBlank()) {
                         val peerName = newestUnread.participantNames[peerId] ?: "Потребител"
-                        val ts = newestUnread.updatedAt?.toDate()?.time ?: 0L
-                        val signature = "${newestUnread.id}_${ts}_${newestUnread.lastMessage.hashCode()}"
+                        val signature = signatureOf(newestUnread)
                         if (notifiedSignatures.add(signature)) {
                             val banner = IncomingMessageBanner(
                                 threadId = newestUnread.id,
@@ -548,6 +558,10 @@ class MarketplaceViewModel(
             }
         }
     }
+
+    /** Tells one unread message from the next, so each is announced once. */
+    private fun signatureOf(thread: ChatThread): String =
+        "${thread.id}_${thread.updatedAt?.toDate()?.time ?: 0L}_${thread.lastMessage.hashCode()}"
 
     fun syncFcmToken() {
         viewModelScope.launch {
@@ -622,6 +636,10 @@ class MarketplaceViewModel(
                 }
                 _profileInitState.value = ProfileInitState.Ready
             }.onFailure { err ->
+                if (err is AccountBeingDeletedException) {
+                    _profileInitState.value = ProfileInitState.Leaving
+                    return@onFailure
+                }
                 val message = friendlyFirestoreMessage(err)
                 _profileInitState.value = ProfileInitState.Error(message)
                 _snackbarMessage.value = message
@@ -756,6 +774,10 @@ class MarketplaceViewModel(
         viewModelScope.launch { preferencesRepository.setPricingTypeFilter(filter.name) }
     }
 
+    fun selectServiceModeFilter(filter: ServiceModeFilter) {
+        _serviceModeFilter.value = filter
+    }
+
     fun selectListingTypeFilter(filter: ListingTypeFilter) {
         _listingTypeFilter.value = filter
         viewModelScope.launch { preferencesRepository.setListingTypeFilter(filter.name) }
@@ -766,7 +788,8 @@ class MarketplaceViewModel(
         _selectedCategory.value = null
         _selectedSubcategories.value = emptySet()
         _selectedCity.value = ServiceCatalog.ALL_LOCATIONS
-        _sortOption.value = SortOption.TOP_RATED
+        _sortOption.value = SortOption.DEFAULT
+        _serviceModeFilter.value = ServiceModeFilter.ALL
         _priceFilter.value = PriceRangeFilter.ALL
         _pricingTypeFilter.value = PricingTypeFilter.ALL
         _listingTypeFilter.value = ListingTypeFilter.ALL
@@ -849,9 +872,24 @@ class MarketplaceViewModel(
         viewModelScope.launch {
             val profile = userProfile.value
             _isSaving.value = true
+            // Never assume a place: use the listing's own places, else the profile's, else stop.
+            val profilePlace = profile.city.trim().takeIf {
+                it.isNotEmpty() && BulgarianLocations.resolve(it).label != ServiceCatalog.ALL_LOCATIONS
+            }
             val cleanCities = ownerCities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                .ifEmpty { listOf(profile.city.ifBlank { "София" }) }
-            val summaryCity = formatOwnerCitySummary(cleanCities, fallback = profile.city.ifBlank { "София" })
+                .ifEmpty { listOfNotNull(profilePlace) }
+            if (cleanCities.isEmpty()) {
+                _isSaving.value = false
+                _snackbarMessage.value = "Изберете поне едно населено място или опцията Цяла България."
+                return@launch
+            }
+            // The repository keeps only the first places the rules allow; say so instead of dropping any.
+            if (cleanCities.size > ServiceCatalog.MAX_LISTING_PLACES) {
+                _isSaving.value = false
+                _snackbarMessage.value = ServiceCatalog.TOO_MANY_PLACES_MESSAGE
+                return@launch
+            }
+            val summaryCity = formatOwnerCitySummary(cleanCities, fallback = cleanCities.first())
             val cleanSubs = subcategories.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             val res = repository.saveService(
                 existingId = existingId,
@@ -940,12 +978,15 @@ class MarketplaceViewModel(
                 buyerName = userProfile.value.displayName
             )
             _isSaving.value = false
+            val isRequest = ListingType.fromKey(service.listingType) == ListingType.REQUEST
             res.onSuccess {
-                val isRequest = ListingType.fromKey(service.listingType) == ListingType.REQUEST
                 _snackbarMessage.value = if (isRequest) "Офертата е изпратена!" else "Поръчката е изпратена!"
                 onSuccess()
             }.onFailure { err ->
-                _snackbarMessage.value = friendlyFirestoreMessage(err)
+                _snackbarMessage.value = sendingProblem(
+                    err,
+                    if (isRequest) "Офертата не може да бъде изпратена." else "Поръчката не може да бъде изпратена."
+                )
             }
         }
     }
@@ -1025,7 +1066,7 @@ class MarketplaceViewModel(
                 text = text
             )
             res.onFailure { err ->
-                _snackbarMessage.value = friendlyFirestoreMessage(err)
+                _snackbarMessage.value = sendingProblem(err, "Съобщението не може да бъде изпратено.")
             }
         }
     }
@@ -1043,7 +1084,7 @@ class MarketplaceViewModel(
             res.onSuccess {
                 _snackbarMessage.value = "Отбелязахте „Свърших услугата“. Изчаква се потвърждение от $peerName."
             }.onFailure { err ->
-                _snackbarMessage.value = friendlyFirestoreMessage(err)
+                _snackbarMessage.value = sendingProblem(err, "Потвърждението не може да бъде изпратено.")
             }
         }
     }
@@ -1061,7 +1102,7 @@ class MarketplaceViewModel(
             res.onSuccess {
                 _snackbarMessage.value = "Изпълнението е потвърдено и от двете страни!"
             }.onFailure { err ->
-                _snackbarMessage.value = friendlyFirestoreMessage(err)
+                _snackbarMessage.value = sendingProblem(err, "Потвърждението не може да бъде изпратено.")
             }
         }
     }

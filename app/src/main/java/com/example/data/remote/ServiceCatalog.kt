@@ -5,6 +5,11 @@ object ServiceCatalog {
     const val NATIONWIDE = "Цяла България"
     const val REMOTE = "Дистанционно"
 
+    /** The Firestore rules accept at most this many places on one listing (ownerCities). */
+    const val MAX_LISTING_PLACES = 20
+    const val TOO_MANY_PLACES_MESSAGE =
+        "Изберете до $MAX_LISTING_PLACES места. Ако работите в целия град, изберете града вместо отделните райони."
+
     val subcategoriesByCategory: Map<ServiceCategory, List<String>> by lazy {
         val raw = ServiceCatalogPartA.subcategoriesByCategory + ServiceCatalogPartB.subcategoriesByCategory
         ServiceCategory.entries.associateWith { category ->
@@ -36,83 +41,10 @@ object ServiceCatalog {
         subcategoriesByCategory.values.sumOf { it.size }
 }
 
-val BULGARIAN_CITIES = listOf(
-    ServiceCatalog.ALL_LOCATIONS,
-    ServiceCatalog.NATIONWIDE,
-    ServiceCatalog.REMOTE,
-    "София",
-    "София — Център",
-    "София — Лозенец",
-    "София — Младост",
-    "София — Люлин",
-    "София — Надежда",
-    "София — Дружба",
-    "София — Овча купел",
-    "София — Студентски град",
-    "София — Красно село",
-    "София — Витоша",
-    "Пловдив",
-    "Варна",
-    "Бургас",
-    "Русе",
-    "Стара Загора",
-    "Плевен",
-    "Сливен",
-    "Добрич",
-    "Шумен",
-    "Перник",
-    "Хасково",
-    "Ямбол",
-    "Пазарджик",
-    "Благоевград",
-    "Велико Търново",
-    "Враца",
-    "Габрово",
-    "Асеновград",
-    "Видин",
-    "Казанлък",
-    "Кюстендил",
-    "Кърджали",
-    "Монтана",
-    "Димитровград",
-    "Търговище",
-    "Ловеч",
-    "Силистра",
-    "Дупница",
-    "Свищов",
-    "Смолян",
-    "Петрич",
-    "Сандански",
-    "Самоков",
-    "Севлиево",
-    "Лом",
-    "Карлово",
-    "Велинград",
-    "Троян",
-    "Нова Загора",
-    "Харманли",
-    "Ботевград",
-    "Гоце Делчев",
-    "Пещера",
-    "Разград",
-    "Горна Оряховица",
-    "Несебър",
-    "Поморие",
-    "Созопол",
-    "Банско",
-    "Разлог",
-    "Балчик",
-    "Каварна",
-    "Панагюрище",
-    "Козлодуй",
-    "Чирпан",
-    "Попово",
-    "Раковски",
-    "Свиленград",
-    "Карнобат",
-    "Айтос",
-    "Провадия",
-    "Червен бряг",
-    "Костинброд",
-    "Банкя"
-)
+/**
+ * Every place label the pickers offer, in default order. Kept for older call sites; the
+ * hierarchy (districts, provinces, nearby places) lives in [com.example.data.location.BulgarianLocations].
+ */
+val BULGARIAN_CITIES: List<String>
+    get() = com.example.data.location.BulgarianLocations.areaLabels +
+        com.example.data.location.BulgarianLocations.browseSections(null).flatMap { it.labels }

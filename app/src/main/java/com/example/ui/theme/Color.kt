@@ -2,62 +2,71 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Clean High-Contrast Green & Blue Marketplace Palette
-val VibrantBluePrimary = Color(0xFF1565C0)
-val VibrantBlueOnPrimary = Color(0xFFFFFFFF)
-val VibrantBluePrimaryContainer = Color(0xFFE3F2FD)
-val VibrantBlueOnPrimaryContainer = Color(0xFF0D47A1)
+/*
+ * УслугиБГ palette.
+ * Deep navy carries trust and primary actions, teal marks "Търся" requests and secondary
+ * accents, orange is reserved for highlights (badges, promos, "new"), green for success.
+ * Neutrals are warm so the app reads like paper rather than a cold dashboard.
+ * Every text pairing below was checked for WCAG AA (≥ 4.5:1).
+ */
 
-val CoralSecondary = Color(0xFF059669)
-val CoralOnSecondary = Color(0xFFFFFFFF)
-val CoralSecondaryContainer = Color(0xFFE6F7F0)
-val CoralOnSecondaryContainer = Color(0xFF065F46)
+// Navy — primary
+val Navy900 = Color(0xFF0B1F3A)
+val Navy800 = Color(0xFF102A4C)
+val Navy700 = Color(0xFF15325E)
+val Navy600 = Color(0xFF1E4479)
+val Navy500 = Color(0xFF2F5C99)
+val Navy300 = Color(0xFF8DA9D3)
+val Navy200 = Color(0xFFB9CBE6)
+val Navy100 = Color(0xFFDCE6F4)
+val Navy50 = Color(0xFFEEF3FA)
 
-val VioletTertiary = Color(0xFF0284C7)
-val VioletOnTertiary = Color(0xFFFFFFFF)
-val VioletTertiaryContainer = Color(0xFFE0F2FE)
-val VioletOnTertiaryContainer = Color(0xFF075985)
+// Teal — secondary / requests
+val Teal900 = Color(0xFF06504F)
+val Teal800 = Color(0xFF075B5A)
+val Teal700 = Color(0xFF0E7C7B)
+val Teal500 = Color(0xFF14A39E)
+val Teal200 = Color(0xFFA6DDD9)
+val Teal100 = Color(0xFFD3F0EE)
+val Teal50 = Color(0xFFEAF7F6)
 
-// Cohesive Green & Blue Accents
-val BrandCobaltDeep = Color(0xFF047857)
-val BrandIndigoSoft = Color(0xFF1565C0)
-val WarmAccentBadge = Color(0xFF059669)
-val CyanAccent = Color(0xFF0284C7)
-val RoseAccent = Color(0xFFDC2626)
-val AmberAccent = Color(0xFF0D9488)
-val MagentaAccent = Color(0xFF1E40AF)
+// Orange — highlights
+val Orange900 = Color(0xFF7A3305)
+val Orange700 = Color(0xFFB5520F)
+val Orange500 = Color(0xFFF07F2B)
+val Orange300 = Color(0xFFF8B57E)
+val Orange100 = Color(0xFFFFE6D2)
+val Orange50 = Color(0xFFFFF3EA)
 
-// Clean Soft Blue-Tinted Canvas & Pure White Cards
-val PearlBackground = Color(0xFFF3F7FA)
-val PearlOnBackground = Color(0xFF0F172A)
-val PearlSurface = Color(0xFFFFFFFF)
-val PearlOnSurface = Color(0xFF0F172A)
-val PearlSurfaceVariant = Color(0xFFE9F1F7)
-val PearlOnSurfaceVariant = Color(0xFF475569)
-val PearlSurfaceContainerLowest = Color(0xFFFFFFFF)
-val PearlSurfaceContainerLow = Color(0xFFF0F6FA)
-val PearlSurfaceContainer = Color(0xFFE4EEF5)
-val PearlSurfaceContainerHigh = Color(0xFFD5E3EE)
-val PearlOutline = Color(0xFF94A3B8)
-val PearlOutlineVariant = Color(0xFFDDE7F0)
+// Warm neutrals
+val Paper = Color(0xFFFAF8F5)
+val CardWhite = Color(0xFFFFFFFF)
+val Sand50 = Color(0xFFF6F4F0)
+val Sand100 = Color(0xFFF0EEEA)
+val Sand200 = Color(0xFFE9E6E1)
+val Sand300 = Color(0xFFE2DFD9)
+val Sand400 = Color(0xFFD6D2CB)
+val Stone = Color(0xFFEEF0F3)
+val Charcoal = Color(0xFF1D2430)
+val Graphite = Color(0xFF3A4252)
+val Slate = Color(0xFF5A6170)
+val Mist = Color(0xFF8A909C)
+val Hairline = Color(0xFFE4E1DB)
 
-// Semantic Status Colors
-val RatingGold = Color(0xFFD97706)
-val SuccessGreen = Color(0xFF059669)
-val ErrorRed = Color(0xFFDC2626)
+// Semantic
+val Success700 = Color(0xFF12733A)
+val Success500 = Color(0xFF22A355)
+val Success100 = Color(0xFFDCF3E3)
+val Warning700 = Color(0xFFA15C07)
+val Warning100 = Color(0xFFFCEFD2)
+val Danger700 = Color(0xFFB3261E)
+val Danger900 = Color(0xFF5C1510)
+val Danger100 = Color(0xFFFBE3E1)
+val Star = Color(0xFFF2A516)
+val HeartRed = Color(0xFFD93A34)
+val Rose = Color(0xFFE5867A)
 
-// Harmonized Green & Blue Section Accents
-val HomeAccent = Color(0xFF1565C0)
-val HomeContainer = Color(0xFFE3F2FD)
-
-val ExploreAccent = Color(0xFF0284C7)
-val ExploreContainer = Color(0xFFE0F2FE)
-
-val CreateAccent = Color(0xFF059669)
-val CreateContainer = Color(0xFFE6F7F0)
-
-val MessagesAccent = Color(0xFF0D9488)
-val MessagesContainer = Color(0xFFE6F6F4)
-
-val ProfileAccent = Color(0xFF1E40AF)
-val ProfileContainer = Color(0xFFE8EEFB)
+// Kept for components that refer to these names.
+val RatingGold = Star
+val SuccessGreen = Success700
+val ErrorRed = Danger700

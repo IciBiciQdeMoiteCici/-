@@ -11,13 +11,16 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -38,6 +41,26 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** What came of asking a signed-in person to confirm with Google that it is really them. */
+sealed interface IdentityCheck {
+    data object Confirmed : IdentityCheck
+
+    /** The window was closed before anything was confirmed. */
+    data object Cancelled : IdentityCheck
+
+    data class Failed(val message: String) : IdentityCheck
+}
+
+internal fun identityProblem(error: Exception): String = when {
+    error is FirebaseAuthException && error.errorCode == "ERROR_USER_MISMATCH" ->
+        "Избрахте друг Google акаунт. Изберете този, с който влизате в УслугиБГ."
+    generateSequence<Throwable>(error) { it.cause }.take(8).any { it is FirebaseNetworkException } ->
+        "Няма интернет връзка. Проверете мрежата и опитайте отново."
+    error is NoCredentialException ->
+        "На телефона няма Google акаунт. Добавете този, с който влизате в УслугиБГ, и опитайте отново."
+    else -> "Google не потвърди, че сте вие. Опитайте отново."
 }
 
 object GoogleAuthManager {
@@ -219,6 +242,31 @@ object GoogleAuthManager {
                 withContext(Dispatchers.Main.immediate) { showShortToast(context, msg) }
                 onAuthError(msg)
             }
+        }
+    }
+
+    /**
+     * Asks the signed-in person to confirm with Google that it is them, before something that cannot be
+     * undone. It signs nobody in or out: with another Google account it only fails.
+     */
+    suspend fun confirmIdentity(context: Context, credentialManager: CredentialManager): IdentityCheck {
+        return try {
+            val user = checkNotNull(Firebase.auth.currentUser) { "Nobody is signed in" }
+            val option = GetSignInWithGoogleOption
+                .Builder(serverClientId = context.getString(R.string.default_web_client_id).trim())
+                .build()
+            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+            val credential = credentialManager.getCredential(context.findActivity() ?: context, request).credential
+            val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
+            IdentityCheck.Confirmed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GetCredentialCancellationException) {
+            IdentityCheck.Cancelled
+        } catch (e: Exception) {
+            Log.w(TAG, "Identity not confirmed (${e::class.java.simpleName})")
+            IdentityCheck.Failed(identityProblem(e))
         }
     }
 

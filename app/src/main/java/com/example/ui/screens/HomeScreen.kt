@@ -1,105 +1,226 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Handyman
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.WorkOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.data.remote.ListingType
+import com.example.data.location.BulgarianLocations
+import com.example.data.remote.ListingStatus
 import com.example.data.remote.Order
 import com.example.data.remote.OrderStatus
+import com.example.data.remote.ProfessionShortcuts
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
-import com.example.data.remote.UserRole
 import com.example.data.remote.citiesDisplayText
-import com.example.data.remote.formatDaysFull
-import com.example.data.remote.formatPriceFull
-import com.example.data.remote.resolvedSubcategories
+import com.example.data.remote.resolvedCities
+import com.example.data.remote.resolvedListingStatus
 import com.example.ui.ListingTypeFilter
 import com.example.ui.UiState
-import com.example.ui.components.CompactRowSkeleton
-import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.AppButton
+import com.example.ui.components.AppCard
+import com.example.ui.components.ButtonTone
+import com.example.ui.components.CategoryEmblem
+import com.example.ui.components.CountBadge
+import com.example.ui.components.CraftStreetArt
+import com.example.ui.components.EmptyState
 import com.example.ui.components.ErrorStateCard
-import com.example.ui.components.HeroSkeletonCard
-import com.example.ui.components.ListingCardSkeleton
-import com.example.ui.components.SellerAvatar
-import com.example.ui.components.categoryIcon
-import com.example.ui.theme.CreateAccent
-import com.example.ui.theme.CreateContainer
-import com.example.ui.theme.ExploreAccent
-import com.example.ui.theme.ExploreContainer
-import com.example.ui.theme.HomeAccent
-import com.example.ui.theme.HomeContainer
-import com.example.ui.theme.MessagesAccent
-import com.example.ui.theme.MessagesContainer
-import com.example.ui.theme.ProfileAccent
-import com.example.ui.theme.ProfileContainer
-import com.example.ui.theme.RatingGold
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.VibrantBluePrimary
-import java.util.Locale
+import com.example.ui.components.IconCircleButton
+import com.example.ui.components.PillTone
+import com.example.ui.components.RatingInline
+import com.example.ui.DirectoryHome
+import com.example.ui.components.BusinessCardCompact
+import com.example.ui.components.DirectoryAttribution
+import com.example.ui.components.SceneArt
+import com.example.ui.components.SceneIllustration
+import com.example.ui.components.SearchLauncher
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.ServiceCardCompact
+import com.example.ui.components.ServiceListingCard
+import com.example.ui.components.ServiceRowCard
+import com.example.ui.components.SkeletonBlock
+import com.example.ui.components.StatusBarScrim
+import com.example.ui.components.StatusPill
+import com.example.ui.components.UserAvatar
+import com.example.ui.components.countLabel
+import com.example.ui.components.currentHourOfDay
+import com.example.ui.components.firstNameOf
+import com.example.ui.components.greetingFor
+import com.example.ui.components.isRequestListing
+import com.example.ui.components.pressScale
+import com.example.ui.theme.ControlHeight
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.MediaRatio
+import com.example.ui.theme.Motion
+import com.example.ui.theme.Navy100
+import com.example.ui.theme.Navy800
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Space
+import com.example.ui.theme.Teal50
+import com.example.ui.theme.extended
+import kotlin.math.ln
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class ProviderSummary(
+    val ownerId: String,
+    val name: String,
+    val title: String,
+    val city: String,
+    val rating: UserRatingSummary?,
+    val listingCount: Int,
+    val topCategory: ServiceCategory
+)
+
+private data class HomeSections(
+    val categoryCounts: List<Pair<ServiceCategory, Int>>,
+    val recommended: List<ServiceListing>,
+    val recommendedByInterest: Boolean,
+    val requests: List<ServiceListing>,
+    val providers: List<ProviderSummary>,
+    val providersRated: Boolean,
+    val popular: List<ServiceListing>,
+    /** True when at least one popular listing's author has real reviews; the heading says so only then. */
+    val popularRated: Boolean,
+    val hasListingsFromOthers: Boolean
+)
+
+private fun ServiceListing.createdSeconds(): Long = createdAt?.seconds ?: 0L
+
+/** Everything on Home is derived from the live listings and ratings; nothing is invented. */
+private fun buildHomeSections(
+    all: List<ServiceListing>,
+    currentUserId: String,
+    profile: UserProfile,
+    ratings: Map<String, UserRatingSummary>
+): HomeSections {
+    val active = all.filter { it.resolvedListingStatus() == ListingStatus.ACTIVE }
+    val fromOthers = active.filter { it.ownerId != currentUserId }
+    val offers = fromOthers.filter { !it.isRequestListing() }
+    val requests = fromOthers.filter { it.isRequestListing() }.sortedByDescending { it.createdSeconds() }
+
+    val categoryCounts = ServiceCategory.entries
+        .map { category -> category to active.count { it.category == category.name } }
+        .sortedWith(compareByDescending<Pair<ServiceCategory, Int>> { it.second }.thenBy { it.first.ordinal })
+
+    val interests = profile.interestedCategories.toSet()
+    val city = profile.city.trim()
+    fun relevance(service: ServiceListing): Int {
+        var score = 0
+        if (service.category in interests) score += 2
+        // Same city or district (a Varna profile also counts "Варна — Приморски" listings).
+        if (city.isNotBlank() && BulgarianLocations.proximity(city, service.resolvedCities()) <= 1.0) score += 1
+        return score
+    }
+    val recommended = offers
+        .sortedWith(compareByDescending<ServiceListing> { relevance(it) }.thenByDescending { it.createdSeconds() })
+        .take(8)
+    val recommendedIds = recommended.map { it.id }.toSet()
+
+    fun popularity(service: ServiceListing): Double =
+        ratings[service.ownerId]?.let { it.averageRating * ln(1.0 + it.reviewCount) } ?: 0.0
+    val popular = offers
+        .filter { it.id !in recommendedIds }
+        .sortedWith(compareByDescending<ServiceListing> { popularity(it) }.thenByDescending { it.createdSeconds() })
+        .take(3)
+
+    val providers = offers
+        .groupBy { it.ownerId }
+        .filterKeys { it.isNotBlank() }
+        .map { (ownerId, listings) ->
+            val first = listings.first()
+            val topCategory = listings
+                .groupingBy { ServiceCategory.fromKey(it.category) }
+                .eachCount()
+                .maxByOrNull { it.value }?.key ?: ServiceCategory.OTHER
+            ProviderSummary(
+                ownerId = ownerId,
+                name = first.ownerName.ifBlank { "Специалист" },
+                title = first.ownerTitle.ifBlank { topCategory.displayName },
+                city = first.ownerCity.ifBlank { first.citiesDisplayText() },
+                rating = ratings[ownerId],
+                listingCount = listings.size,
+                topCategory = topCategory
+            )
+        }
+        .sortedWith(
+            compareByDescending<ProviderSummary> { (it.rating?.reviewCount ?: 0) > 0 }
+                .thenByDescending { it.rating?.averageRating ?: 0.0 }
+                .thenByDescending { it.rating?.reviewCount ?: 0 }
+                .thenByDescending { it.listingCount }
+        )
+        .take(8)
+
+    return HomeSections(
+        categoryCounts = categoryCounts,
+        recommended = recommended,
+        recommendedByInterest = recommended.any { relevance(it) > 0 },
+        requests = requests.take(4),
+        providers = providers,
+        providersRated = providers.any { (it.rating?.reviewCount ?: 0) > 0 },
+        popular = popular,
+        popularRated = popular.any { (ratings[it.ownerId]?.reviewCount ?: 0) > 0 },
+        hasListingsFromOthers = fromOthers.isNotEmpty()
+    )
+}
+
 @Composable
 fun HomeScreen(
     currentUserId: String,
@@ -120,10 +241,23 @@ fun HomeScreen(
     onNavigateToMyListings: () -> Unit = {},
     onNavigateToFavorites: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenSearch: () -> Unit = onNavigateToExplore,
+    onToggleFavorite: (String) -> Unit = {},
+    onOpenCategory: (ServiceCategory) -> Unit = { onNavigateToExplore() },
+    onOpenProviderProfile: (String) -> Unit = {},
+    /** A profession shortcut: an existing category plus a set of its existing subcategories. */
+    onOpenProfession: (ServiceCategory, Set<String>) -> Unit = { category, _ -> onOpenCategory(category) },
+    /** Businesses from the directory. Null while there is nothing to show, for example before it is published. */
+    businesses: DirectoryHome? = null,
+    onOpenBusiness: (String) -> Unit = {},
+    onOpenDirectory: () -> Unit = {}
 ) {
-    val firstName = profile.displayName.trim().substringBefore(" ").ifBlank { "Добре дошли" }
-    val userRole = UserRole.fromKey(profile.role)
+    val reduced = LocalReducedMotion.current
+    val firstName = firstNameOf(profile.displayName).ifBlank { "приятел" }
+    val greeting = remember { greetingFor(currentHourOfDay()) }
     val allOrders = (ordersState as? UiState.Success)?.data.orEmpty()
     val latestActiveOrder = remember(allOrders) {
         allOrders.firstOrNull {
@@ -131,672 +265,430 @@ fun HomeScreen(
             st == OrderStatus.PENDING || st == OrderStatus.IN_PROGRESS || st == OrderStatus.DELIVERED
         }
     }
+    val sections = remember(servicesState, ownerRatings, profile, currentUserId) {
+        (servicesState as? UiState.Success)?.data?.let { buildHomeSections(it, currentUserId, profile, ownerRatings) }
+    }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    // Sections fade in when data arrives and glide when one appears or disappears.
+    fun Modifier.appear(scope: LazyItemScope): Modifier = with(scope) {
+        if (reduced) {
+            this@appear
+        } else {
+            this@appear.animateItem(fadeInSpec = tween(Motion.STANDARD), fadeOutSpec = tween(Motion.FAST))
+        }
+    }
+
+    fun LazyListScope.businessesSection() {
+        if (businesses == null) return
+        item(key = "businesses") {
+            BusinessesSection(
+                home = businesses,
+                onOpenBusiness = onOpenBusiness,
+                onOpenDirectory = onOpenDirectory,
+                modifier = Modifier.appear(this)
+            )
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .widthIn(max = 720.dp)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .fillMaxSize()
+                .testTag("home_list"),
+            contentPadding = PaddingValues(top = statusTop, bottom = 28.dp)
         ) {
-            item {
-                if (servicesState is UiState.Loading && profile.displayName.isBlank()) {
-                    HeroSkeletonCard(modifier = Modifier.padding(horizontal = 16.dp))
-                } else {
-                    Card(
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        border = BorderStroke(1.dp, HomeAccent.copy(alpha = 0.22f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                    ) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Canvas(modifier = Modifier.matchParentSize()) {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(HomeAccent.copy(alpha = 0.10f), Color.Transparent),
-                                        center = Offset(size.width * 0.90f, size.height * 0.20f),
-                                        radius = size.width * 0.48f
-                                    ),
-                                    center = Offset(size.width * 0.90f, size.height * 0.20f),
-                                    radius = size.width * 0.48f
-                                )
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(ExploreAccent.copy(alpha = 0.08f), Color.Transparent),
-                                        center = Offset(size.width * 0.08f, size.height * 0.92f),
-                                        radius = size.width * 0.36f
-                                    ),
-                                    center = Offset(size.width * 0.08f, size.height * 0.92f),
-                                    radius = size.width * 0.36f
-                                )
-                            }
-                            BoxWithConstraints(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                            ) {
-                                val stackButtonBelow = maxWidth < 330.dp
-                                if (stackButtonBelow) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        WelcomeHeaderContent(
-                                            firstName = firstName,
-                                            city = profile.city,
-                                            roleDisplayName = userRole.displayName,
-                                            onNavigateToProfile = onNavigateToProfile
-                                        )
-                                        Button(
-                                            onClick = onNavigateToExplore,
-                                            shape = RoundedCornerShape(999.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = HomeAccent,
-                                                contentColor = Color.White
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("hero_explore_button")
-                                        ) {
-                                            Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Разгледай каталога", fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            WelcomeHeaderContent(
-                                                firstName = firstName,
-                                                city = profile.city,
-                                                roleDisplayName = userRole.displayName,
-                                                onNavigateToProfile = onNavigateToProfile
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Button(
-                                            onClick = onNavigateToExplore,
-                                            shape = RoundedCornerShape(999.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = HomeAccent,
-                                                contentColor = Color.White
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("hero_explore_button")
-                                        ) {
-                                            Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = "Каталог",
-                                                style = MaterialTheme.typography.labelLarge.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 13.sp
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            item(key = "header") {
+                HomeHeader(
+                    profile = profile,
+                    firstName = firstName,
+                    greeting = greeting,
+                    unreadNotificationsCount = unreadNotificationsCount,
+                    onOpenNotifications = onOpenNotifications,
+                    onOpenProfile = onNavigateToProfile
+                )
             }
-
-            item {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shadowElevation = 1.5.dp,
-                    border = BorderStroke(1.dp, HomeAccent.copy(alpha = 0.22f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onNavigateToExplore)
-                        .testTag("home_quick_search_bar")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(VibrantBluePrimary, CreateAccent))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Търсене на услуги, дейности и специалисти",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = ExploreContainer,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Tune,
-                                    contentDescription = "Отвори филтрите в каталога",
-                                    tint = ExploreAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+            item(key = "search") {
+                SearchLauncher(
+                    onClick = onOpenSearch,
+                    placeholder = "Какво търсите днес?",
+                    tag = "home_quick_search_bar",
+                    modifier = Modifier.padding(horizontal = Space.screen, vertical = 4.dp)
+                )
             }
-
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Бързи преки пътища",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        QuickActionTile(
-                            icon = Icons.Filled.AddCircleOutline,
-                            title = "Пусни нова обява",
-                            subtitle = "Услуга или заявка",
-                            accentColor = CreateAccent,
-                            containerTint = CreateContainer,
-                            onClick = onNavigateToCreate,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_quick_create")
-                        )
-                        QuickActionTile(
-                            icon = Icons.Filled.WorkOutline,
-                            title = "Мои активни обяви",
-                            subtitle = when (myServicesCount) {
-                                0 -> "Управление"
-                                1 -> "1 обява"
-                                else -> "$myServicesCount обяви"
-                            },
-                            accentColor = ProfileAccent,
-                            containerTint = ProfileContainer,
-                            onClick = onNavigateToMyListings,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_quick_my_services")
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        QuickActionTile(
-                            icon = Icons.AutoMirrored.Filled.Chat,
-                            title = "Съобщения",
-                            subtitle = when (unreadMessagesCount) {
-                                0 -> "Всички разговори"
-                                1 -> "1 непрочетено"
-                                else -> "$unreadMessagesCount непрочетени"
-                            },
-                            accentColor = MessagesAccent,
-                            containerTint = MessagesContainer,
-                            onClick = onNavigateToMessages,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_quick_messages")
-                        )
-                        QuickActionTile(
-                            icon = Icons.Filled.Favorite,
-                            title = "Любими",
-                            subtitle = when (favoriteIds.size) {
-                                0 -> "Запазени обяви"
-                                1 -> "1 запазена"
-                                else -> "${favoriteIds.size} запазени"
-                            },
-                            accentColor = RoseAccent,
-                            containerTint = RoseAccent.copy(alpha = 0.12f),
-                            onClick = onNavigateToFavorites,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_quick_favorites")
-                        )
-                    }
-                    Surface(
+            item(key = "quick") {
+                QuickAccessRow(
+                    myServicesCount = myServicesCount,
+                    favoritesCount = favoriteIds.size,
+                    pendingOrdersCount = pendingOrdersCount,
+                    unreadMessagesCount = unreadMessagesCount,
+                    onCreate = onNavigateToCreate,
+                    onMyListings = onNavigateToMyListings,
+                    onFavorites = onNavigateToFavorites,
+                    onOrders = onNavigateToOrders,
+                    onMessages = onNavigateToMessages,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+            if (latestActiveOrder != null) {
+                item(key = "active_order") {
+                    ActiveOrderCard(
+                        order = latestActiveOrder,
+                        currentUserId = currentUserId,
                         onClick = onNavigateToOrders,
-                        shape = RoundedCornerShape(16.dp),
-                        color = ExploreContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, ExploreAccent.copy(alpha = 0.25f)),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_quick_orders")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(ExploreAccent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ReceiptLong,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (latestActiveOrder != null) {
-                                        "Активна поръчка: ${OrderStatus.fromKey(latestActiveOrder.status).displayName}"
-                                    } else {
-                                        "Поръчки и заявки"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = ExploreAccent
-                                )
-                                val subtitle = if (latestActiveOrder != null) {
-                                    val isSeller = latestActiveOrder.sellerId == currentUserId
-                                    val peerName = if (isSeller) latestActiveOrder.buyerName else latestActiveOrder.sellerName
-                                    "${latestActiveOrder.serviceTitle} ($peerName)"
-                                } else if (pendingOrdersCount > 0) {
-                                    "Активни поръчки: $pendingOrdersCount"
-                                } else {
-                                    "История и статус на изпратени оферти"
-                                }
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Към поръчките",
-                                tint = ExploreAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                            .padding(start = Space.screen, end = Space.screen, top = 12.dp)
+                            .appear(this)
+                    )
                 }
             }
 
             when (servicesState) {
                 is UiState.Loading -> {
-                    item {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CompactRowSkeleton()
-                            ListingCardSkeleton()
-                        }
-                    }
+                    item(key = "loading") { HomeLoadingSections() }
                 }
 
                 is UiState.Error -> {
-                    item {
+                    item(key = "error") {
                         ErrorStateCard(
                             message = servicesState.message,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = Space.section)
                         )
                     }
                 }
 
                 is UiState.Success -> {
-                    val all = servicesState.data
-                    val urgentRequests = all.filter { ListingType.fromKey(it.listingType) == ListingType.REQUEST }.take(6)
-                    val topOffers = all.filter { ListingType.fromKey(it.listingType) == ListingType.OFFER }.take(6)
-
-                    if (all.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Filled.Handyman,
+                    val data = sections
+                    if (data == null || !data.hasListingsFromOthers) {
+                        item(key = "empty") {
+                            EmptyState(
                                 title = "Все още няма обяви",
-                                subtitle = "Публикувайте първата услуга или заявка в УслугиБГ.",
+                                subtitle = "Публикувайте първата услуга или заявка в УслугиБГ и клиентите ще ви открият тук.",
+                                art = { SceneIllustration(SceneArt.Listings, it) },
                                 actionLabel = "Публикувай обява",
                                 onAction = onNavigateToCreate,
-                                modifier = Modifier.padding(horizontal = 16.dp)
+                                actionTag = "home_empty_create",
+                                modifier = Modifier
+                                    .padding(top = Space.lg)
+                                    .appear(this)
                             )
                         }
+                        businessesSection()
                     } else {
-                        if (urgentRequests.isNotEmpty()) {
-                            item {
-                                ShowcaseHeader(
-                                    title = "Търсят се специалисти",
-                                    subtitle = "Актуални клиентски заявки",
-                                    accentColor = CreateAccent,
-                                    onSeeAll = { onOpenExploreWithType(ListingTypeFilter.REQUEST) }
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(urgentRequests, key = { "req_${it.id}" }) { service ->
-                                        HomeCompactCard(
-                                            service = service,
-                                            isFavorite = service.id in favoriteIds,
-                                            accentColor = CreateAccent,
-                                            containerColor = CreateContainer,
-                                            ownerRating = ownerRatings[service.ownerId],
-                                            onClick = { onServiceClick(service.id) }
-                                        )
+                        item(key = "categories") {
+                            CategoriesSection(
+                                categoryCounts = data.categoryCounts,
+                                onOpenCategory = onOpenCategory,
+                                onSeeAll = onNavigateToExplore,
+                                modifier = Modifier.appear(this)
+                            )
+                        }
+                        item(key = "professions") {
+                            ProfessionsSection(
+                                onOpenProfession = onOpenProfession,
+                                modifier = Modifier.appear(this)
+                            )
+                        }
+                        if (data.recommended.isNotEmpty()) {
+                            item(key = "recommended") {
+                                Column(modifier = Modifier.appear(this)) {
+                                    SectionHeader(
+                                        title = "Препоръчани за вас",
+                                        subtitle = if (data.recommendedByInterest) "Според интересите и града ви" else "Най-новите предложения",
+                                        actionLabel = "Виж всички",
+                                        onAction = { onOpenExploreWithType(ListingTypeFilter.OFFER) },
+                                        actionTag = "home_recommended_see_all",
+                                        modifier = Modifier.padding(start = Space.screen, end = 8.dp, top = Space.section, bottom = 12.dp)
+                                    )
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = Space.screen),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        items(data.recommended, key = { "rec_${it.id}" }) { service ->
+                                            ServiceCardCompact(
+                                                service = service,
+                                                isFavorite = service.id in favoriteIds,
+                                                onClick = { onServiceClick(service.id) },
+                                                onToggleFavorite = { onToggleFavorite(service.id) },
+                                                ownerRating = ownerRatings[service.ownerId],
+                                                tag = "home_compact_card_${service.id}",
+                                                modifier = Modifier.width(248.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-
-                        if (topOffers.isNotEmpty()) {
-                            item {
-                                ShowcaseHeader(
-                                    title = "Препоръчани услуги",
-                                    subtitle = "Майстори и специалисти",
-                                    accentColor = HomeAccent,
-                                    onSeeAll = { onOpenExploreWithType(ListingTypeFilter.OFFER) }
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(topOffers, key = { "offer_${it.id}" }) { service ->
-                                        HomeCompactCard(
-                                            service = service,
-                                            isFavorite = service.id in favoriteIds,
-                                            accentColor = HomeAccent,
-                                            containerColor = HomeContainer,
-                                            ownerRating = ownerRatings[service.ownerId],
-                                            onClick = { onServiceClick(service.id) }
-                                        )
+                        businessesSection()
+                        // The brand banner sits after the first row of real listings, so the
+                        // categories and recommendations are what people see first.
+                        item(key = "promo") {
+                            PromoBanner(
+                                onExplore = onNavigateToExplore,
+                                modifier = Modifier
+                                    .padding(start = Space.screen, end = Space.screen, top = Space.section)
+                                    .appear(this)
+                            )
+                        }
+                        if (data.requests.isNotEmpty()) {
+                            item(key = "requests") {
+                                Column(modifier = Modifier.appear(this)) {
+                                    SectionHeader(
+                                        title = "Търсят се специалисти",
+                                        subtitle = "Нови заявки от клиенти",
+                                        actionLabel = "Виж всички",
+                                        onAction = { onOpenExploreWithType(ListingTypeFilter.REQUEST) },
+                                        actionTag = "home_requests_see_all",
+                                        modifier = Modifier.padding(start = Space.screen, end = 8.dp, top = Space.section, bottom = 12.dp)
+                                    )
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = Space.screen),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        data.requests.forEach { service ->
+                                            ServiceRowCard(
+                                                service = service,
+                                                onClick = { onServiceClick(service.id) },
+                                                tag = "home_request_${service.id}"
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                        if (data.providers.isNotEmpty()) {
+                            item(key = "providers") {
+                                Column(modifier = Modifier.appear(this)) {
+                                    SectionHeader(
+                                        title = "Специалисти в УслугиБГ",
+                                        subtitle = if (data.providersRated) "С най-добри оценки от клиенти" else "Потребители с активни обяви",
+                                        modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = Space.section, bottom = 12.dp)
+                                    )
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = Space.screen),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        items(data.providers, key = { "pro_${it.ownerId}" }) { provider ->
+                                            ProviderCard(
+                                                provider = provider,
+                                                onClick = { onOpenProviderProfile(provider.ownerId) },
+                                                modifier = Modifier
+                                                    .width(196.dp)
+                                                    .testTag("home_provider_${provider.ownerId}")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (data.popular.isNotEmpty()) {
+                            item(key = "popular_header") {
+                                SectionHeader(
+                                    title = if (data.popularRated) "Популярни услуги" else "Още предложения",
+                                    subtitle = if (data.popularRated) "Изпълнители с високи оценки" else "Наскоро публикувани обяви",
+                                    actionLabel = "Виж всички",
+                                    onAction = onNavigateToExplore,
+                                    actionTag = "home_popular_see_all",
+                                    modifier = Modifier
+                                        .padding(start = Space.screen, end = 8.dp, top = Space.section, bottom = 12.dp)
+                                        .appear(this)
+                                )
+                            }
+                            items(data.popular, key = { "pop_${it.id}" }) { service ->
+                                ServiceListingCard(
+                                    service = service,
+                                    isFavorite = service.id in favoriteIds,
+                                    isOwnListing = service.ownerId == currentUserId,
+                                    onClick = { onServiceClick(service.id) },
+                                    onToggleFavorite = { onToggleFavorite(service.id) },
+                                    ownerRating = ownerRatings[service.ownerId],
+                                    modifier = Modifier
+                                        .padding(start = Space.screen, end = Space.screen, bottom = 12.dp)
+                                        .appear(this)
+                                )
+                            }
+                        }
+                        item(key = "offer_cta") {
+                            OfferServiceCta(
+                                onCreate = onNavigateToCreate,
+                                modifier = Modifier
+                                    .padding(start = Space.screen, end = Space.screen, top = Space.lg)
+                                    .appear(this)
+                            )
                         }
                     }
                 }
             }
         }
+        StatusBarScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Businesses from the directory, kept apart from people's listings and labelled as what they are. */
 @Composable
-private fun WelcomeHeaderContent(
-    firstName: String,
-    city: String,
-    roleDisplayName: String,
-    onNavigateToProfile: () -> Unit
+private fun BusinessesSection(
+    home: DirectoryHome,
+    onOpenBusiness: (String) -> Unit,
+    onOpenDirectory: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = "Здравей, $firstName",
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 19.sp
-            ),
-            color = MaterialTheme.colorScheme.onSurface
+    Column(modifier = modifier) {
+        SectionHeader(
+            title = when {
+                home.place.isBlank() || home.items.isEmpty() -> "Фирмен каталог"
+                home.inPlace -> "Фирми ${BulgarianLocations.inPlace(home.place)}"
+                else -> "Фирми около ${home.place}"
+            },
+            subtitle = if (home.items.isEmpty()) "Фирми по услуга и населено място" else "Публични записи и потвърдени профили",
+            actionLabel = if (home.items.isEmpty()) "Отвори" else "Към каталога",
+            onAction = onOpenDirectory,
+            actionTag = "home_businesses_see_all",
+            modifier = Modifier.padding(start = Space.screen, end = 8.dp, top = Space.section, bottom = 12.dp)
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (city.isNotBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.LocationOn,
-                        contentDescription = null,
-                        tint = HomeAccent,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = city,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Surface(
-                onClick = onNavigateToProfile,
-                shape = RoundedCornerShape(999.dp),
-                color = CreateContainer
+        if (home.items.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = Space.screen),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = null,
-                        tint = CreateAccent,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = roleDisplayName,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = CreateAccent
+                items(home.items, key = { "biz_${it.entry.id}" }) { item ->
+                    BusinessCardCompact(
+                        item = item,
+                        onClick = { onOpenBusiness(item.entry.id) },
+                        modifier = Modifier.width(216.dp)
                     )
                 }
             }
+            DirectoryAttribution(modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 10.dp))
         }
     }
 }
 
 @Composable
-private fun ShowcaseHeader(
-    title: String,
-    subtitle: String,
-    accentColor: Color,
-    onSeeAll: () -> Unit
+private fun HomeHeader(
+    profile: UserProfile,
+    firstName: String,
+    greeting: String,
+    unreadNotificationsCount: Int,
+    onOpenNotifications: () -> Unit,
+    onOpenProfile: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(start = Space.screen, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(onClickLabel = "Отвори профила") { onOpenProfile() }
+                .testTag("home_profile_avatar")
+        ) {
+            UserAvatar(name = profile.displayName, photoUrl = profile.photoUrl, size = 48.dp)
+        }
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                text = "$greeting,",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-        TextButton(onClick = onSeeAll) {
             Text(
-                text = "Към Каталога",
-                color = accentColor,
-                fontWeight = FontWeight.SemiBold
+                text = firstName,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
             )
-            Spacer(modifier = Modifier.width(3.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(15.dp)
-            )
+            if (profile.city.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.LocationOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = profile.city,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
+        IconCircleButton(
+            icon = Icons.Rounded.NotificationsNone,
+            contentDescription = if (unreadNotificationsCount > 0) {
+                "Известия, $unreadNotificationsCount непрочетени"
+            } else {
+                "Известия"
+            },
+            onClick = onOpenNotifications,
+            badgeCount = unreadNotificationsCount,
+            modifier = Modifier.testTag("topbar_notifications_btn")
+        )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Navy banner with the evening craft street; the one moment of brand colour on Home. */
 @Composable
-private fun HomeCompactCard(
-    service: ServiceListing,
-    isFavorite: Boolean,
-    accentColor: Color,
-    containerColor: Color,
-    ownerRating: UserRatingSummary?,
-    onClick: () -> Unit
-) {
-    val category = ServiceCategory.fromKey(service.category)
-    val categoryLabel = category.displayName
-    val subLabels = service.resolvedSubcategories().filter { it != categoryLabel }
-    val isRequest = ListingType.fromKey(service.listingType) == ListingType.REQUEST
-
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
-        modifier = Modifier
-            .width(268.dp)
-            .testTag("home_compact_card_${service.id}")
+private fun PromoBanner(onExplore: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(Radius.lg),
+        color = Navy800,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = containerColor
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = categoryIcon(category),
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = categoryLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = accentColor
-                    )
-                }
-            }
-
-            if (subLabels.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    subLabels.forEach { sub ->
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Text(
-                text = service.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val artWidth = if (maxWidth < 340.dp) 112.dp else 148.dp
+            CraftStreetArt(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 6.dp)
+                    .width(artWidth)
+                    .height(artWidth * 0.84f)
             )
-
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = accentColor.copy(alpha = 0.12f)
+            Column(
+                modifier = Modifier
+                    .padding(start = 20.dp, top = 20.dp, bottom = 20.dp, end = artWidth - 8.dp)
             ) {
                 Text(
-                    text = if (isRequest) {
-                        "Бюджет: ${service.formatPriceFull()}"
-                    } else {
-                        service.formatPriceFull()
-                    },
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = accentColor,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    text = "Майстор за всяка задача",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White
                 )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SellerAvatar(name = service.ownerName, sizeDp = 28, accentColor = accentColor)
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = service.ownerName,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (ownerRating != null && ownerRating.reviewCount > 0) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = RatingGold,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.1f", ownerRating.averageRating),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                            )
-                        }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Сравнете цени, срокове и отзиви на специалисти от цяла България.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Navy100
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                val interaction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = onExplore,
+                    shape = RoundedCornerShape(Radius.sm),
+                    color = Color.White,
+                    contentColor = Navy800,
+                    interactionSource = interaction,
+                    modifier = Modifier
+                        .heightIn(min = ControlHeight.medium)
+                        .pressScale(interaction)
+                        .testTag("hero_explore_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Разгледай услугите", style = MaterialTheme.typography.labelLarge)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
-                    Text(
-                        text = "${service.citiesDisplayText()}, ${formatDaysFull(service.basicDays)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (isFavorite) {
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = "Запазена в любими",
-                        tint = RoseAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
         }
@@ -804,60 +696,500 @@ private fun HomeCompactCard(
 }
 
 @Composable
-private fun QuickActionTile(
+private fun QuickAccessRow(
+    myServicesCount: Int,
+    favoritesCount: Int,
+    pendingOrdersCount: Int,
+    unreadMessagesCount: Int,
+    onCreate: () -> Unit,
+    onMyListings: () -> Unit,
+    onFavorites: () -> Unit,
+    onOrders: () -> Unit,
+    onMessages: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = Space.screen),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            QuickChip(
+                icon = Icons.Rounded.AddCircleOutline,
+                label = "Публикувай",
+                onClick = onCreate,
+                emphasized = true,
+                modifier = Modifier.testTag("home_quick_create")
+            )
+        }
+        item {
+            QuickChip(
+                icon = Icons.Rounded.WorkOutline,
+                label = "Мои обяви",
+                count = myServicesCount,
+                onClick = onMyListings,
+                modifier = Modifier.testTag("home_quick_my_services")
+            )
+        }
+        item {
+            QuickChip(
+                icon = Icons.Rounded.FavoriteBorder,
+                label = "Любими",
+                count = favoritesCount,
+                onClick = onFavorites,
+                modifier = Modifier.testTag("home_quick_favorites")
+            )
+        }
+        item {
+            QuickChip(
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                label = "Поръчки",
+                badge = pendingOrdersCount,
+                onClick = onOrders,
+                modifier = Modifier.testTag("home_quick_orders")
+            )
+        }
+        item {
+            QuickChip(
+                icon = Icons.Rounded.ChatBubbleOutline,
+                label = "Съобщения",
+                badge = unreadMessagesCount,
+                onClick = onMessages,
+                modifier = Modifier.testTag("home_quick_messages")
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickChip(
     icon: ImageVector,
-    title: String,
-    subtitle: String,
-    accentColor: Color,
-    containerTint: Color,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    count: Int? = null,
+    badge: Int = 0,
+    emphasized: Boolean = false
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val description = buildString {
+        append(label)
+        if (count != null) append(", $count")
+        if (badge > 0) append(", $badge нови")
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.pill),
+        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = if (emphasized) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = if (emphasized) null else BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        interactionSource = interaction,
+        modifier = modifier
+            .heightIn(min = ControlHeight.medium)
+            .pressScale(interaction)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = if (badge > 0) 8.dp else 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            if (count != null && count > 0) {
+                Text(
+                    text = " · $count",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (badge > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+                CountBadge(count = badge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveOrderCard(
+    order: Order,
+    currentUserId: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+    val status = OrderStatus.fromKey(order.status)
+    val isSeller = order.sellerId == currentUserId
+    val peerName = if (isSeller) order.buyerName else order.sellerName
+    AppCard(onClick = onClick, modifier = modifier.fillMaxWidth().testTag("home_active_order_card")) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(containerTint),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = icon,
+                    Icons.AutoMirrored.Rounded.ReceiptLong,
                     contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isSeller) "Активна поръчка от клиент" else "Вашата активна поръчка",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = order.serviceTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusPill(text = status.displayName, tone = orderStatusTone(status), compact = true)
+                    if (peerName.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = peerName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = "Към поръчките",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Shared mapping so order status reads the same everywhere. */
+fun orderStatusTone(status: OrderStatus): PillTone = when (status) {
+    OrderStatus.PENDING -> PillTone.Warning
+    OrderStatus.IN_PROGRESS -> PillTone.Primary
+    OrderStatus.DELIVERED -> PillTone.Request
+    OrderStatus.COMPLETED -> PillTone.Success
+    OrderStatus.CANCELLED -> PillTone.Danger
+}
+
+@Composable
+private fun CategoriesSection(
+    categoryCounts: List<Pair<ServiceCategory, Int>>,
+    onOpenCategory: (ServiceCategory) -> Unit,
+    onSeeAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        SectionHeader(
+            title = "Популярни категории",
+            actionLabel = "Всички",
+            onAction = onSeeAll,
+            actionTag = "home_categories_see_all",
+            modifier = Modifier.padding(start = Space.screen, end = 8.dp, top = Space.section, bottom = 12.dp)
+        )
+        // Two rows that scroll sideways: all 16 categories stay one swipe away, the busiest first,
+        // and every tile is the same size whatever the length of its name.
+        val columns = remember(categoryCounts) { categoryCounts.chunked(2) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = Space.screen)
+                .testTag("home_categories_row"),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            columns.forEach { pair ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { (category, count) ->
+                        CategoryTile(
+                            category = category,
+                            count = count,
+                            onClick = { onOpenCategory(category) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryTile(
+    category: ServiceCategory,
+    count: Int,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.md),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        interactionSource = interaction,
+        modifier = Modifier
+            .width(180.dp)
+            .pressScale(interaction, 0.96f)
+            .testTag("home_category_${category.name}")
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${category.displayName}, ${countLabel(count, "обява", "обяви")}"
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 64.dp)
+                .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CategoryEmblem(category = category, modifier = Modifier.size(44.dp))
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = category.shortName,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (count > 0) countLabel(count, "обява", "обяви") else "Няма обяви",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shortcuts for common professions. Each one opens search with an existing category and a set
+ * of its existing subcategories selected, exactly as the profession chips in search do.
+ */
+@Composable
+private fun ProfessionsSection(
+    onOpenProfession: (ServiceCategory, Set<String>) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        SectionHeader(
+            title = "Професии",
+            subtitle = "Бърз избор на специалист",
+            modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = Space.section, bottom = 12.dp)
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Space.screen),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.testTag("home_profession_row")
+        ) {
+            items(ProfessionShortcuts.all, key = { "home_profession_${it.id}" }) { shortcut ->
+                ProfessionChip(
+                    label = shortcut.label,
+                    category = shortcut.category,
+                    onClick = { onOpenProfession(shortcut.category, shortcut.subcategories) },
+                    modifier = Modifier.testTag("home_profession_${shortcut.id}")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfessionChip(
+    label: String,
+    category: ServiceCategory,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.pill),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        interactionSource = interaction,
+        modifier = modifier
+            .heightIn(min = ControlHeight.medium)
+            .pressScale(interaction)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CategoryEmblem(category = category, modifier = Modifier.size(32.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ProviderCard(
+    provider: ProviderSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppCard(onClick = onClick, modifier = modifier) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                UserAvatar(name = provider.name, size = 52.dp)
+                Spacer(modifier = Modifier.weight(1f))
+                CategoryEmblem(category = provider.topCategory, modifier = Modifier.size(32.dp))
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface
+                text = provider.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.5.sp
-                ),
-                color = accentColor,
-                fontWeight = FontWeight.SemiBold
+                text = provider.title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            RatingInline(
+                average = provider.rating?.averageRating ?: 0.0,
+                count = provider.rating?.reviewCount ?: 0
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = provider.city,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = countLabel(provider.listingCount, "обява", "обяви"),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfferServiceCta(onCreate: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(Radius.lg),
+        color = Teal50,
+        border = BorderStroke(1.dp, MaterialTheme.extended.requestContainer),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SceneIllustration(SceneArt.Toolbox, Modifier.size(76.dp))
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Предлагате услуга?", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Публикувайте обява и получавайте запитвания от клиенти.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                AppButton(
+                    text = "Публикувай обява",
+                    onClick = onCreate,
+                    tone = ButtonTone.Secondary,
+                    height = ControlHeight.medium,
+                    modifier = Modifier.testTag("home_bottom_create_cta")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeLoadingSections() {
+    Column(modifier = Modifier.padding(top = Space.section)) {
+        SkeletonBlock(
+            modifier = Modifier
+                .padding(horizontal = Space.screen)
+                .width(180.dp)
+                .height(20.dp)
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = Space.screen),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            repeat(3) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(2) {
+                        SkeletonBlock(
+                            modifier = Modifier
+                                .width(180.dp)
+                                .height(64.dp),
+                            shape = RoundedCornerShape(Radius.md)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(Space.section))
+        SkeletonBlock(
+            modifier = Modifier
+                .padding(horizontal = Space.screen)
+                .width(200.dp)
+                .height(20.dp)
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = Space.screen),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            repeat(2) {
+                Column(modifier = Modifier.width(248.dp)) {
+                    SkeletonBlock(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(MediaRatio.COVER),
+                        shape = RoundedCornerShape(Radius.lg)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeletonBlock(modifier = Modifier.fillMaxWidth(0.8f).height(14.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SkeletonBlock(modifier = Modifier.fillMaxWidth(0.4f).height(14.dp))
+                }
+            }
         }
     }
 }

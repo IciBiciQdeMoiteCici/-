@@ -6,6 +6,52 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Whether this person has started to delete their account. Their profile is gone by then, and nobody
+    // can take the note back. From then on they can only delete: every rule that lets a person write
+    // something new asks this, also because of a second phone, where the old sign-in works for up to an hour
+    // after the deletion. Only an entry as a moderator is not touched by it; the owner of the app removes it.
+    // Orders of people who left carry the ID "deleted", which belongs to nobody.
+    function isLeaving(userId) {
+      return userId == 'deleted' || exists(/databases/$(database)/documents/account_deletions/$(userId));
+    }
+
+    function isBlockedBy(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/blocked/$(request.auth.uid));
+    }
+
+    // The app's IDs have 20 letters and digits. The IDs of reports and of the moderators' log contain them, and
+    // so do the addresses of the app's pages. So nobody can publish something that cannot be opened, reported
+    // or removed.
+    function isPlainId(id) {
+      return id.matches('^[A-Za-z0-9_-]{1,100}$');
+    }
+
+    // Other people's phones read what is saved here. One number where a text belongs is enough to break a whole
+    // list in older versions of the app, and an endless text slows every phone down. The app's own limits are
+    // the same or lower.
+    function isText(value, limit) {
+      return value is string && value.size() <= limit;
+    }
+
+    // Whether a list holds only texts. The rules have no loops, so the list is joined to one text and split
+    // again: whatever was not a text is not found among the parts. The "x" keeps empty texts at the end.
+    // Only a text with exactly this separator in it is refused, and nobody writes that by chance.
+    function isTextList(list, limit) {
+      let joined = list.join('<~next~>');
+      return joined.size() <= limit && list.hasOnly((joined + '<~next~>x').split('<~next~>'));
+    }
+
+    // The same for pictures, which are much longer texts. There are at most four.
+    function isPictureList(list) {
+      let four = list.concat(['', '', '', '']);
+      return four[0] is string && four[1] is string && four[2] is string && four[3] is string;
+    }
+
+    // The other one of the two people in a chat.
+    function otherOf(participantUids) {
+      return participantUids[0] == request.auth.uid ? participantUids[1] : participantUids[0];
+    }
+
     match /users/{userId} {
       allow get, list: if request.auth != null && request.auth.uid == userId;
 
@@ -30,7 +76,8 @@ service cloud.firestore {
                   'portfolioImages', 'onboardingCompleted', 'photoUrl',
                   'createdAt', 'updatedAt'
                 ]) &&
-                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                !isLeaving(userId)
               )
             : (
                 request.resource.data.createdAt == resource.data.createdAt &&
@@ -54,7 +101,8 @@ service cloud.firestore {
           request.resource.data.keys().hasAll(['serviceId', 'createdAt']) &&
           request.resource.data.keys().hasOnly(['serviceId', 'createdAt']) &&
           request.resource.data.createdAt is timestamp &&
-          exists(/databases/$(database)/documents/services/$(serviceId));
+          exists(/databases/$(database)/documents/services/$(serviceId)) &&
+          !isLeaving(userId);
         allow update: if false;
         allow delete: if request.auth != null && request.auth.uid == userId;
       }
@@ -70,7 +118,8 @@ service cloud.firestore {
           request.resource.data.updatedAt is timestamp &&
           request.resource.data.updatedAt <= request.time &&
           request.resource.data.keys().hasAll(['token', 'platform', 'updatedAt']) &&
-          request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt']);
+          request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt']) &&
+          !isLeaving(userId);
       }
 
       match /notifications/{notifId} {
@@ -90,6 +139,11 @@ service cloud.firestore {
           request.resource.data.body.size() <= 400 &&
           request.resource.data.read == false &&
           request.resource.data.targetType in ['chat', 'service', 'orders', 'user', 'notifications'] &&
+          isText(request.resource.data.get('peerName', ''), 60) &&
+          isText(request.resource.data.get('serviceTitle', ''), 120) &&
+          // Added up, so all four must be texts. They open a page of the app.
+          (request.resource.data.get('targetId', '') + request.resource.data.get('peerId', '') +
+            request.resource.data.get('serviceId', '') + request.resource.data.get('userId', '')).matches('^[A-Za-z0-9_-]{0,480}$') &&
           request.resource.data.createdAt is timestamp &&
           request.resource.data.createdAt <= request.time &&
           request.resource.data.keys().hasAll([
@@ -98,12 +152,52 @@ service cloud.firestore {
           request.resource.data.keys().hasOnly([
             'recipientUid', 'senderId', 'senderName', 'type', 'title', 'body', 'read',
             'targetType', 'targetId', 'peerId', 'peerName', 'serviceId', 'serviceTitle', 'userId', 'createdAt'
-          ]);
+          ]) &&
+          !isLeaving(request.auth.uid) &&
+          // One that arrives after the inbox was deleted would stay for ever.
+          !isLeaving(userId) &&
+          !isBlockedBy(userId);
         allow update: if request.auth != null &&
           request.auth.uid == userId &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
           request.resource.data.read is bool;
+        // People who delete their account take back the notifications they caused.
+        allow list, delete: if request.auth != null &&
+          resource.data.senderId == request.auth.uid && isLeaving(request.auth.uid);
       }
+
+      // Whom this person has blocked: only the technical ID and the time. The other one is never told.
+      match /blocked/{otherId} {
+        allow get, list, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null &&
+          request.auth.uid == userId &&
+          otherId != userId &&
+          request.resource.data.keys().hasOnly(['createdAt']) &&
+          request.resource.data.createdAt == request.time &&
+          !isLeaving(userId);
+      }
+
+      // Which version of the terms this person has accepted, and when. It goes only with the account.
+      match /consents/{version} {
+        allow get, list: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null &&
+          request.auth.uid == userId &&
+          version.matches('^[a-z0-9-]{1,40}$') &&
+          request.resource.data.keys().hasOnly(['acceptedAt']) &&
+          request.resource.data.acceptedAt == request.time &&
+          !isLeaving(userId);
+        allow update: if false;
+        allow delete: if request.auth != null && request.auth.uid == userId && isLeaving(userId);
+      }
+    }
+
+    // The parts of a profile that are not checked one by one below.
+    function isReadableProfile(data) {
+      return isTextList([
+          data.get('headline', ''), data.get('bio', ''), data.get('phone', ''),
+          data.get('portfolioDescription', ''), data.get('photoUrl', '')
+        ].concat(data.get('skills', [])).concat(data.get('interestedCategories', [])).concat(data.get('customServices', [])), 20000) &&
+        isPictureList(data.get('portfolioImages', []));
     }
 
     match /publicProfiles/{userId} {
@@ -120,6 +214,7 @@ service cloud.firestore {
         (!('portfolioImages' in request.resource.data) || (request.resource.data.portfolioImages is list && request.resource.data.portfolioImages.size() <= 4)) &&
         (!('onboardingCompleted' in request.resource.data) || request.resource.data.onboardingCompleted is bool) &&
         request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        isReadableProfile(request.resource.data) &&
         (
           resource == null
             ? (
@@ -131,7 +226,8 @@ service cloud.firestore {
                   'portfolioImages', 'onboardingCompleted', 'photoUrl',
                   'createdAt', 'updatedAt'
                 ]) &&
-                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+                request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                !isLeaving(userId)
               )
             : (
                 request.resource.data.createdAt == resource.data.createdAt &&
@@ -148,12 +244,29 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
+    // The parts of a listing that are not checked one by one below. Everybody's list of listings shows them.
+    function isReadableListing(data) {
+      return isTextList([
+          data.get('ownerTitle', ''), data.get('customCategory', ''), data.basicTitle, data.basicDesc,
+          data.standardTitle, data.standardDesc, data.premiumTitle, data.premiumDesc
+        ].concat(data.get('ownerCities', [])).concat(data.get('subcategories', [])).concat(data.tags), 20000) &&
+        isPictureList(data.get('galleryImages', []));
+    }
+
     match /services/{serviceId} {
-      allow get: if request.auth != null && (resource == null || resource.data.active == true || resource.data.ownerId == request.auth.uid);
-      allow list: if request.auth != null && (resource.data.active == true || resource.data.ownerId == request.auth.uid);
+      allow get: if request.auth != null && (
+        resource == null || resource.data.active == true || resource.data.ownerId == request.auth.uid ||
+        (resource.data.hiddenByModerator == true && isModerator())
+      );
+      allow list: if request.auth != null && (
+        resource.data.active == true || resource.data.ownerId == request.auth.uid ||
+        (resource.data.hiddenByModerator == true && isModerator())
+      );
 
       allow create, update: if request.auth != null &&
         request.resource.data.ownerId == request.auth.uid &&
+        // Asked first: for somebody who is leaving, the long list below is not counted any more.
+        !isLeaving(request.auth.uid) &&
         request.resource.data.ownerName is string && request.resource.data.ownerName.size() >= 2 && request.resource.data.ownerName.size() <= 60 &&
         request.resource.data.ownerCity is string && request.resource.data.ownerCity.size() >= 1 && request.resource.data.ownerCity.size() <= 160 &&
         (!('ownerCities' in request.resource.data) || (request.resource.data.ownerCities is list && request.resource.data.ownerCities.size() <= 20)) &&
@@ -181,9 +294,11 @@ service cloud.firestore {
         request.resource.data.premiumDays is int && request.resource.data.premiumDays >= 0 && request.resource.data.premiumDays <= 365 &&
         request.resource.data.active is bool &&
         request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        isReadableListing(request.resource.data) &&
         (
           resource == null
             ? (
+                isPlainId(serviceId) &&
                 request.resource.data.active == true &&
                 request.resource.data.keys().hasAll([
                   'ownerId', 'ownerName', 'ownerCity', 'title', 'category', 'description', 'tags',
@@ -204,6 +319,7 @@ service cloud.firestore {
               )
             : (
                 resource.data.ownerId == request.auth.uid &&
+                resource.data.get('hiddenByModerator', false) == false &&
                 request.resource.data.createdAt == resource.data.createdAt &&
                 request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                   'ownerName', 'ownerTitle', 'ownerCity', 'ownerCities', 'ownerPhone', 'title', 'listingType', 'category',
@@ -216,6 +332,15 @@ service cloud.firestore {
               )
         );
 
+      // Moderators hide a listing and show it again. While it is hidden, its owner can only delete it.
+      allow update: if request.auth != null && moderatesListing(serviceId);
+
+      // People who delete their account take their listings down before the reviews under them go.
+      allow update: if request.auth != null && resource.data.ownerId == request.auth.uid &&
+        request.resource.data.active == false &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) &&
+        isLeaving(request.auth.uid);
+
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
       match /reviews/{reviewId} {
@@ -223,17 +348,53 @@ service cloud.firestore {
         allow list: if request.auth != null && resource.data.rating >= 1;
 
         allow create: if request.auth != null &&
+          isPlainId(reviewId) &&
           request.resource.data.authorId == request.auth.uid &&
           request.resource.data.keys().hasAll(['authorId', 'authorName', 'rating', 'comment', 'createdAt']) &&
           request.resource.data.keys().hasOnly(['authorId', 'authorName', 'rating', 'comment', 'createdAt']) &&
           request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+          isText(request.resource.data.authorName, 60) &&
           request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5 &&
           request.resource.data.comment is string && request.resource.data.comment.size() >= 2 && request.resource.data.comment.size() <= 600 &&
-          exists(/databases/$(database)/documents/services/$(serviceId));
+          exists(/databases/$(database)/documents/services/$(serviceId)) &&
+          !isLeaving(request.auth.uid);
 
         allow update: if false;
-        allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
+        allow delete: if request.auth != null && (
+          resource.data.authorId == request.auth.uid ||
+          // People who delete their account take the reviews under their listings along, but never while the
+          // listing is public. Otherwise they could remove the bad ones and carry on.
+          (isLeaving(request.auth.uid) && isOwnAndDown(serviceId)) ||
+          removesReview('SERVICE_REVIEW', reviewId, listingOwner(serviceId))
+        );
       }
+    }
+
+    // A person who deletes their account takes their name, ID and text out of an order and closes it if it
+    // is not finished. Everything else stays for the other person.
+    function leavesOrder() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let changed = after.diff(before).affectedKeys();
+      let sells = before.sellerId == request.auth.uid;
+      return request.auth.uid in before.participantUids && !('deleted' in before.participantUids) &&
+        isLeaving(request.auth.uid) ? (
+          (
+            sells
+              ? (
+                  changed.hasOnly(['sellerId', 'sellerName', 'participantUids', 'status', 'updatedAt']) &&
+                  after.sellerId == 'deleted' && after.sellerName == 'Изтрит потребител'
+                )
+              : (
+                  changed.hasOnly(['buyerId', 'buyerName', 'requirements', 'participantUids', 'status', 'updatedAt']) &&
+                  after.buyerId == 'deleted' && after.buyerName == 'Изтрит потребител' &&
+                  after.requirements == 'Изтрито заедно с акаунта.'
+                )
+          ) &&
+          after.participantUids == before.participantUids.removeAll([request.auth.uid]).concat(['deleted']) &&
+          after.status == (before.status == 'COMPLETED' ? 'COMPLETED' : 'CANCELLED') &&
+          after.updatedAt == request.time
+        ) : false;
     }
 
     match /orders/{orderId} {
@@ -249,6 +410,7 @@ service cloud.firestore {
         request.resource.data.status in ['PENDING', 'IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'CANCELLED'] &&
         request.resource.data.reviewed is bool &&
         request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        !isLeaving(request.auth.uid) &&
         (
           resource == null
             ? (
@@ -268,8 +430,13 @@ service cloud.firestore {
                   'participantUids', 'packageTier', 'priceBgn', 'deliveryDays', 'requirements',
                   'status', 'reviewed', 'createdAt', 'updatedAt'
                 ]) &&
+                isPlainId(request.resource.data.serviceId) && isText(request.resource.data.serviceTitle, 120) &&
+                isPlainId(request.resource.data.sellerId) && isText(request.resource.data.sellerName, 60) &&
+                isText(request.resource.data.buyerName, 60) &&
                 request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
-                exists(/databases/$(database)/documents/services/$(request.resource.data.serviceId))
+                exists(/databases/$(database)/documents/services/$(request.resource.data.serviceId)) &&
+                !isLeaving(request.resource.data.sellerId) &&
+                !isBlockedBy(request.resource.data.sellerId)
               )
             : (
                 request.auth.uid in resource.data.participantUids &&
@@ -300,7 +467,26 @@ service cloud.firestore {
               )
         );
 
-      allow delete: if false;
+      allow update: if request.auth != null && leavesOrder();
+
+      // Both people have left, so nobody needs the order any more.
+      allow delete: if request.auth != null &&
+        request.auth.uid in resource.data.participantUids && 'deleted' in resource.data.participantUids &&
+        isLeaving(request.auth.uid);
+    }
+
+    // What both people in a chat see of it. All of it is about these two only.
+    function isReadableChat(data, people) {
+      return isText(data.serviceTitle, 120) && isText(data.lastMessage, 1000) && data.lastMessage.size() >= 1 &&
+        isText(data.get('lastSenderId', ''), 128) &&
+        data.participantNames.keys().hasOnly(people) && isTextList(data.participantNames.values(), 200) &&
+        isAboutThem(data, people) && data.get('completionConfirmedBy', []).size() <= 2;
+    }
+
+    // Who has read the last message, and who was asked for a review.
+    function isAboutThem(data, people) {
+      return data.get('readByUids', []).hasOnly(people) && data.get('readByUids', []).size() <= 2 &&
+        data.get('completionRatedByUids', []).hasOnly(people) && data.get('completionRatedByUids', []).size() <= 2;
     }
 
     match /threads/{threadId} {
@@ -310,6 +496,10 @@ service cloud.firestore {
       allow create: if request.auth != null &&
         request.auth.uid in request.resource.data.participantUids &&
         request.resource.data.participantUids is list && request.resource.data.participantUids.size() == 2 &&
+        // The ID is made of the IDs of both people, in order. So nobody can take the place of a chat between
+        // two others before they start it.
+        request.resource.data.participantUids[0] < request.resource.data.participantUids[1] &&
+        threadId == request.resource.data.participantUids[0] + '_' + request.resource.data.participantUids[1] &&
         request.resource.data.keys().hasAll(['participantUids', 'participantNames', 'serviceTitle', 'lastMessage', 'createdAt', 'updatedAt']) &&
         request.resource.data.keys().hasOnly([
           'participantUids', 'participantNames', 'serviceTitle', 'lastMessage', 'lastSenderId',
@@ -317,39 +507,48 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         (!('completionRequestedBy' in request.resource.data) || (request.resource.data.completionRequestedBy is string && request.resource.data.completionRequestedBy.size() <= 128)) &&
-        (!('completionConfirmedBy' in request.resource.data) || (request.resource.data.completionConfirmedBy is list && request.resource.data.completionConfirmedBy.size() <= 2)) &&
-        (!('completionRatedByUids' in request.resource.data) || (request.resource.data.completionRatedByUids is list && request.resource.data.completionRatedByUids.size() <= 2)) &&
+        (!('completionConfirmedBy' in request.resource.data) || (request.resource.data.completionConfirmedBy is list && request.resource.data.completionConfirmedBy.hasOnly([request.auth.uid]))) &&
         request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
         request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
-        request.resource.data.lastMessage is string && request.resource.data.lastMessage.size() >= 1 && request.resource.data.lastMessage.size() <= 1000;
+        isReadableChat(request.resource.data, request.resource.data.participantUids) &&
+        !isLeaving(request.auth.uid) &&
+        !isLeaving(otherOf(request.resource.data.participantUids)) &&
+        !isBlockedBy(otherOf(request.resource.data.participantUids));
 
       allow update: if request.auth != null &&
         request.auth.uid in resource.data.participantUids &&
         request.resource.data.participantUids == resource.data.participantUids &&
         request.resource.data.createdAt == resource.data.createdAt &&
         (!('completionRequestedBy' in request.resource.data) || (request.resource.data.completionRequestedBy is string && request.resource.data.completionRequestedBy.size() <= 128)) &&
-        (!('completionConfirmedBy' in request.resource.data) || (request.resource.data.completionConfirmedBy is list && request.resource.data.completionConfirmedBy.size() <= 2)) &&
-        (!('completionRatedByUids' in request.resource.data) || (request.resource.data.completionRatedByUids is list && request.resource.data.completionRatedByUids.size() <= 2)) &&
+        (!('completionConfirmedBy' in request.resource.data) || (request.resource.data.completionConfirmedBy is list && request.resource.data.completionConfirmedBy.size() <= 2 && request.resource.data.completionConfirmedBy.toSet().difference(resource.data.get('completionConfirmedBy', []).toSet()).hasOnly([request.auth.uid]))) &&
         (
           (
             request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'participantNames', 'serviceTitle', 'lastMessage', 'lastSenderId', 'readByUids',
               'completionRequestedBy', 'completionConfirmedBy', 'completionRatedByUids', 'updatedAt'
-            ])
+            ]) &&
+            isReadableChat(request.resource.data, resource.data.participantUids) &&
+            !isLeaving(request.auth.uid) &&
+            !isBlockedBy(otherOf(resource.data.participantUids))
           ) || (
+            // Only who has read it and who has rated. Also somebody who is blocked can do this.
             request.resource.data.updatedAt == resource.data.updatedAt &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByUids', 'completionRatedByUids'])
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByUids', 'completionRatedByUids']) &&
+            isAboutThem(request.resource.data, resource.data.participantUids)
           )
         );
 
-      allow delete: if false;
+      // Only people who delete their account can delete a chat, with everything in it.
+      allow delete: if request.auth != null &&
+        request.auth.uid in resource.data.participantUids && isLeaving(request.auth.uid);
 
       match /messages/{messageId} {
         allow get: if request.auth != null && request.auth.uid in resource.data.participantUids;
         allow list: if request.auth != null && request.auth.uid in resource.data.participantUids;
 
         allow create: if request.auth != null &&
+          isPlainId(messageId) &&
           request.resource.data.senderId == request.auth.uid &&
           request.auth.uid in request.resource.data.participantUids &&
           request.resource.data.participantUids is list && request.resource.data.participantUids.size() == 2 &&
@@ -357,10 +556,16 @@ service cloud.firestore {
           request.resource.data.keys().hasOnly(['senderId', 'senderName', 'participantUids', 'text', 'createdAt']) &&
           request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
           request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000 &&
+          isText(request.resource.data.senderName, 60) &&
           exists(/databases/$(database)/documents/threads/$(threadId)) &&
-          request.auth.uid in get(/databases/$(database)/documents/threads/$(threadId)).data.participantUids;
+          request.auth.uid in get(/databases/$(database)/documents/threads/$(threadId)).data.participantUids &&
+          request.resource.data.participantUids.hasAll(get(/databases/$(database)/documents/threads/$(threadId)).data.participantUids) &&
+          !isLeaving(request.auth.uid) &&
+          !isBlockedBy(otherOf(get(/databases/$(database)/documents/threads/$(threadId)).data.participantUids));
 
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if request.auth != null &&
+          request.auth.uid in resource.data.participantUids && isLeaving(request.auth.uid);
       }
     }
 
@@ -397,6 +602,7 @@ service cloud.firestore {
         request.resource.data.comment.size() <= 600 &&
         request.resource.data.updatedAt is timestamp &&
         request.resource.data.updatedAt <= request.time &&
+        !isLeaving(request.auth.uid) &&
         (
           resource == null
             ? (
@@ -419,7 +625,634 @@ service cloud.firestore {
               )
         );
 
-      allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
+      allow delete: if request.auth != null && (
+        resource.data.authorId == request.auth.uid ||
+        // People who delete their account take the reviews about them along.
+        (resource.data.targetUserId == request.auth.uid && isLeaving(request.auth.uid)) ||
+        removesReview('PROFILE_REVIEW', reviewId, resource.data.targetUserId)
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // Deleting an account
+    //
+    // The app first deletes the person's profile and leaves this note, both in one step. Only then may the
+    // person delete their chats, the reviews about them and the notifications they caused, and take
+    // themselves out of their orders. From then on they cannot write anything new (isLeaving), so these
+    // rights never belong to an account that is still in use.
+    // ------------------------------------------------------------------------
+
+    match /account_deletions/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId &&
+        request.resource.data.keys().hasOnly(['startedAt']) && request.resource.data.startedAt == request.time &&
+        !existsAfter(/databases/$(database)/documents/users/$(userId)) &&
+        !existsAfter(/databases/$(database)/documents/publicProfiles/$(userId));
+      // The end of the deletion is written once.
+      allow update: if request.auth != null && request.auth.uid == userId &&
+        !('finishedAt' in resource.data) && request.resource.data.finishedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['finishedAt']);
+      allow list, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Reports about listings, people, messages and reviews, and what moderators do about them
+    //
+    // Moderators never read chats. They see the one message that a person in the chat has reported, and the
+    // report is accepted only when it quotes that message as it is stored.
+    // Every decision is saved in one transaction with a new entry in moderation_logs.
+    // ------------------------------------------------------------------------
+
+    function listingOwner(serviceId) {
+      return get(/databases/$(database)/documents/services/$(serviceId)).data.ownerId;
+    }
+
+    function isOwnAndDown(serviceId) {
+      let listing = get(/databases/$(database)/documents/services/$(serviceId)).data;
+      return listing.ownerId == request.auth.uid && listing.active == false;
+    }
+
+    function quotesListing(data) {
+      let listing = get(/databases/$(database)/documents/services/$(data.targetId)).data;
+      return data.parentId == '' && listing.active == true &&
+        listing.ownerId == data.targetOwnerId && listing.title == data.quote;
+    }
+
+    function quotesPerson(data) {
+      return data.parentId == '' && data.targetId == data.targetOwnerId &&
+        get(/databases/$(database)/documents/publicProfiles/$(data.targetId)).data.displayName == data.quote;
+    }
+
+    // Only somebody in the chat can report a message.
+    function quotesMessage(data) {
+      let message = get(/databases/$(database)/documents/threads/$(data.parentId)/messages/$(data.targetId)).data;
+      return request.auth.uid in message.participantUids &&
+        message.senderId == data.targetOwnerId && message.text == data.quote;
+    }
+
+    // A review is under a listing (parentId) or about a person (no parentId).
+    function storedReview(data) {
+      return data.targetType == 'SERVICE_REVIEW'
+        ? get(/databases/$(database)/documents/services/$(data.parentId)/reviews/$(data.targetId)).data
+        : get(/databases/$(database)/documents/profileReviews/$(data.targetId)).data;
+    }
+
+    function quotesReview(data) {
+      let review = storedReview(data);
+      return (data.targetType == 'SERVICE_REVIEW' || data.parentId == '') &&
+        review.authorId == data.targetOwnerId && review.comment == data.quote;
+    }
+
+    // One report per person and item. After the answer the same person may report it again.
+    function isNewReport(reportId) {
+      let data = request.resource.data;
+      return reportId == request.auth.uid + '_' + data.targetType + '_' + data.targetId &&
+        data.reporterId == request.auth.uid && data.targetOwnerId != request.auth.uid ? (
+          data.keys().size() == 13 && data.keys().hasAll([
+            'reporterId', 'targetType', 'targetId', 'parentId', 'targetOwnerId', 'quote', 'reason', 'details',
+            'status', 'decisionNote', 'moderationId', 'createdAt', 'updatedAt'
+          ]) &&
+          data.reason in [
+            'FRAUD', 'FALSE_INFO', 'ABUSE', 'SPAM', 'ILLEGAL', 'INAPPROPRIATE', 'PERSONAL_DATA', 'CHILD_SAFETY', 'OTHER'
+          ] &&
+          data.parentId is string &&
+          data.details is string && data.details.size() <= 1000 &&
+          (data.reason != 'OTHER' || data.details.size() >= 5) &&
+          data.status == 'PENDING' && data.decisionNote == '' && data.moderationId == '' &&
+          data.createdAt == request.time && data.updatedAt == request.time &&
+          !isLeaving(request.auth.uid) &&
+          (
+            data.targetType == 'LISTING' ? quotesListing(data) :
+            data.targetType == 'USER' ? quotesPerson(data) :
+            data.targetType == 'MESSAGE' ? quotesMessage(data) :
+            data.targetType in ['SERVICE_REVIEW', 'PROFILE_REVIEW'] ? quotesReview(data) : false
+          )
+        ) : false;
+    }
+
+    // An entry of the log, as it will be when the transaction ends.
+    function entryAfter(logId) {
+      return getAfter(/databases/$(database)/documents/moderation_logs/$(logId)).data;
+    }
+
+    // Written now and by this person. Entries are never edited, so an old one cannot be used twice.
+    function isMyNewEntry(entry) {
+      return entry.createdAt == request.time && entry.actorUid == request.auth.uid;
+    }
+
+    // An answer changes nothing that the person wrote. The rule of the entry checks that both are about the same item.
+    function isAnswer(before, after, entry, reportId) {
+      return isMyNewEntry(entry) && entry.reportId == reportId &&
+        after.diff(before).affectedKeys().hasOnly(['status', 'decisionNote', 'moderationId', 'decidedAt', 'updatedAt']) &&
+        after.decidedAt == request.time && after.updatedAt == request.time &&
+        after.decisionNote is string && after.decisionNote.size() >= 2 && after.decisionNote.size() <= 1000 &&
+        after.status == (entry.action == 'REPORT_REJECTED' ? 'REJECTED' : 'APPROVED');
+    }
+
+    // The author of a review is not the one it is about: that is the owner of the listing, or the person
+    // whose ID comes first. A listing that is gone belongs to nobody.
+    function isReviewAboutMe(data) {
+      return data.targetType == 'PROFILE_REVIEW' ? data.targetId == request.auth.uid + '_' + data.targetOwnerId :
+        data.targetType == 'SERVICE_REVIEW' && exists(/databases/$(database)/documents/services/$(data.parentId))
+          ? listingOwner(data.parentId) == request.auth.uid : false;
+    }
+
+    // Nobody decides about themselves.
+    function decidesReport(reportId) {
+      return isModerator() && resource.data.status == 'PENDING' && resource.data.targetOwnerId != request.auth.uid &&
+        !isReviewAboutMe(resource.data)
+        ? isAnswer(resource.data, request.resource.data, entryAfter(request.resource.data.moderationId), reportId)
+        : false;
+    }
+
+    function hidesOrShows(before, after, entry) {
+      return isMyNewEntry(entry) &&
+        after.diff(before).affectedKeys().hasOnly(['active', 'hiddenByModerator', 'hiddenReason', 'moderationId']) && (
+          entry.action == 'LISTING_HIDDEN' ? (
+            before.get('hiddenByModerator', false) == false && after.hiddenByModerator == true && after.active == false &&
+            after.hiddenReason is string && after.hiddenReason.size() >= 2 && after.hiddenReason.size() <= 500
+          ) :
+          entry.action == 'LISTING_SHOWN' ? (
+            before.hiddenByModerator == true && after.hiddenByModerator == false && after.hiddenReason == '' &&
+            after.active == (before.get('listingStatus', 'ACTIVE') == 'ACTIVE')
+          ) : false
+        );
+    }
+
+    function moderatesListing(serviceId) {
+      return isModerator() && resource.data.ownerId != request.auth.uid
+        ? hidesOrShows(resource.data, request.resource.data, entryAfter(request.resource.data.moderationId))
+        : false;
+    }
+
+    // A deleted review cannot point to its entry. So the entry's ID says which review it was and from when:
+    // the same person may write a new one later, and removing that one needs an entry of its own. Only a
+    // review that has the ID and claims the very moment of a removed one goes with the entry that exists,
+    // under whichever listing it is. The app never makes such a review.
+    function removalId(targetType, reviewId, review) {
+      return targetType + '_' + reviewId + '_' + string(review.createdAt.toMillis());
+    }
+
+    // Never a review that the moderator wrote or that is about them.
+    function removesReview(targetType, reviewId, aboutUid) {
+      return isModerator() && resource.data.authorId != request.auth.uid && aboutUid != request.auth.uid
+        ? entryAfter(removalId(targetType, reviewId, resource.data)).action == 'REVIEW_REMOVED'
+        : false;
+    }
+
+    function reviewStays(data) {
+      return data.targetType == 'SERVICE_REVIEW'
+        ? existsAfter(/databases/$(database)/documents/services/$(data.parentId)/reviews/$(data.targetId))
+        : existsAfter(/databases/$(database)/documents/profileReviews/$(data.targetId));
+    }
+
+    function matchesReport(logId, data) {
+      let report = getAfter(/databases/$(database)/documents/reports/$(data.reportId)).data;
+      return report.moderationId == logId && report.targetType == data.targetType && report.targetId == data.targetId &&
+        report.parentId == data.parentId && report.targetOwnerId == data.targetOwnerId;
+    }
+
+    function matchesListing(logId, data) {
+      let listing = getAfter(/databases/$(database)/documents/services/$(data.targetId)).data;
+      return data.targetType == 'LISTING' && data.parentId == '' &&
+        listing.moderationId == logId && listing.ownerId == data.targetOwnerId;
+    }
+
+    function matchesReview(logId, data) {
+      let review = storedReview(data);
+      return data.targetType in ['SERVICE_REVIEW', 'PROFILE_REVIEW'] && review.authorId == data.targetOwnerId &&
+        logId == removalId(data.targetType, data.targetId, review) && !reviewStays(data);
+    }
+
+    // An entry exists only together with the change it describes.
+    function isTrueEntry(logId) {
+      let data = request.resource.data;
+      return isModerator() && isMyNewEntry(data) && data.targetOwnerId != request.auth.uid ? (
+        data.keys().size() == 9 && data.keys().hasAll([
+          'action', 'targetType', 'targetId', 'parentId', 'targetOwnerId', 'reportId', 'actorUid', 'note', 'createdAt'
+        ]) &&
+        data.note is string && data.note.size() <= 1000 &&
+        // IDs with "_" belong to removed reviews. Another entry with one would stand in the way of a removal.
+        (data.action == 'REVIEW_REMOVED' || logId.matches('^[A-Za-z0-9]+$')) &&
+        (data.reportId == '' || matchesReport(logId, data)) &&
+        (
+          data.action in ['REPORT_REJECTED', 'REPORT_CLOSED'] ? data.reportId != '' :
+          data.action in ['LISTING_HIDDEN', 'LISTING_SHOWN'] ? matchesListing(logId, data) :
+          data.action == 'REVIEW_REMOVED' ? matchesReview(logId, data) : false
+        )
+      ) : false;
+    }
+
+    match /reports/{reportId} {
+      allow get: if request.auth != null && (resource.data.reporterId == request.auth.uid || isModerator());
+      allow list: if request.auth != null && request.query.limit <= 50 &&
+        (resource.data.reporterId == request.auth.uid || isModerator());
+      allow create: if request.auth != null && isNewReport(reportId);
+      allow update: if request.auth != null && (
+        (resource.data.reporterId == request.auth.uid && resource.data.status != 'PENDING' && isNewReport(reportId)) ||
+        decidesReport(reportId)
+      );
+      allow delete: if request.auth != null && resource.data.reporterId == request.auth.uid;
+    }
+
+    match /moderation_logs/{logId} {
+      allow get: if isModerator();
+      allow list: if isModerator() && request.query.limit <= 50;
+      allow create: if request.auth != null && isTrueEntry(logId);
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Business directory: the collections directory_*
+    //
+    // Everyone who is signed in reads published businesses only. Records are
+    // created by the import tool, which runs outside the app with the project
+    // owner's own Google account. In the app a record changes in two ways:
+    //   - its verified owner edits the contact details, the text and the area, or gives the business up;
+    //   - a moderator hides, publishes, corrects or erases it, or decides on a claim.
+    // Every change is saved in one transaction with a new entry in
+    // directory_audit_logs, and is refused without it.
+    //
+    // Firestore gives up after 1000 evaluated expressions. With "a && b" it goes
+    // on to b even when a could not be evaluated, for example because a document
+    // is missing. So the long checks stand behind "a ? b : false", which stops.
+    // ------------------------------------------------------------------------
+
+    // The project owner adds moderators in the Firebase console, never the app.
+    function isModerator() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/directory_moderators/$(request.auth.uid));
+    }
+
+    // A moment in time as the app writes days, for example "2026-12-15" (UTC).
+    function dayText(time) {
+      return string(time.year()) +
+        (time.month() < 10 ? '-0' : '-') + string(time.month()) +
+        (time.day() < 10 ? '-0' : '-') + string(time.day());
+    }
+
+    // A phone's clock may be a little wrong, so the day before and after are accepted.
+    function isToday(day) {
+      return day in [
+        dayText(request.time),
+        dayText(request.time - duration.value(1, 'd')),
+        dayText(request.time + duration.value(1, 'd'))
+      ];
+    }
+
+    function isWebsite(url) {
+      return url == '' || (url is string && url.size() <= 310 && url.matches('^https?://[^ ]+[.][^ ]+$'));
+    }
+
+    // The log entry this change points to, as it will be when the transaction ends.
+    function auditAfter() {
+      return getAfter(/databases/$(database)/documents/directory_audit_logs/$(request.resource.data.lastAuditId)).data;
+    }
+
+    // Written now and by this person. Entries are never edited, so an old one cannot be used twice.
+    function isFresh(audit, providerId) {
+      return audit.createdAt == request.time &&
+        audit.actorUid == request.auth.uid &&
+        audit.providerId == providerId;
+    }
+
+    // Only a published business can be found, so only that one has search keys.
+    function hasSearchKeys(data) {
+      return data.searchKeys is list && data.searchKeys.size() <= 60 &&
+        (data.status == 'APPROVED_TO_PUBLISH') == (data.searchKeys.size() > 0);
+    }
+
+    function hasNoOwner(data) {
+      return data.claimStatus == 'UNCLAIMED' && data.ownerUid == '' && data.ownerVerifiedOn == '' &&
+        data.verification == 'UNVERIFIED' && data.quality == 'NOT_REVIEWED';
+    }
+
+    function hasNoText(data) {
+      return data.description == '' && data.descriptionOrigin == 'NEUTRAL_FACTS';
+    }
+
+    function hasNoPhone(data) {
+      return data.phone == '' && data.phoneBasis == 'NONE';
+    }
+
+    function editsOwn(before, after, changed) {
+      return before.claimStatus == 'CLAIMED' && before.ownerUid == request.auth.uid &&
+        before.verification == 'OWNER_VERIFIED' && before.status == 'APPROVED_TO_PUBLISH' &&
+        changed.hasOnly([
+          'phone', 'phoneBasis', 'website', 'description', 'descriptionOrigin', 'serviceArea', 'checkedOn'
+        ]) &&
+        (hasNoPhone(after) || (after.phoneBasis == 'SUPPLIED_BY_BUSINESS' && after.phone.matches('^[+]359[2-9][0-9]{7,8}$'))) &&
+        (hasNoText(after) || (
+          after.descriptionOrigin == 'SUPPLIED_BY_BUSINESS' && after.description is string &&
+          after.description.size() >= 20 && after.description.size() <= 1500
+        )) &&
+        isWebsite(after.website) &&
+        after.serviceArea in ['LOCAL', 'REMOTE', 'NATIONWIDE'] &&
+        isToday(after.checkedOn);
+    }
+
+    function hides(before, after, changed) {
+      return changed.hasOnly(['status', 'searchKeys']) &&
+        before.status == 'APPROVED_TO_PUBLISH' && after.status == 'RESTRICTED' && hasSearchKeys(after);
+    }
+
+    function publishes(before, after, changed) {
+      return changed.hasOnly(['status', 'searchKeys', 'verification', 'checkedOn']) &&
+        before.status in ['PENDING_REVIEW', 'RESTRICTED'] && after.status == 'APPROVED_TO_PUBLISH' &&
+        after.reuse in ['ALLOWED_BY_LICENCE_WITH_ATTRIBUTION', 'SUPPLIED_BY_OWNER'] &&
+        after.verification == (after.ownerUid == '' ? 'SOURCE_CHECKED' : 'OWNER_VERIFIED') &&
+        hasSearchKeys(after) && isToday(after.checkedOn);
+    }
+
+    // A phone number or a text can be taken down here, but only the verified owner can supply one.
+    function corrects(after, changed) {
+      return changed.hasOnly([
+          'name', 'sortName', 'searchKeys', 'category', 'professions', 'city', 'district', 'province',
+          'phone', 'phoneBasis', 'website', 'description', 'descriptionOrigin', 'checkedOn'
+        ]) &&
+        (!changed.hasAny(['phone', 'phoneBasis']) || hasNoPhone(after)) &&
+        (!changed.hasAny(['description', 'descriptionOrigin']) || hasNoText(after)) &&
+        after.name is string && after.name.size() >= 2 && after.name.size() <= 120 &&
+        after.sortName is string && after.sortName.size() >= 1 && after.sortName.size() <= 120 &&
+        after.category in [
+          'CONSTRUCTION', 'PLUMBING_ELECTRIC', 'REPAIRS_APPLIANCES', 'HOME_CLEANING',
+          'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'PROGRAMMING', 'DESIGN',
+          'MARKETING', 'COPYWRITING', 'TUTORING', 'BEAUTY_WELLNESS',
+          'EVENTS_CATERING', 'ACCOUNTING_LEGAL', 'CHILDCARE_ELDERCARE', 'OTHER'
+        ] &&
+        after.professions is list && after.professions.size() >= 1 && after.professions.size() <= 5 &&
+        after.city is string && after.city.size() >= 2 && after.city.size() <= 80 &&
+        after.district is string && after.district.size() <= 120 &&
+        after.province is string && after.province.size() <= 40 &&
+        isWebsite(after.website) && hasSearchKeys(after) && isToday(after.checkedOn);
+    }
+
+    // The claim's own rule checks that it was waiting and is approved in the same transaction.
+    function grants(providerId, requestId, before, after, changed) {
+      return changed.hasOnly([
+          'claimStatus', 'ownerUid', 'ownerVerifiedOn', 'verification', 'quality', 'checkedOn', 'searchKeys'
+        ]) &&
+        before.status == 'APPROVED_TO_PUBLISH' && before.claimStatus == 'UNCLAIMED' && before.ownerUid == '' &&
+        after.ownerUid != request.auth.uid && requestId == providerId + '_' + after.ownerUid &&
+        after.claimStatus == 'CLAIMED' && after.verification == 'OWNER_VERIFIED' &&
+        after.quality == 'CONFIRMED_BY_OWNER' &&
+        hasSearchKeys(after) && isToday(after.ownerVerifiedOn) && after.checkedOn == after.ownerVerifiedOn;
+    }
+
+    function revokes(before, after, changed) {
+      return changed.hasOnly([
+          'claimStatus', 'ownerUid', 'ownerVerifiedOn', 'verification', 'quality', 'status', 'searchKeys',
+          'phone', 'phoneBasis', 'website', 'description', 'descriptionOrigin', 'serviceArea'
+        ]) &&
+        before.claimStatus == 'CLAIMED' && hasNoOwner(after) &&
+        after.status == 'RESTRICTED' && hasSearchKeys(after) &&
+        (hasNoPhone(after) || (!changed.hasAny(['phone', 'phoneBasis']) && after.phoneBasis != 'SUPPLIED_BY_BUSINESS')) &&
+        hasNoText(after) && after.website == '' && after.serviceArea == 'LOCAL';
+    }
+
+    // Everything that may change after the import. The source, its licence and the dates of import stay.
+    function changeableFields() {
+      return [
+        'name', 'sortName', 'searchKeys', 'category', 'professions', 'city', 'district', 'province', 'serviceArea',
+        'phone', 'phoneBasis', 'website', 'description', 'descriptionOrigin', 'sourceUrl', 'quality', 'checkedOn',
+        'status', 'verification', 'claimStatus', 'ownerUid', 'ownerVerifiedOn', 'suppressionHashes'
+      ];
+    }
+
+    // What stays is the source's own record id and hashes, so that an import cannot bring the business back.
+    function erases(after, changed) {
+      return changed.hasOnly(changeableFields()) &&
+        after.status == 'REJECTED' && hasNoOwner(after) && hasNoPhone(after) && hasNoText(after) &&
+        [
+          after.name, after.sortName, after.category, after.city, after.district, after.province, after.website
+        ].hasOnly(['']) &&
+        after.searchKeys.size() == 0 && after.professions.size() == 0 && after.serviceArea == 'LOCAL' &&
+        isWebsite(after.sourceUrl) && isToday(after.checkedOn) &&
+        after.suppressionHashes is list && after.suppressionHashes.size() >= 1 && after.suppressionHashes.size() <= 8;
+    }
+
+    function moderates(providerId, audit, before, after, changed) {
+      // Nobody moderates their own business.
+      return isModerator() && before.ownerUid != request.auth.uid ? (
+        audit.action == 'RESTRICTED' ? hides(before, after, changed) :
+        audit.action == 'APPROVED' ? publishes(before, after, changed) :
+        audit.action == 'CORRECTION_APPLIED' ? corrects(after, changed) :
+        audit.action == 'CLAIM_APPROVED' ? grants(providerId, audit.requestId, before, after, changed) :
+        audit.action == 'OWNERSHIP_REVOKED' ? revokes(before, after, changed) :
+        audit.action == 'REMOVED' ? erases(after, changed) : false
+      ) : false;
+    }
+
+    function changesProvider(providerId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let changed = after.diff(before).affectedKeys().difference(['lastAuditId', 'updatedAt'].toSet());
+      let audit = auditAfter();
+      // An erased business stays erased.
+      return isFresh(audit, providerId) && changed.hasOnly(audit.changedFields) &&
+        after.updatedAt == request.time && before.status != 'REJECTED' ? (
+          audit.action == 'OWNER_EDITED' ? (!isLeaving(request.auth.uid) && editsOwn(before, after, changed)) :
+          // The result is the same as when a moderator takes the business back.
+          audit.action == 'OWNERSHIP_GIVEN_UP' ? (before.ownerUid == request.auth.uid && revokes(before, after, changed)) :
+          moderates(providerId, audit, before, after, changed)
+        ) : false;
+    }
+
+    match /directory_providers/{providerId} {
+      allow get: if request.auth != null && (
+        resource == null ||
+        resource.data.status == 'APPROVED_TO_PUBLISH' ||
+        resource.data.ownerUid == request.auth.uid ||
+        isModerator()
+      );
+      allow list: if request.auth != null && request.query.limit <= 50 &&
+        (resource.data.status == 'APPROVED_TO_PUBLISH' || isModerator());
+      allow update: if request.auth != null && changesProvider(providerId);
+      allow create, delete: if false;
+    }
+
+    // ---- Claims ("this is my business") and other requests to the moderators ----
+
+    function providerNow(providerId) {
+      return get(/databases/$(database)/documents/directory_providers/$(providerId)).data;
+    }
+
+    // Whether this person still manages the business when the transaction ends.
+    function managesAfter(providerId) {
+      return existsAfter(/databases/$(database)/documents/directory_providers/$(providerId))
+        ? getAfter(/databases/$(database)/documents/directory_providers/$(providerId)).data.ownerUid == request.auth.uid
+        : false;
+    }
+
+    function waitsForDecision(data) {
+      return data.userId == request.auth.uid &&
+        data.status == 'PENDING' && data.decisionNote == '' && data.lastAuditId == '' &&
+        data.createdAt == request.time && data.updatedAt == request.time &&
+        !isLeaving(request.auth.uid);
+    }
+
+    function isNewClaim(claimId) {
+      let data = request.resource.data;
+      let provider = providerNow(data.providerId);
+      return claimId == data.providerId + '_' + request.auth.uid && provider.name == data.providerName ? (
+        provider.status == 'APPROVED_TO_PUBLISH' && provider.claimStatus == 'UNCLAIMED' &&
+        waitsForDecision(data) &&
+        data.keys().size() == 12 && data.keys().hasAll([
+          'providerId', 'providerName', 'userId', 'method', 'code', 'role', 'note',
+          'status', 'decisionNote', 'lastAuditId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.method in ['WEBSITE_TOKEN', 'CODE_BY_LISTED_LANDLINE', 'CODE_BY_DOMAIN_EMAIL', 'REGISTRY_CONTACT'] &&
+        data.code.matches('^UBG-[A-Z2-9]{8}$') &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 80 &&
+        data.note is string && data.note.size() <= 500
+      ) : false;
+    }
+
+    function isNewRequest(requestId) {
+      let data = request.resource.data;
+      let provider = providerNow(data.providerId);
+      return requestId == data.providerId + '_' + request.auth.uid + '_' + data.type && provider.name == data.providerName ? (
+        provider.status == 'APPROVED_TO_PUBLISH' &&
+        waitsForDecision(data) &&
+        data.keys().size() == 13 && data.keys().hasAll([
+          'providerId', 'providerName', 'userId', 'type', 'field', 'proposedValue', 'reason', 'details',
+          'status', 'decisionNote', 'lastAuditId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.proposedValue is string && data.proposedValue.size() <= 300 &&
+        data.details is string && data.details.size() <= 1000 &&
+        (data.type == 'CORRECTION' ? (
+          data.reason == '' &&
+          data.field in ['NAME', 'SERVICE', 'CITY', 'DISTRICT', 'PHONE', 'WEBSITE', 'DESCRIPTION'] &&
+          data.proposedValue.size() + data.details.size() > 0
+        ) : (
+          data.field == '' && data.proposedValue == '' && (
+            (data.type == 'OBJECTION' && data.reason in ['PERSONAL_DATA', 'OWN_SITUATION']) ||
+            (data.type == 'REMOVAL' && data.reason in ['OWNER_REQUEST', 'BUSINESS_CLOSED']) ||
+            (data.type == 'REPORT' && data.reason in ['MISLEADING', 'IMPERSONATION', 'FRAUD', 'INAPPROPRIATE'] &&
+              data.details.size() >= 5)
+          )
+        ))
+      ) : false;
+    }
+
+    // A decision adds the answer and changes nothing that the person wrote.
+    function isDecision(audit) {
+      return isFresh(audit, resource.data.providerId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'decisionNote', 'lastAuditId', 'decidedAt', 'updatedAt'
+        ]) &&
+        request.resource.data.decidedAt == request.time && request.resource.data.updatedAt == request.time &&
+        request.resource.data.decisionNote is string && request.resource.data.decisionNote.size() <= 1000;
+    }
+
+    function decidesClaim(claimId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let audit = auditAfter();
+      // Nobody decides on their own claim.
+      return isModerator() && before.userId != request.auth.uid && isDecision(audit) ? (
+        (audit.action == 'CLAIM_APPROVED' && audit.requestId == claimId &&
+          before.status == 'PENDING' && after.status == 'APPROVED') ||
+        (audit.action == 'CLAIM_REJECTED' && audit.requestId == claimId &&
+          before.status == 'PENDING' && after.status == 'REJECTED' && after.decisionNote != '') ||
+        // The claim of a person who no longer manages the business ends with it.
+        (audit.action in ['OWNERSHIP_REVOKED', 'REMOVED'] &&
+          before.status == 'APPROVED' && after.status == 'REJECTED')
+      ) : false;
+    }
+
+    function decidesRequest(requestId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let audit = auditAfter();
+      // Nobody decides about their own business.
+      return isModerator() && providerNow(before.providerId).ownerUid != request.auth.uid && isDecision(audit) ? (
+        audit.requestId == requestId && before.status == 'PENDING' && (
+          (audit.action == 'REQUEST_REJECTED' && after.status == 'REJECTED' && after.decisionNote != '') ||
+          (audit.action == 'CORRECTION_APPLIED' && before.type == 'CORRECTION' && after.status == 'APPROVED') ||
+          (audit.action in ['REQUEST_CLOSED', 'REMOVED'] && after.status == 'APPROVED')
+        )
+      ) : false;
+    }
+
+    match /directory_claim_requests/{claimId} {
+      allow get: if request.auth != null && (resource.data.userId == request.auth.uid || isModerator());
+      allow list: if request.auth != null && request.query.limit <= 50 &&
+        (resource.data.userId == request.auth.uid || isModerator());
+      allow create: if request.auth != null && isNewClaim(claimId);
+      allow update: if request.auth != null && (
+        (resource.data.userId == request.auth.uid && resource.data.status == 'REJECTED' && isNewClaim(claimId)) ||
+        decidesClaim(claimId)
+      );
+      // An approved claim can go only when its person no longer manages the business.
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid &&
+        (resource.data.status != 'APPROVED' || !managesAfter(resource.data.providerId));
+    }
+
+    match /directory_moderation/{requestId} {
+      allow get: if request.auth != null && (resource.data.userId == request.auth.uid || isModerator());
+      allow list: if request.auth != null && request.query.limit <= 50 &&
+        (resource.data.userId == request.auth.uid || isModerator());
+      allow create: if request.auth != null && isNewRequest(requestId);
+      allow update: if request.auth != null && (
+        (resource.data.userId == request.auth.uid && resource.data.status != 'PENDING' && isNewRequest(requestId)) ||
+        decidesRequest(requestId)
+      );
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+
+    // ---- The log: who did what and when. Nobody can edit or delete it from the app. ----
+
+    // Whether this document points to the entry when the transaction ends.
+    function pointsTo(collection, id, auditId) {
+      return getAfter(/databases/$(database)/documents/$(collection)/$(id)).data.lastAuditId == auditId;
+    }
+
+    function isTrueAudit(auditId) {
+      let data = request.resource.data;
+      return data.keys().size() == 8 && data.keys().hasAll([
+          'action', 'providerId', 'requestId', 'actorUid', 'actorRole', 'note', 'changedFields', 'createdAt'
+        ]) &&
+        data.actorUid == request.auth.uid && data.createdAt == request.time &&
+        data.requestId is string && data.requestId.size() <= 400 &&
+        data.note is string && data.note.size() <= 500 &&
+        data.changedFields is list && data.changedFields.size() <= 40 && data.changedFields.hasOnly(changeableFields()) &&
+        (
+          data.action in ['OWNER_EDITED', 'OWNERSHIP_GIVEN_UP']
+            ? data.actorRole == 'OWNER'
+            : (data.actorRole == 'MODERATOR' && isModerator())
+        ) &&
+        // An entry exists only together with the change it describes.
+        (
+          data.action in ['OWNER_EDITED', 'OWNERSHIP_GIVEN_UP', 'RESTRICTED', 'APPROVED', 'OWNERSHIP_REVOKED', 'REMOVED'] ?
+            pointsTo('directory_providers', data.providerId, auditId) :
+          data.action == 'CLAIM_APPROVED' ? (
+            pointsTo('directory_providers', data.providerId, auditId) &&
+            pointsTo('directory_claim_requests', data.requestId, auditId)
+          ) :
+          data.action == 'CLAIM_REJECTED' ?
+            pointsTo('directory_claim_requests', data.requestId, auditId) :
+          data.action in ['CORRECTION_APPLIED', 'REQUEST_CLOSED', 'REQUEST_REJECTED'] ?
+            pointsTo('directory_moderation', data.requestId, auditId) : false
+        );
+    }
+
+    match /directory_audit_logs/{auditId} {
+      allow get: if isModerator();
+      allow list: if isModerator() && request.query.limit <= 50;
+      allow create: if request.auth != null && isTrueAudit(auditId);
+      allow update, delete: if false;
+    }
+
+    match /directory_import_batches/{batchId} {
+      allow get: if isModerator();
+      allow list: if isModerator() && request.query.limit <= 50;
+      allow write: if false;
+    }
+
+    match /directory_moderators/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow list, write: if false;
     }
   }
 }

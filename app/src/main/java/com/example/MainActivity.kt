@@ -10,77 +10,78 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.VisibleForTesting
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.HomeRepairService
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,17 +91,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
@@ -117,21 +123,64 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.auth.GoogleAuthManager
+import com.example.data.directory.DirectoryFilter
+import com.example.data.directory.DirectoryProfessions
+import com.example.data.directory.FirestoreDirectoryRepository
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.FirestoreMarketplaceRepository
 import com.example.data.remote.NotificationType
+import com.example.data.remote.ProfileReview
+import com.example.data.remote.ProfessionShortcuts
+import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.UserProfile
+import com.example.data.safety.DeletedPerson
+import com.example.data.safety.ErasureStep
+import com.example.data.safety.FirebaseOwnAccount
+import com.example.data.safety.FirestoreAccountEraser
+import com.example.data.safety.FirestoreSafetyRepository
+import com.example.data.safety.LegalLinks
+import com.example.data.safety.ReportTarget
+import com.example.data.safety.ReportType
 import com.example.notifications.MessageNotificationHelper
+import com.example.ui.AccountDeletionPage
+import com.example.ui.AccountDeletionState
+import com.example.ui.AccountDeletionViewModel
+import com.example.ui.DirectoryHost
+import com.example.ui.DirectoryRoutes
+import com.example.ui.DirectorySort
+import com.example.ui.DirectoryState
+import com.example.ui.DirectoryViewModel
 import com.example.ui.IncomingMessageBanner
 import com.example.ui.MarketplaceViewModel
 import com.example.ui.ProfileInitState
+import com.example.ui.ReportSubject
+import com.example.ui.SafetyRoutes
+import com.example.ui.SafetyViewModel
+import com.example.ui.TermsState
+import com.example.data.remote.OrderStatus
 import com.example.ui.UiState
+import com.example.ui.components.AppButton
+import com.example.ui.components.AppOutlinedButton
 import com.example.ui.components.CompactRowSkeleton
-import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.CountBadge
+import com.example.ui.components.EmptyState
+import com.example.ui.components.FullScreenDialog
+import com.example.ui.components.HairlineDivider
 import com.example.ui.components.HeroSkeletonCard
+import com.example.ui.components.SceneArt
+import com.example.ui.components.SceneIllustration
+import com.example.ui.components.UserAvatar
+import com.example.ui.components.pressScale
+import com.example.ui.directoryRoutes
+import com.example.ui.rememberPersonSafety
+import com.example.ui.rememberSignInNumber
+import com.example.ui.safetyRoutes
+import com.example.ui.screens.AccountDeletionProgressScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChatThreadScreen
 import com.example.ui.screens.CreateServiceScreen
+import com.example.ui.screens.DirectoryProfileCard
+import com.example.ui.screens.DirectoryTab
 import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MessagesScreen
@@ -140,47 +189,48 @@ import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.OrdersScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.PublicProfileScreen
+import com.example.ui.screens.SafetyProfileCard
 import com.example.ui.screens.ServiceDetailScreen
-import com.example.ui.theme.CreateAccent
-import com.example.ui.theme.CreateContainer
-import com.example.ui.theme.ExploreAccent
-import com.example.ui.theme.ExploreContainer
-import com.example.ui.theme.HomeAccent
-import com.example.ui.theme.HomeContainer
-import com.example.ui.theme.MessagesAccent
-import com.example.ui.theme.MessagesContainer
-import com.example.ui.theme.ProfileAccent
-import com.example.ui.theme.ProfileContainer
+import com.example.ui.screens.TermsScreen
+import com.example.ui.theme.ControlHeight
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.Motion
+import com.example.ui.theme.Radius
 import com.example.ui.theme.UslugiTheme
+import com.example.ui.theme.extended
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
-private sealed class TopTab(
+internal sealed class TopTab(
     val route: String,
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val tag: String,
-    val accentColor: Color,
-    val containerColor: Color
+    val tag: String
 ) {
-    data object Home : TopTab("home", "Начало", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home", HomeAccent, HomeContainer)
-    data object Explore : TopTab("explore", "Каталог", Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_explore", ExploreAccent, ExploreContainer)
-    data object Create : TopTab("create", "Обява", Icons.Rounded.Add, Icons.Rounded.Add, "nav_create", CreateAccent, CreateContainer)
-    data object Messages : TopTab("messages", "Съобщения", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages", MessagesAccent, MessagesContainer)
-    data object Profile : TopTab("profile", "Профил", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile", ProfileAccent, ProfileContainer)
+    data object Home : TopTab("home", "Начало", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home")
+    data object Explore : TopTab("explore", "Търсене", Icons.Rounded.Search, Icons.Outlined.Search, "nav_explore")
+    data object Create : TopTab("create", "Публикувай", Icons.Rounded.Add, Icons.Rounded.Add, "nav_create")
+    data object Messages : TopTab("messages", "Съобщения", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages")
+    data object Profile : TopTab("profile", "Профил", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile")
 }
 
 private val TOP_TABS = listOf(TopTab.Home, TopTab.Explore, TopTab.Create, TopTab.Messages, TopTab.Profile)
 
-private fun tabAccentColor(route: String?): Color =
-    TOP_TABS.firstOrNull { it.route == route }?.accentColor ?: HomeAccent
+private val TOP_LEVEL_ROUTES = setOf("home", "explore", "create", "messages", "profile")
 
-private fun tabContainerColor(route: String?): Color =
-    TOP_TABS.firstOrNull { it.route == route }?.containerColor ?: HomeContainer
+/** Addresses of the pages about one listing or one person. In an address / # ? and % have a meaning, so nothing is put in as it is. */
+internal object AppPages {
+    fun listing(id: String) = "service/${Uri.encode(id)}"
+    fun editListing(id: String) = "edit/${Uri.encode(id)}"
+    fun person(id: String) = "user/${Uri.encode(id)}"
+    fun chat(personId: String, name: String, about: String) =
+        "chat/${Uri.encode(personId)}?peerName=${Uri.encode(name)}&serviceTitle=${Uri.encode(about)}"
+}
 
 private sealed interface PendingAppNavigation {
     val notificationId: String
@@ -306,14 +356,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Transparent bars with dark icons: every screen draws its own paper-coloured header and
+        // white bottom surfaces, so content and system bars read as one surface.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
-                0xFFF4F6F9.toInt(),
-                0xFFF4F6F9.toInt()
+                Color.Transparent.toArgb(),
+                Color.Transparent.toArgb()
             ),
             navigationBarStyle = SystemBarStyle.light(
-                0xFFF4F6F9.toInt(),
-                0xFFF4F6F9.toInt()
+                Color.Transparent.toArgb(),
+                Color.Transparent.toArgb()
             )
         )
         MessageNotificationHelper.ensureChannels(this)
@@ -326,12 +378,25 @@ class MainActivity : ComponentActivity() {
 
             val currentUser by GoogleAuthManager.authStateFlow()
                 .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val signInNumber = rememberSignInNumber(isSignedIn = currentUser != null)
 
             var authLoading by remember { mutableStateOf(false) }
             var authError by remember { mutableStateOf<String?>(null) }
 
+            val deletion: AccountDeletionViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY])
+                        AccountDeletionViewModel(FirebaseOwnAccount(app)) { FirestoreAccountEraser(app) }
+                    }
+                }
+            )
+            val deletionState by deletion.state.collectAsStateWithLifecycle()
+            val unfinishedDeletion by deletion.unfinished.collectAsStateWithLifecycle()
+
             LaunchedEffect(Unit) {
-                if (Firebase.auth.currentUser == null) {
+                // Never right after a deletion: it would make a new account by itself.
+                if (Firebase.auth.currentUser == null && deletion.state.value is AccountDeletionState.Idle) {
                     authLoading = true
                     GoogleAuthManager.attemptAutoSignIn(
                         context = context,
@@ -350,10 +415,32 @@ class MainActivity : ComponentActivity() {
 
             UslugiTheme {
                 val user = currentUser
-                if (user == null) {
+                val notDeleting = deletionState as? AccountDeletionState.Idle
+                if (notDeleting == null || (user != null && user.uid == unfinishedDeletion)) {
+                    if (notDeleting != null && user != null) {
+                        LaunchedEffect(user.uid) { deletion.resume(user.uid) }
+                    }
+                    AccountDeletionProgressScreen(
+                        state = if (notDeleting == null) deletionState else AccountDeletionState.Running(ErasureStep.LISTINGS),
+                        onRetry = deletion::retry,
+                        onConfirmAgain = {
+                            scope.launch {
+                                deletion.confirmAgain { GoogleAuthManager.confirmIdentity(context, credentialManager) }
+                            }
+                        },
+                        onSignOut = {
+                            GoogleAuthManager.signOut(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onSignOutComplete = deletion::leave
+                            )
+                        },
+                        onFinish = deletion::leave
+                    )
+                } else if (user == null) {
                     AuthScreen(
                         isLoading = authLoading,
-                        errorMessage = authError,
+                        errorMessage = authError ?: notDeleting.problem,
                         onGoogleSignInClick = {
                             authLoading = true
                             authError = null
@@ -379,6 +466,8 @@ class MainActivity : ComponentActivity() {
                     key(user.uid) {
                         AuthenticatedMarketplaceApp(
                             user = user,
+                            session = "${user.uid}_$signInNumber",
+                            deletion = deletion,
                             pendingNavigation = pendingNavigation.value,
                             onConsumePendingNavigation = { pendingNavigation.value = null },
                             onSignOut = {
@@ -399,19 +488,42 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AuthenticatedMarketplaceApp(
     user: FirebaseUser,
+    session: String,
+    deletion: AccountDeletionViewModel,
     pendingNavigation: PendingAppNavigation?,
     onConsumePendingNavigation: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    // Reports, blocked people and the terms. The rest of the app hides what blocked people write.
+    val safety: SafetyViewModel = viewModel(
+        key = "safety_$session",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                SafetyViewModel(FirestoreSafetyRepository(app), user.uid, UserPreferencesRepository(app))
+            }
+        }
+    )
     val viewModel: MarketplaceViewModel = viewModel(
-        key = user.uid,
+        key = session,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val repo = FirestoreMarketplaceRepository(app)
-                MarketplaceViewModel(repo, UserPreferencesRepository(app), user.uid, user)
+                MarketplaceViewModel(repo, UserPreferencesRepository(app), user.uid, user, safety.blockedIds)
+            }
+        }
+    )
+
+    // The business directory has its own repository and its own collections. It shares with the rest
+    // of the app only the reviews people received in УслугиБГ.
+    val directory: DirectoryViewModel = viewModel(
+        key = "directory_$session",
+        factory = viewModelFactory {
+            initializer {
+                DirectoryViewModel(FirestoreDirectoryRepository(), user.uid, viewModel.allProfileReviewsState)
             }
         }
     )
@@ -437,6 +549,26 @@ private fun AuthenticatedMarketplaceApp(
             viewModel.clearSnackbar()
         }
     }
+    val directoryMessage by directory.message.collectAsStateWithLifecycle()
+    LaunchedEffect(directoryMessage) {
+        val msg = directoryMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            directory.clearMessage()
+        }
+    }
+    val safetyMessage by safety.message.collectAsStateWithLifecycle()
+    LaunchedEffect(safetyMessage) {
+        val msg = safetyMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            safety.clearMessage()
+        }
+    }
+
+    LaunchedEffect(profileInitState) {
+        if (profileInitState is ProfileInitState.Leaving) deletion.resume(user.uid)
+    }
 
     val loadedProfile: UserProfile? = (profileState as? UiState.Success)?.data
     val profileErrorMessage: String? = when {
@@ -453,6 +585,8 @@ private fun AuthenticatedMarketplaceApp(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -461,36 +595,36 @@ private fun AuthenticatedMarketplaceApp(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ErrorStateCard(message = profileErrorMessage)
-                Button(
+                EmptyState(
+                    title = "Профилът не се зареди",
+                    subtitle = profileErrorMessage,
+                    art = { SceneIllustration(SceneArt.Error, it) }
+                )
+                AppButton(
+                    text = "Опитай отново",
                     onClick = { viewModel.retryProfileInitialization() },
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
                         .testTag("profile_retry_btn")
-                ) {
-                    Text("Опитай отново")
-                }
-                OutlinedButton(
+                )
+                AppOutlinedButton(
+                    text = "Изход и повторен вход",
                     onClick = handleSignOut,
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
                         .testTag("profile_error_signout_btn")
-                ) {
-                    Text("Изход и повторен вход")
-                }
+                )
             }
         }
         return
     }
 
-    if (loadedProfile == null) {
+    val terms by safety.terms.collectAsStateWithLifecycle()
+    if (loadedProfile == null || terms is TermsState.Checking) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.statusBars),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -509,9 +643,17 @@ private fun AuthenticatedMarketplaceApp(
         return
     }
 
-    if (!loadedProfile.onboardingCompleted) {
+    val askedTerms = terms as? TermsState.Asked
+    if (askedTerms != null || !loadedProfile.onboardingCompleted) {
+        var showDeletion by rememberSaveable { mutableStateOf(false) }
         Box(modifier = Modifier.fillMaxSize()) {
-            OnboardingScreen(
+            if (askedTerms != null) TermsScreen(
+                links = LegalLinks.CURRENT,
+                state = askedTerms,
+                onAccept = safety::acceptTerms,
+                onSignOut = handleSignOut,
+                onDeleteAccount = { showDeletion = true }
+            ) else OnboardingScreen(
                 initialProfile = loadedProfile,
                 userEmail = user.email,
                 isSaving = isSaving,
@@ -531,8 +673,14 @@ private fun AuthenticatedMarketplaceApp(
                     )
                 },
                 onSignOut = handleSignOut,
+                onDeleteAccount = { showDeletion = true },
                 modifier = Modifier.fillMaxSize()
             )
+            if (showDeletion) {
+                FullScreenDialog(onDismissRequest = { showDeletion = false }) {
+                    AccountDeletionPage(user, viewModel, deletion, onBack = { showDeletion = false })
+                }
+            }
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -550,6 +698,9 @@ private fun AuthenticatedMarketplaceApp(
 
     val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
     val pendingOrdersActionCount by viewModel.pendingOrdersActionCount.collectAsStateWithLifecycle()
+    val completedOrdersCount = remember(ordersState) {
+        (ordersState as? UiState.Success)?.data?.count { OrderStatus.fromKey(it.status) == OrderStatus.COMPLETED } ?: 0
+    }
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val unreadNotificationsCount by viewModel.unreadNotificationsCount.collectAsStateWithLifecycle()
     val appPreferences by viewModel.appPreferences.collectAsStateWithLifecycle()
@@ -570,6 +721,7 @@ private fun AuthenticatedMarketplaceApp(
     val priceFilter by viewModel.priceFilter.collectAsStateWithLifecycle()
     val pricingTypeFilter by viewModel.pricingTypeFilter.collectAsStateWithLifecycle()
     val listingTypeFilter by viewModel.listingTypeFilter.collectAsStateWithLifecycle()
+    val serviceModeFilter by viewModel.serviceModeFilter.collectAsStateWithLifecycle()
     val requestedProfileSection by viewModel.requestedProfileSection.collectAsStateWithLifecycle()
 
     var hasNotificationPermission by remember {
@@ -628,13 +780,21 @@ private fun AuthenticatedMarketplaceApp(
     }
 
     fun openChat(peerId: String, peerName: String, serviceTitle: String) {
-        if (peerId.isBlank() || peerId == viewModel.currentUserId) return
-        val encodedName = Uri.encode(peerName.ifBlank { "Потребител" })
-        val encodedTitle = Uri.encode(serviceTitle.ifBlank { "Услуга" })
-        navController.navigate("chat/$peerId?peerName=$encodedName&serviceTitle=$encodedTitle") {
+        if (peerId.isBlank() || peerId == viewModel.currentUserId || peerId == DeletedPerson.ID) return
+        navController.navigate(AppPages.chat(peerId, peerName.ifBlank { "Потребител" }, serviceTitle.ifBlank { "Услуга" })) {
             launchSingleTop = true
         }
     }
+
+    fun report(target: ReportTarget, author: String) {
+        safety.startReport(ReportSubject(target, author.ifBlank { "Потребител" }))
+        navController.navigate(SafetyRoutes.REPORT) { launchSingleTop = true }
+    }
+
+    fun reportProfileReview(review: ProfileReview) = report(
+        ReportTarget(ReportType.PROFILE_REVIEW, review.id, ownerId = review.authorId, quote = review.comment),
+        review.authorName
+    )
 
     LaunchedEffect(pendingNavigation) {
         val pending = pendingNavigation ?: return@LaunchedEffect
@@ -643,10 +803,10 @@ private fun AuthenticatedMarketplaceApp(
         }
         when (pending) {
             is PendingAppNavigation.Chat -> openChat(pending.peerId, pending.peerName, pending.serviceTitle)
-            is PendingAppNavigation.Service -> navController.navigate("service/${pending.serviceId}") {
+            is PendingAppNavigation.Service -> navController.navigate(AppPages.listing(pending.serviceId)) {
                 launchSingleTop = true
             }
-            is PendingAppNavigation.User -> navController.navigate("user/${pending.userId}") {
+            is PendingAppNavigation.User -> navController.navigate(AppPages.person(pending.userId)) {
                 launchSingleTop = true
             }
             is PendingAppNavigation.Orders -> navController.navigate("orders") {
@@ -674,115 +834,42 @@ private fun AuthenticatedMarketplaceApp(
         }
     }
 
+    val reducedMotion = LocalReducedMotion.current
+    var focusExploreSearch by remember { mutableStateOf(false) }
+    val currentProfile by rememberUpdatedState(userProfile)
+
+    // The search screen's "Фирми" half. Text, category and place are the same ones the listings use.
+    var showBusinesses by rememberSaveable { mutableStateOf(false) }
+    var businessProfession by rememberSaveable { mutableStateOf("") }
+    var remoteBusinesses by rememberSaveable { mutableStateOf(false) }
+    var businessSort by rememberSaveable { mutableStateOf(DirectorySort.NAME) }
+
+    fun openBusinesses(place: String) {
+        viewModel.setSearchQuery("")
+        viewModel.selectCategory(null)
+        viewModel.selectCity(place.ifBlank { ServiceCatalog.ALL_LOCATIONS })
+        businessProfession = ""
+        remoteBusinesses = false
+        businessSort = DirectorySort.NAME
+        showBusinesses = true
+        navigateTopTab("explore")
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 840.dp
 
             Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                topBar = {
-                    if (isTopLevelRoute) {
-                        val activeRoute = currentRoute ?: "home"
-                        val activeAccent = tabAccentColor(activeRoute)
-                        val activeContainer = tabContainerColor(activeRoute)
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            CenterAlignedTopAppBar(
-                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.background,
-                                    scrolledContainerColor = MaterialTheme.colorScheme.background
-                                ),
-                                title = {
-                                    AnimatedContent(
-                                        targetState = activeRoute,
-                                        transitionSpec = {
-                                            fadeIn(tween(110)).togetherWith(fadeOut(tween(90)))
-                                        },
-                                        label = "topbar_title_transition"
-                                    ) { activeKey ->
-                                        val (titleText, titleIcon) = when (activeKey) {
-                                            "explore" -> "Каталог" to Icons.Rounded.Explore
-                                            "create" -> "Нова обява" to Icons.Rounded.AddCircle
-                                            "messages" -> "Съобщения" to Icons.Rounded.ChatBubble
-                                            "profile" -> "Профил" to Icons.Rounded.Person
-                                            else -> "УслугиБГ" to Icons.Rounded.HomeRepairService
-                                        }
-                                        val keyAccent = tabAccentColor(activeKey)
-                                        val keyContainer = tabContainerColor(activeKey)
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = keyContainer,
-                                                border = BorderStroke(1.dp, keyAccent.copy(alpha = 0.25f)),
-                                                modifier = Modifier.size(30.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = titleIcon,
-                                                        contentDescription = null,
-                                                        tint = keyAccent,
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                            }
-                                            Text(
-                                                text = titleText,
-                                                style = MaterialTheme.typography.titleLarge.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    letterSpacing = (-0.3).sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onBackground
-                                            )
-                                        }
-                                    }
-                                },
-                                actions = {
-                                    IconButton(
-                                        onClick = { navController.navigate("notifications") { launchSingleTop = true } },
-                                        modifier = Modifier.testTag("topbar_notifications_btn")
-                                    ) {
-                                        if (unreadNotificationsCount > 0) {
-                                            BadgedBox(
-                                                badge = {
-                                                    Badge(
-                                                        containerColor = CreateAccent,
-                                                        contentColor = Color.White
-                                                    ) {
-                                                        Text(
-                                                            text = unreadNotificationsCount.toString(),
-                                                            fontSize = 10.sp
-                                                        )
-                                                    }
-                                                }
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Notifications,
-                                                    contentDescription = "Известия",
-                                                    tint = activeAccent
-                                                )
-                                            }
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Notifications,
-                                                contentDescription = "Известия",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            )
-                            HorizontalDivider(
-                                thickness = 1.dp,
-                                color = activeContainer
-                            )
-                        }
-                    }
-                },
                 bottomBar = {
-                    if (isTopLevelRoute && !useRail) {
-                        LuxuryFloatingNavBar(
+                    AnimatedVisibility(
+                        visible = isTopLevelRoute && !useRail,
+                        enter = if (reducedMotion) fadeIn(snap()) else slideInVertically(tween(Motion.STANDARD, easing = Motion.EmphasizedDecelerate)) { it },
+                        exit = if (reducedMotion) fadeOut(snap()) else slideOutVertically(tween(Motion.FAST, easing = Motion.EmphasizedAccelerate)) { it }
+                    ) {
+                        AppBottomBar(
                             currentRoute = currentRoute ?: "home",
                             unreadMessagesCount = unreadThreadsCount,
                             onSelectTab = { tab -> navigateTopTab(tab.route) }
@@ -794,21 +881,38 @@ private fun AuthenticatedMarketplaceApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        // The bottom bar already covers the navigation bar: screens below must not
+                        // add it again, and imePadding() only lifts content by what the bar does not cover.
+                        .consumeWindowInsets(innerPadding)
                 ) {
                     if (isTopLevelRoute && useRail) {
                         NavigationRail(
-                            containerColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                            header = {
+                                FloatingActionButton(
+                                    onClick = { navigateTopTab("create") },
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                                    modifier = Modifier
+                                        .padding(top = 12.dp)
+                                        .testTag(TopTab.Create.tag)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = TopTab.Create.label)
+                                }
+                            }
                         ) {
                             Spacer(modifier = Modifier.height(12.dp))
-                            TOP_TABS.forEach { tab ->
+                            TOP_TABS.filter { it != TopTab.Create }.forEach { tab ->
                                 val selected = currentRoute == tab.route
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = { navigateTopTab(tab.route) },
                                     colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = tab.accentColor,
-                                        selectedTextColor = tab.accentColor,
-                                        indicatorColor = tab.containerColor,
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
@@ -817,22 +921,22 @@ private fun AuthenticatedMarketplaceApp(
                                             BadgedBox(
                                                 badge = {
                                                     Badge(
-                                                        containerColor = MessagesAccent,
-                                                        contentColor = Color.White
+                                                        containerColor = MaterialTheme.colorScheme.tertiary,
+                                                        contentColor = MaterialTheme.colorScheme.onTertiary
                                                     ) {
-                                                        Text(unreadThreadsCount.toString())
+                                                        Text(if (unreadThreadsCount > 99) "99+" else unreadThreadsCount.toString())
                                                     }
                                                 }
                                             ) {
                                                 Icon(
                                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label
+                                                    contentDescription = null
                                                 )
                                             }
                                         } else {
                                             Icon(
                                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label
+                                                contentDescription = null
                                             )
                                         }
                                     },
@@ -852,18 +956,61 @@ private fun AuthenticatedMarketplaceApp(
                         )
                     }
 
+                    // Tabs swap with a quick fade-through; pushed screens use a short shared-axis slide.
+                    // With animations turned off in system settings everything becomes a plain fade.
                     NavHost(
                         navController = navController,
                         startDestination = "home",
-                        enterTransition = { fadeIn(tween(120)) },
-                        exitTransition = { fadeOut(tween(100)) },
-                        popEnterTransition = { fadeIn(tween(120)) },
-                        popExitTransition = { fadeOut(tween(100)) },
+                        enterTransition = {
+                            when {
+                                reducedMotion -> fadeIn(tween(Motion.FAST))
+                                initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                    targetState.destination.route in TOP_LEVEL_ROUTES ->
+                                    fadeIn(tween(Motion.STANDARD, delayMillis = 70, easing = Motion.Standard)) +
+                                        scaleIn(tween(Motion.STANDARD, delayMillis = 70, easing = Motion.EmphasizedDecelerate), initialScale = 0.985f)
+                                else -> slideInHorizontally(tween(Motion.EMPHASIZED, easing = Motion.EmphasizedDecelerate)) { it / 10 } +
+                                    fadeIn(tween(Motion.STANDARD, easing = Motion.Standard))
+                            }
+                        },
+                        exitTransition = {
+                            when {
+                                reducedMotion -> fadeOut(tween(Motion.INSTANT))
+                                initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                    targetState.destination.route in TOP_LEVEL_ROUTES ->
+                                    fadeOut(tween(Motion.INSTANT, easing = Motion.Standard))
+                                else -> slideOutHorizontally(tween(Motion.EMPHASIZED, easing = Motion.EmphasizedAccelerate)) { -it / 14 } +
+                                    fadeOut(tween(Motion.FAST, easing = Motion.Standard))
+                            }
+                        },
+                        popEnterTransition = {
+                            when {
+                                reducedMotion -> fadeIn(tween(Motion.FAST))
+                                initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                    targetState.destination.route in TOP_LEVEL_ROUTES ->
+                                    fadeIn(tween(Motion.STANDARD, delayMillis = 70, easing = Motion.Standard))
+                                else -> slideInHorizontally(tween(Motion.EMPHASIZED, easing = Motion.EmphasizedDecelerate)) { -it / 14 } +
+                                    fadeIn(tween(Motion.STANDARD, easing = Motion.Standard))
+                            }
+                        },
+                        popExitTransition = {
+                            when {
+                                reducedMotion -> fadeOut(tween(Motion.INSTANT))
+                                initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                    targetState.destination.route in TOP_LEVEL_ROUTES ->
+                                    fadeOut(tween(Motion.INSTANT))
+                                else -> slideOutHorizontally(tween(Motion.STANDARD, easing = Motion.EmphasizedAccelerate)) { it / 10 } +
+                                    fadeOut(tween(Motion.FAST, easing = Motion.Standard))
+                            }
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
                     ) {
                         composable("home") {
+                            val directoryHome by directory.home.collectAsStateWithLifecycle()
+                            LaunchedEffect(userProfile.city, userProfile.interestedCategories) {
+                                directory.loadHome(userProfile.city, userProfile.interestedCategories.toSet())
+                            }
                             val myCount = (myServicesState as? UiState.Success)?.data?.size ?: 0
                             HomeScreen(
                                 currentUserId = viewModel.currentUserId,
@@ -875,7 +1022,7 @@ private fun AuthenticatedMarketplaceApp(
                                 myServicesCount = myCount,
                                 pendingOrdersCount = pendingOrdersActionCount,
                                 unreadMessagesCount = unreadThreadsCount,
-                                onServiceClick = { id -> navController.navigate("service/$id") },
+                                onServiceClick = { id -> navController.navigate(AppPages.listing(id)) },
                                 onNavigateToExplore = { navigateTopTab("explore") },
                                 onOpenExploreWithType = { filter ->
                                     viewModel.selectListingTypeFilter(filter)
@@ -892,11 +1039,51 @@ private fun AuthenticatedMarketplaceApp(
                                     viewModel.requestProfileSection(1)
                                     navigateTopTab("profile")
                                 },
-                                onNavigateToProfile = { navigateTopTab("profile") }
+                                onNavigateToProfile = { navigateTopTab("profile") },
+                                unreadNotificationsCount = unreadNotificationsCount,
+                                onOpenNotifications = { navController.navigate("notifications") { launchSingleTop = true } },
+                                onOpenSearch = {
+                                    focusExploreSearch = true
+                                    navigateTopTab("explore")
+                                },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onOpenCategory = { category ->
+                                    viewModel.selectCategory(category)
+                                    navigateTopTab("explore")
+                                },
+                                onOpenProviderProfile = { uid ->
+                                    if (uid.isNotBlank()) navController.navigate(AppPages.person(uid))
+                                },
+                                onOpenProfession = { category, subcategories ->
+                                    viewModel.selectCategoryAndSubcategories(category, subcategories)
+                                    businessProfession = ProfessionShortcuts.matching(category, subcategories)
+                                        ?.let(DirectoryProfessions::forShortcut)?.id.orEmpty()
+                                    navigateTopTab("explore")
+                                },
+                                businesses = directoryHome,
+                                onOpenBusiness = { id -> navController.navigate(DirectoryRoutes.business(id)) },
+                                onOpenDirectory = { navController.navigate(DirectoryRoutes.CATALOGUE) { launchSingleTop = true } }
                             )
                         }
 
                         composable("explore") {
+                            val listing by directory.listing.collectAsStateWithLifecycle()
+                            val loadingMore by directory.loadingMore.collectAsStateWithLifecycle()
+                            val profession = DirectoryProfessions.byId(businessProfession)
+                                ?.takeIf { selectedCategory == null || it.category == selectedCategory }
+                            LaunchedEffect(showBusinesses, searchQuery, selectedCategory, profession, selectedCity, remoteBusinesses, businessSort) {
+                                if (!showBusinesses) return@LaunchedEffect
+                                directory.search(
+                                    DirectoryFilter(
+                                        text = searchQuery,
+                                        category = selectedCategory,
+                                        profession = profession?.id,
+                                        place = selectedCity.takeIf { it != ServiceCatalog.ALL_LOCATIONS }.orEmpty(),
+                                        remoteOnly = remoteBusinesses
+                                    ),
+                                    businessSort
+                                )
+                            }
                             ExploreScreen(
                                 currentUserId = viewModel.currentUserId,
                                 searchQuery = searchQuery,
@@ -911,7 +1098,10 @@ private fun AuthenticatedMarketplaceApp(
                                 favoriteIds = favoriteIds,
                                 ownerRatings = ownerRatingsMap,
                                 onSearchQueryChange = viewModel::setSearchQuery,
-                                onSelectCategory = viewModel::selectCategory,
+                                onSelectCategory = { category ->
+                                    viewModel.selectCategory(category)
+                                    businessProfession = ""
+                                },
                                 onSelectCategoryAndSubcategories = viewModel::selectCategoryAndSubcategories,
                                 onToggleSubcategory = viewModel::toggleSubcategory,
                                 onClearSubcategories = viewModel::clearSubcategories,
@@ -920,10 +1110,37 @@ private fun AuthenticatedMarketplaceApp(
                                 onSelectPriceFilter = viewModel::selectPriceFilter,
                                 onSelectPricingTypeFilter = viewModel::selectPricingTypeFilter,
                                 onSelectListingTypeFilter = viewModel::selectListingTypeFilter,
-                                onClearFilters = viewModel::clearFilters,
-                                onServiceClick = { id -> navController.navigate("service/$id") },
+                                onClearFilters = {
+                                    viewModel.clearFilters()
+                                    businessProfession = ""
+                                    remoteBusinesses = false
+                                    businessSort = DirectorySort.NAME
+                                },
+                                onServiceClick = { id -> navController.navigate(AppPages.listing(id)) },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onNavigateToCreate = { navigateTopTab("create") }
+                                onNavigateToCreate = { navigateTopTab("create") },
+                                autoFocusSearch = focusExploreSearch,
+                                onAutoFocusConsumed = { focusExploreSearch = false },
+                                homeCity = if (userProfile.onboardingCompleted) userProfile.city else "",
+                                serviceModeFilter = serviceModeFilter,
+                                onSelectServiceModeFilter = viewModel::selectServiceModeFilter,
+                                directory = DirectoryTab(
+                                    selected = showBusinesses,
+                                    state = listing,
+                                    loadingMore = loadingMore,
+                                    profession = profession,
+                                    remoteOnly = remoteBusinesses,
+                                    sort = businessSort,
+                                    onSelectSort = { businessSort = it },
+                                    onOpenCatalogue = { navController.navigate(DirectoryRoutes.CATALOGUE) { launchSingleTop = true } },
+                                    onSelect = { showBusinesses = it },
+                                    onSelectProfession = { businessProfession = it?.id.orEmpty() },
+                                    onToggleRemote = { remoteBusinesses = !remoteBusinesses },
+                                    onRetry = directory::retry,
+                                    onLoadMore = directory::loadMore,
+                                    onOpenBusiness = { id -> navController.navigate(DirectoryRoutes.business(id)) },
+                                    onOpenAbout = { navController.navigate(DirectoryRoutes.ABOUT) { launchSingleTop = true } }
+                                )
                             )
                         }
 
@@ -933,6 +1150,7 @@ private fun AuthenticatedMarketplaceApp(
                                 defaultCity = userProfile.city,
                                 defaultPhone = userProfile.phone,
                                 userCustomServices = userProfile.customServices,
+                                ownerName = userProfile.displayName,
                                 isSaving = isSaving,
                                 onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, onReset ->
                                     viewModel.saveService(
@@ -963,7 +1181,7 @@ private fun AuthenticatedMarketplaceApp(
                                         listingStatus = listingStatus
                                     ) { savedId ->
                                         onReset()
-                                        navController.navigate("service/$savedId") {
+                                        navController.navigate(AppPages.listing(savedId)) {
                                             popUpTo("home")
                                         }
                                     }
@@ -988,6 +1206,7 @@ private fun AuthenticatedMarketplaceApp(
                                 defaultCity = userProfile.city,
                                 defaultPhone = userProfile.phone,
                                 userCustomServices = userProfile.customServices,
+                                ownerName = userProfile.displayName,
                                 isSaving = isSaving,
                                 onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, _ ->
                                     viewModel.saveService(
@@ -1056,6 +1275,8 @@ private fun AuthenticatedMarketplaceApp(
                                 favoriteIds = favoriteIds,
                                 messagesCount = totalThreadsCount,
                                 pendingOrdersCount = pendingOrdersActionCount,
+                                completedOrdersCount = completedOrdersCount,
+                                onOpenMessages = { navigateTopTab("messages") },
                                 appPreferences = appPreferences,
                                 hasNotificationPermission = hasNotificationPermission,
                                 isPushRegistered = isFcmRegistered,
@@ -1073,15 +1294,57 @@ private fun AuthenticatedMarketplaceApp(
                                 onOpenOrders = { navController.navigate("orders") { launchSingleTop = true } },
                                 onOpenNotifications = { navController.navigate("notifications") { launchSingleTop = true } },
                                 onUpdateProfile = viewModel::updateProfile,
-                                onServiceClick = { id -> navController.navigate("service/$id") },
-                                onEditService = { id -> navController.navigate("edit/$id") },
+                                onServiceClick = { id -> navController.navigate(AppPages.listing(id)) },
+                                onEditService = { id -> navController.navigate(AppPages.editListing(id)) },
                                 onUpdateServiceStatus = viewModel::updateServiceStatus,
                                 onDeleteService = { id -> viewModel.deleteService(id) },
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onNavigateToCreate = { navigateTopTab("create") },
-                                onSignOut = handleSignOut
+                                onSignOut = handleSignOut,
+                                onDeleteAccount = { navController.navigate(SafetyRoutes.DELETE_ACCOUNT) { launchSingleTop = true } },
+                                directoryCard = { cardModifier ->
+                                    val myClaims by directory.myClaims.collectAsStateWithLifecycle()
+                                    val myRequests by directory.myRequests.collectAsStateWithLifecycle()
+                                    val isModerator by directory.isModerator.collectAsStateWithLifecycle()
+                                    val waiting = if (isModerator) {
+                                        val queue by directory.queue.collectAsStateWithLifecycle()
+                                        val reports by safety.queue.collectAsStateWithLifecycle()
+                                        ((queue as? DirectoryState.Ready)?.data?.size ?: 0) +
+                                            ((reports as? DirectoryState.Ready)?.data?.size ?: 0)
+                                    } else null
+                                    LaunchedEffect(Unit) { directory.checkRole() }
+                                    DirectoryProfileCard(
+                                        ownRequests = myClaims.size + myRequests.size,
+                                        waiting = waiting,
+                                        onOpenMyRequests = { navController.navigate(DirectoryRoutes.MINE) { launchSingleTop = true } },
+                                        onOpenModeration = { navController.navigate(DirectoryRoutes.MODERATION) { launchSingleTop = true } },
+                                        onFindBusiness = { openBusinesses(userProfile.city) },
+                                        modifier = cardModifier
+                                    )
+                                },
+                                safetyCard = { cardModifier ->
+                                    val blockedIds by safety.blockedIds.collectAsStateWithLifecycle()
+                                    SafetyProfileCard(
+                                        blockedCount = blockedIds?.size ?: 0,
+                                        onOpenReports = { navController.navigate(SafetyRoutes.MY_REPORTS) { launchSingleTop = true } },
+                                        onOpenBlocked = { navController.navigate(SafetyRoutes.BLOCKED) { launchSingleTop = true } },
+                                        modifier = cardModifier
+                                    )
+                                },
+                                onReportReview = ::reportProfileReview
                             )
                         }
+
+                        composable(SafetyRoutes.DELETE_ACCOUNT) {
+                            AccountDeletionPage(user, viewModel, deletion, onBack = { navController.popBackStack() })
+                        }
+
+                        safetyRoutes(
+                            nav = navController,
+                            safety = safety,
+                            observeProfile = viewModel::observePublicProfile,
+                            openUser = { uid -> if (uid.isNotBlank()) navController.navigate(AppPages.person(uid)) }
+                        )
 
                         composable("orders") {
                             OrdersScreen(
@@ -1091,7 +1354,7 @@ private fun AuthenticatedMarketplaceApp(
                                 onUpdateOrderStatus = viewModel::updateOrderStatus,
                                 onSubmitReview = viewModel::submitReview,
                                 onOpenChat = ::openChat,
-                                onOpenService = { id -> navController.navigate("service/$id") }
+                                onOpenService = { id -> navController.navigate(AppPages.listing(id)) }
                             )
                         }
 
@@ -1112,9 +1375,9 @@ private fun AuthenticatedMarketplaceApp(
                                         notif.targetType == "orders" ->
                                             navController.navigate("orders") { launchSingleTop = true }
                                         notif.targetType == "service" && notif.serviceId.isNotBlank() ->
-                                            navController.navigate("service/${notif.serviceId}") { launchSingleTop = true }
+                                            navController.navigate(AppPages.listing(notif.serviceId)) { launchSingleTop = true }
                                         notif.targetType == "user" && notif.userId.isNotBlank() ->
-                                            navController.navigate("user/${notif.userId}") { launchSingleTop = true }
+                                            navController.navigate(AppPages.person(notif.userId)) { launchSingleTop = true }
                                         notifType == NotificationType.MESSAGE ->
                                             navigateTopTab("messages")
                                         notifType == NotificationType.ORDER_NEW || notifType == NotificationType.ORDER_STATUS ->
@@ -1132,10 +1395,18 @@ private fun AuthenticatedMarketplaceApp(
                             val fallbackService = (servicesState as? UiState.Success)?.data
                                 ?.firstOrNull { it.id == serviceId }
                                 ?: (myServicesState as? UiState.Success)?.data?.firstOrNull { it.id == serviceId }
-                            val liveService by viewModel.observeService(serviceId)
-                                .collectAsStateWithLifecycle(initialValue = fallbackService)
+                            var hasAnswer by remember(serviceId) { mutableStateOf(false) }
+                            var isDeleting by remember(serviceId) { mutableStateOf(false) }
+                            val liveService by remember(serviceId) {
+                                viewModel.observeService(serviceId).onEach { hasAnswer = true }
+                            }.collectAsStateWithLifecycle(initialValue = fallbackService)
                             val resolvedService = liveService ?: fallbackService
                             val ownerId = resolvedService?.ownerId.orEmpty()
+                            val ownerSafety = rememberPersonSafety(safety, ownerId, resolvedService?.ownerName.orEmpty()) {
+                                resolvedService?.let {
+                                    report(ReportTarget(ReportType.LISTING, it.id, ownerId = it.ownerId, quote = it.title), it.ownerName)
+                                }
+                            }
                             val ownerPublicProfileFlow = remember(ownerId) {
                                 if (ownerId.isNotBlank()) viewModel.observePublicProfile(ownerId) else flowOf(null)
                             }
@@ -1154,15 +1425,24 @@ private fun AuthenticatedMarketplaceApp(
                                 isSavingOrder = isSaving,
                                 onBack = { navController.popBackStack() },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onEditService = { id -> navController.navigate("edit/$id") },
+                                onEditService = { id -> navController.navigate(AppPages.editListing(id)) },
                                 onUpdateServiceStatus = viewModel::updateServiceStatus,
                                 onDeleteService = { id ->
+                                    isDeleting = true
                                     viewModel.deleteService(id) {
                                         navController.popBackStack()
                                     }
                                 },
+                                isMissing = hasAnswer && !isDeleting,
+                                safety = ownerSafety,
+                                onReportReview = { review ->
+                                    report(
+                                        ReportTarget(ReportType.SERVICE_REVIEW, review.id, serviceId, review.authorId, review.comment),
+                                        review.authorName
+                                    )
+                                },
                                 onOpenOwnerProfile = { uid ->
-                                    if (uid.isNotBlank()) navController.navigate("user/$uid")
+                                    if (uid.isNotBlank()) navController.navigate(AppPages.person(uid))
                                 },
                                 onOpenChat = ::openChat,
                                 onPlaceOrder = { svc, tier, price, days, req ->
@@ -1199,6 +1479,12 @@ private fun AuthenticatedMarketplaceApp(
                             val profileThread by remember(profileThreadId) {
                                 if (profileThreadId.isNotBlank()) viewModel.observeThread(profileThreadId) else flowOf(null)
                             }.collectAsStateWithLifecycle(initialValue = null)
+                            val targetName = publicProfile?.displayName?.takeIf { it.isNotBlank() }
+                                ?: userListings.firstOrNull()?.ownerName?.takeIf { it.isNotBlank() }
+                                ?: "Потребител"
+                            val targetSafety = rememberPersonSafety(safety, targetUserId, targetName) {
+                                report(ReportTarget(ReportType.USER, targetUserId, ownerId = targetUserId, quote = targetName), targetName)
+                            }
 
                             PublicProfileScreen(
                                 currentUserId = viewModel.currentUserId,
@@ -1211,7 +1497,7 @@ private fun AuthenticatedMarketplaceApp(
                                 thread = profileThread,
                                 isSavingReview = isSaving,
                                 onBack = { navController.popBackStack() },
-                                onServiceClick = { id -> navController.navigate("service/$id") },
+                                onServiceClick = { id -> navController.navigate(AppPages.listing(id)) },
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onOpenChat = ::openChat,
                                 onMarkServiceCompleted = viewModel::markServiceCompletedByMe,
@@ -1223,9 +1509,31 @@ private fun AuthenticatedMarketplaceApp(
                                 onDeleteProfileReview = {
                                     viewModel.deleteProfileReview(targetUserId)
                                 },
-                                onShowMessage = viewModel::showMessage
+                                onShowMessage = viewModel::showMessage,
+                                safety = targetSafety,
+                                onReportReview = ::reportProfileReview
                             )
                         }
+
+                        directoryRoutes(
+                            nav = navController,
+                            directory = directory,
+                            host = DirectoryHost(
+                                currentUserId = viewModel.currentUserId,
+                                observeProfile = viewModel::observePublicProfile,
+                                openUser = { uid -> if (uid.isNotBlank()) navController.navigate(AppPages.person(uid)) },
+                                openChat = ::openChat,
+                                openSearch = { openBusinesses("") },
+                                showMessage = viewModel::showMessage,
+                                safety = safety,
+                                openListing = { id -> if (id.isNotBlank()) navController.navigate(AppPages.listing(id)) },
+                                homePlace = { currentProfile.city },
+                                searchIn = { place ->
+                                    focusExploreSearch = true
+                                    openBusinesses(place)
+                                }
+                            )
+                        )
 
                         composable(
                             route = "chat/{peerId}?peerName={peerName}&serviceTitle={serviceTitle}",
@@ -1250,6 +1558,9 @@ private fun AuthenticatedMarketplaceApp(
                             }
                             val messages by viewModel.observeMessages(threadId)
                                 .collectAsStateWithLifecycle(initialValue = emptyList())
+                            val peerSafety = rememberPersonSafety(safety, peerId, peerName) {
+                                report(ReportTarget(ReportType.USER, peerId, ownerId = peerId, quote = peerName), peerName)
+                            }
 
                             ChatThreadScreen(
                                 currentUserId = viewModel.currentUserId,
@@ -1262,7 +1573,7 @@ private fun AuthenticatedMarketplaceApp(
                                 isBusy = isSaving,
                                 onBack = { navController.popBackStack() },
                                 onOpenPeerProfile = { uid ->
-                                    if (uid.isNotBlank()) navController.navigate("user/$uid")
+                                    if (uid.isNotBlank()) navController.navigate(AppPages.person(uid))
                                 },
                                 onMarkAsRead = { viewModel.markThreadAsRead(threadId) },
                                 onSendMessage = { text ->
@@ -1279,6 +1590,13 @@ private fun AuthenticatedMarketplaceApp(
                                 },
                                 onSubmitCompletionRating = { rating, orderContext, comment ->
                                     viewModel.submitProfileReview(peerId, rating, orderContext, comment)
+                                },
+                                safety = peerSafety,
+                                onReportMessage = { message ->
+                                    report(
+                                        ReportTarget(ReportType.MESSAGE, message.id, threadId, message.senderId, message.text),
+                                        peerName
+                                    )
                                 }
                             )
                         }
@@ -1311,15 +1629,26 @@ private fun IncomingMessageOverlayBanner(
     if (banner != null) {
         cachedBanner = banner
     }
+    val reducedMotion = LocalReducedMotion.current
 
     AnimatedVisibility(
         visible = banner != null,
-        enter = fadeIn(tween(140)),
-        exit = fadeOut(tween(110)),
+        enter = if (reducedMotion) {
+            fadeIn(tween(Motion.FAST))
+        } else {
+            slideInVertically(tween(Motion.EMPHASIZED, easing = Motion.EmphasizedDecelerate)) { -it } +
+                fadeIn(tween(Motion.STANDARD))
+        },
+        exit = if (reducedMotion) {
+            fadeOut(tween(Motion.INSTANT))
+        } else {
+            slideOutVertically(tween(Motion.STANDARD, easing = Motion.EmphasizedAccelerate)) { -it } +
+                fadeOut(tween(Motion.FAST))
+        },
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         val displayed = banner ?: cachedBanner
         if (displayed != null) {
@@ -1328,49 +1657,38 @@ private fun IncomingMessageOverlayBanner(
                 contentAlignment = Alignment.TopCenter
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color.White,
-                    shadowElevation = 12.dp,
-                    tonalElevation = 0.dp,
-                    border = BorderStroke(1.2.dp, MessagesAccent.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(Radius.lg),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    shadowElevation = 10.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .testTag("incoming_message_banner")
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MessagesContainer,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.NotificationsActive,
-                                        contentDescription = "Ново съобщение",
-                                        tint = MessagesAccent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
+                    Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            UserAvatar(name = displayed.peerName, size = 44.dp)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Получихте ново съобщение",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = "Ново съобщение",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                                 Text(
-                                    text = "${displayed.peerName}: ${displayed.messageText}",
+                                    text = displayed.peerName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = displayed.messageText,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(
@@ -1378,40 +1696,27 @@ private fun IncomingMessageOverlayBanner(
                                 modifier = Modifier.testTag("incoming_banner_dismiss_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
+                                    imageVector = Icons.Rounded.Close,
                                     contentDescription = "Затвори известието",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            Button(
+                            AppButton(
+                                text = "Отвори чата",
                                 onClick = { onGoToChat(displayed) },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MessagesAccent,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("incoming_banner_open_chat_btn")
-                            ) {
-                                Text(
-                                    text = "Отведи ме там",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                                tone = com.example.ui.components.ButtonTone.Secondary,
+                                trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                                height = ControlHeight.medium,
+                                modifier = Modifier.testTag("incoming_banner_open_chat_btn")
+                            )
                         }
                     }
                 }
@@ -1420,235 +1725,225 @@ private fun IncomingMessageOverlayBanner(
     }
 }
 
+/**
+ * Bottom navigation: four destinations with an animated indicator pill and a navy
+ * "Публикувай" action in the centre. Each item is a tab for TalkBack and keeps its test tag.
+ */
+@VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
 @Composable
-private fun LuxuryFloatingNavBar(
+internal fun AppBottomBar(
     currentRoute: String,
     unreadMessagesCount: Int,
     onSelectTab: (TopTab) -> Unit
 ) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        val compact = maxWidth < 360.dp
-        val labelSize = if (compact) 9.sp else 10.5.sp
-        Surface(
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            color = Color.White,
-            tonalElevation = 0.dp,
-            shadowElevation = 12.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
+        Column {
+            HairlineDivider()
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .windowInsetsPadding(WindowInsets.navigationBars)
             ) {
-                TOP_TABS.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    val tabWeight = when (tab) {
-                        TopTab.Messages -> 1.28f
-                        TopTab.Explore -> 1.06f
-                        else -> 0.89f
-                    }
-                    if (tab == TopTab.Create) {
-                        FloatingCreateNavButton(
-                            tab = tab,
-                            selected = selected,
-                            labelSize = labelSize,
-                            onClick = { onSelectTab(tab) },
-                            modifier = Modifier
-                                .weight(tabWeight)
-                                .testTag(tab.tag)
-                        )
-                    } else {
-                        FloatingNavItem(
-                            tab = tab,
-                            selected = selected,
-                            badgeCount = if (tab == TopTab.Messages) unreadMessagesCount else 0,
-                            labelSize = labelSize,
-                            onClick = { onSelectTab(tab) },
-                            modifier = Modifier
-                                .weight(tabWeight)
-                                .testTag(tab.tag)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingNavItem(
-    tab: TopTab,
-    selected: Boolean,
-    badgeCount: Int,
-    labelSize: TextUnit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pillColor by animateColorAsState(
-        targetValue = if (selected) tab.containerColor else Color.Transparent,
-        animationSpec = tween(120),
-        label = "nav_pill_${tab.route}"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) tab.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(120),
-        label = "nav_fg_${tab.route}"
-    )
-
-    Column(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true),
-                onClick = onClick
-            )
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(if (selected) 24.dp else 0.dp)
-                .height(3.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(tab.accentColor)
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(pillColor)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (badgeCount > 0) {
-                BadgedBox(
-                    badge = {
-                        Badge(
-                            containerColor = MessagesAccent,
-                            contentColor = Color.White
-                        ) {
-                            Text(
-                                text = badgeCount.toString(),
-                                fontSize = 10.sp
+                val compact = maxWidth < 360.dp
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth()
+                        .height(68.dp)
+                        .align(Alignment.Center)
+                        .selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TOP_TABS.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        if (tab == TopTab.Create) {
+                            BottomBarCreateItem(
+                                tab = tab,
+                                selected = selected,
+                                compact = compact,
+                                onClick = { onSelectTab(tab) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(tab.tag)
+                            )
+                        } else {
+                            BottomBarItem(
+                                tab = tab,
+                                selected = selected,
+                                compact = compact,
+                                badgeCount = if (tab == TopTab.Messages) unreadMessagesCount else 0,
+                                onClick = { onSelectTab(tab) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(tab.tag)
                             )
                         }
                     }
-                ) {
-                    Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.label,
-                        tint = contentColor,
-                        modifier = Modifier.size(21.dp)
-                    )
                 }
-            } else {
-                Icon(
-                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                    contentDescription = tab.label,
-                    tint = contentColor,
-                    modifier = Modifier.size(21.dp)
-                )
             }
         }
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = tab.label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = labelSize,
-                letterSpacing = (-0.2).sp
-            ),
-            color = contentColor,
-            maxLines = 1,
-            softWrap = false
-        )
     }
 }
 
+/** Height of the icon row in every bottom-bar item, so all five labels sit on one line. */
+private val NavIconRowHeight = 32.dp
+
 @Composable
-private fun FloatingCreateNavButton(
+private fun BottomBarItem(
     tab: TopTab,
     selected: Boolean,
-    labelSize: TextUnit,
+    compact: Boolean,
+    badgeCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) CreateAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(120),
-        label = "create_nav_label"
+    val reducedMotion = LocalReducedMotion.current
+    val interaction = remember { MutableInteractionSource() }
+    val indicator by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.75f, stiffness = 520f),
+        label = "nav_indicator_${tab.route}"
     )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(Motion.FAST),
+        label = "nav_fg_${tab.route}"
+    )
+    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
 
     Column(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+            .fillMaxHeight()
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
                 onClick = onClick
             )
-            .padding(vertical = 4.dp),
+            .semantics {
+                if (badgeCount > 0) stateDescription = "$badgeCount непрочетени"
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .size(width = 48.dp, height = 34.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(CreateAccent, ExploreAccent)
-                    )
-                )
-                .then(
-                    if (selected) {
-                        Modifier.border(
-                            width = 2.dp,
-                            color = CreateContainer,
-                            shape = RoundedCornerShape(999.dp)
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
+                .size(width = 60.dp, height = NavIconRowHeight)
+                .pressScale(interaction, 0.92f),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Добави обява",
-                tint = Color.White,
-                modifier = Modifier.size(22.dp)
+            Box(
+                modifier = Modifier
+                    .size(width = 60.dp, height = 32.dp)
+                    .graphicsLayer {
+                        scaleX = 0.45f + 0.55f * indicator
+                        alpha = indicator
+                    }
+                    .background(indicatorColor, RoundedCornerShape(Radius.pill))
             )
+            Box(
+                modifier = Modifier
+                    .size(width = 60.dp, height = 32.dp)
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .indication(interaction, ripple()),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            if (badgeCount > 0) {
+                CountBadge(
+                    count = badgeCount,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-4).dp, y = (-6).dp)
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = tab.label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = labelSize,
-                letterSpacing = (-0.2).sp
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = if (compact) 10.5.sp else 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun BottomBarCreateItem(
+    tab: TopTab,
+    selected: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(Motion.FAST),
+        label = "create_nav_label"
+    )
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // Laid out in the same icon row as the other tabs so the labels line up; the taller
+        // pill reaches 2 dp above and below that row.
+        Box(
+            modifier = Modifier.size(width = 52.dp, height = NavIconRowHeight),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .requiredSize(width = 52.dp, height = 36.dp)
+                    .pressScale(interaction, 0.9f)
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .indication(interaction, ripple(color = Color.White)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = tab.label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = if (compact) 10.5.sp else 12.sp,
+                fontWeight = FontWeight.SemiBold
             ),
             color = labelColor,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

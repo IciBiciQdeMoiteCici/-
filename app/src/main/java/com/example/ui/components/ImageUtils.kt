@@ -5,23 +5,32 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -90,6 +99,53 @@ suspend fun compressImageUriToDataUri(
     }
 }
 
+/**
+ * Decoded photos, kept between scrolls so a row that comes back into view shows its photo at
+ * once instead of decoding the base64 again. Sized by bitmap bytes; old entries are dropped first.
+ */
+private object Base64ImageCache {
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(32L * 1024 * 1024).toInt()
+
+    private val cache = object : LruCache<String, ImageBitmap>(maxBytes) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4).coerceAtLeast(1)
+    }
+
+    fun get(encoded: String): ImageBitmap? = cache.get(encoded)
+
+    fun put(encoded: String, bitmap: ImageBitmap) {
+        cache.put(encoded, bitmap)
+    }
+}
+
+/** The app's own photos have at most 640 pixels on a side. */
+private const val LARGEST_STORED_SIDE = 4096
+private const val LARGEST_SHOWN_SIDE = 1280
+
+/**
+ * Photos come from other people's entries. A short text can hold a picture of any size, so its size is
+ * read first: one that is far too large is not shown, because it would fill the memory and close the app.
+ */
+internal fun decodeBase64Image(encoded: String): ImageBitmap? = try {
+    val raw = encoded.substringAfter("base64,", encoded)
+    val bytes = Base64.decode(raw, Base64.DEFAULT)
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    val side = maxOf(options.outWidth, options.outHeight)
+    if (side > LARGEST_STORED_SIDE) {
+        null
+    } else {
+        options.inJustDecodeBounds = false
+        options.inSampleSize = 1
+        while (side / options.inSampleSize > LARGEST_SHOWN_SIDE) options.inSampleSize *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    }
+} catch (_: Exception) {
+    null
+} catch (_: OutOfMemoryError) {
+    null
+}
+
 @Composable
 fun Base64Photo(
     encoded: String,
@@ -97,33 +153,38 @@ fun Base64Photo(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop
 ) {
-    val imageBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = encoded) {
-        value = withContext(Dispatchers.Default) {
-            try {
-                val raw = encoded.substringAfter("base64,", encoded)
-                val bytes = Base64.decode(raw, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            } catch (_: Exception) {
-                null
-            }
+    val cachedAtStart = remember(encoded) { Base64ImageCache.get(encoded) }
+    val imageBitmap by produceState(initialValue = cachedAtStart, key1 = encoded) {
+        value = Base64ImageCache.get(encoded) ?: withContext(Dispatchers.Default) {
+            decodeBase64Image(encoded)?.also { Base64ImageCache.put(encoded, it) }
         }
     }
 
+    // A photo decoded just now fades in over the placeholder tone; a cached one appears at once.
+    val reduced = LocalReducedMotion.current
+    val fade = remember(encoded) { Animatable(if (cachedAtStart != null || reduced) 1f else 0f) }
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+
     val bmp = imageBitmap
     if (bmp != null) {
+        LaunchedEffect(bmp) {
+            if (fade.value < 1f) fade.animateTo(1f, tween(Motion.STANDARD, easing = Motion.Standard))
+        }
         Image(
             bitmap = bmp,
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier = modifier
+                .drawBehind { if (fade.value < 1f) drawRect(placeholderColor) }
+                .graphicsLayer { alpha = fade.value }
         )
     } else {
         Box(
-            modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = modifier.background(placeholderColor),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Filled.Image,
+                imageVector = Icons.Rounded.Image,
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(28.dp)

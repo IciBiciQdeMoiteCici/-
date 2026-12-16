@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.safety.TermsMemory
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "uslugibg_prefs")
@@ -19,7 +21,7 @@ data class AppPreferences(
     val lastSubcategories: Set<String> = emptySet(),
     val lastPricingType: String = "ALL",
     val lastListingType: String = "ALL",
-    val lastSortOption: String = "TOP_RATED",
+    val lastSortOption: String = "RECOMMENDED",
     val hideGoogleBanner: Boolean = false,
     val notifyMessages: Boolean = true,
     val notifyOrders: Boolean = true,
@@ -27,7 +29,7 @@ data class AppPreferences(
     val notifySystem: Boolean = true
 )
 
-class UserPreferencesRepository(private val context: Context) {
+class UserPreferencesRepository(private val context: Context) : TermsMemory {
     private object Keys {
         val PREFERRED_CITY = stringPreferencesKey("preferred_city")
         val LAST_CATEGORY = stringPreferencesKey("last_category")
@@ -40,6 +42,7 @@ class UserPreferencesRepository(private val context: Context) {
         val NOTIFY_ORDERS = booleanPreferencesKey("notify_orders")
         val NOTIFY_REVIEWS = booleanPreferencesKey("notify_reviews")
         val NOTIFY_SYSTEM = booleanPreferencesKey("notify_system")
+        val ACCEPTED_TERMS = stringSetPreferencesKey("accepted_terms")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -49,7 +52,7 @@ class UserPreferencesRepository(private val context: Context) {
             lastSubcategories = prefs[Keys.LAST_SUBCATEGORIES] ?: emptySet(),
             lastPricingType = prefs[Keys.LAST_PRICING_TYPE] ?: "ALL",
             lastListingType = prefs[Keys.LAST_LISTING_TYPE] ?: "ALL",
-            lastSortOption = prefs[Keys.LAST_SORT_OPTION] ?: "TOP_RATED",
+            lastSortOption = prefs[Keys.LAST_SORT_OPTION] ?: "RECOMMENDED",
             hideGoogleBanner = prefs[Keys.HIDE_GOOGLE_BANNER] ?: false,
             notifyMessages = prefs[Keys.NOTIFY_MESSAGES] ?: true,
             notifyOrders = prefs[Keys.NOTIFY_ORDERS] ?: true,
@@ -101,7 +104,7 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.LAST_SUBCATEGORIES] = emptySet()
             prefs[Keys.LAST_PRICING_TYPE] = "ALL"
             prefs[Keys.LAST_LISTING_TYPE] = "ALL"
-            prefs[Keys.LAST_SORT_OPTION] = "TOP_RATED"
+            prefs[Keys.LAST_SORT_OPTION] = "RECOMMENDED"
         }
     }
 
@@ -125,5 +128,19 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setNotifySystem(enabled: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.NOTIFY_SYSTEM] = enabled }
+    }
+
+    override suspend fun remembersTerms(userId: String, version: String): Boolean =
+        "$userId:$version" in context.dataStore.data.first()[Keys.ACCEPTED_TERMS].orEmpty()
+
+    override suspend fun rememberTerms(userId: String, version: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACCEPTED_TERMS] = prefs[Keys.ACCEPTED_TERMS].orEmpty() + "$userId:$version"
+        }
+    }
+
+    /** Forgets every setting on this phone, for a deleted account. */
+    suspend fun clear() {
+        context.dataStore.edit { prefs -> prefs.clear() }
     }
 }

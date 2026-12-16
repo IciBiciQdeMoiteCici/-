@@ -194,7 +194,8 @@ data class UserProfile(
     val userId: String = "",
     val displayName: String = "",
     val headline: String = "",
-    val city: String = "София",
+    /** Chosen place; empty until the person picks one (never assumed). */
+    val city: String = "",
     val bio: String = "",
     val skills: List<String> = emptyList(),
     val hourlyRateBgn: Int = 0,
@@ -217,7 +218,7 @@ data class ServiceListing(
     val ownerId: String = "",
     val ownerName: String = "",
     val ownerTitle: String = "",
-    val ownerCity: String = "София",
+    val ownerCity: String = "",
     val ownerCities: List<String> = emptyList(),
     val ownerPhone: String = "",
     val title: String = "",
@@ -244,6 +245,9 @@ data class ServiceListing(
     val premiumDays: Int = 0,
     val active: Boolean = true,
     val listingStatus: String = ListingStatus.ACTIVE.name,
+    /** Set by a moderator. Then only the owner sees the listing. They read the reason and can delete it. */
+    val hiddenByModerator: Boolean = false,
+    val hiddenReason: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -272,10 +276,13 @@ fun ServiceListing.resolvedCities(): List<String> =
     ownerCities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         .ifEmpty { listOfNotNull(ownerCity.trim().takeIf { it.isNotEmpty() }) }
 
-fun ServiceListing.citiesDisplayText(): String =
-    formatOwnerCitySummary(resolvedCities(), fallback = ownerCity.ifBlank { "София" })
+/** Shown when a listing names no place; the app never guesses one. */
+const val PLACE_NOT_GIVEN = "Не е посочено"
 
-fun formatOwnerCitySummary(cities: List<String>, fallback: String = "София"): String {
+fun ServiceListing.citiesDisplayText(): String =
+    formatOwnerCitySummary(resolvedCities(), fallback = ownerCity.ifBlank { PLACE_NOT_GIVEN })
+
+fun formatOwnerCitySummary(cities: List<String>, fallback: String = PLACE_NOT_GIVEN): String {
     val clean = cities.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     return when {
         clean.isEmpty() -> fallback

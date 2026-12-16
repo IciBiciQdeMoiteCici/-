@@ -1,42 +1,46 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,20 +51,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.example.data.remote.BULGARIAN_CITIES
+import com.example.data.location.BulgarianLocations
 import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
+import com.example.ui.theme.Radius
+import com.example.ui.theme.extended
 
 /**
  * Searchable multi-selection modal for choosing one or more subcategories under a category
  * (for listing creation/editing as well as Explore filtering).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SingleCategoryMultiSubcategoryPickerDialog(
     initialCategory: ServiceCategory?,
@@ -91,312 +101,145 @@ fun SingleCategoryMultiSubcategoryPickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.88f),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (focusedCategory != null) {
-                            IconButton(
-                                onClick = { focusedCategory = null },
-                                modifier = Modifier.testTag("multi_picker_back_categories")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Назад към категориите"
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = focusedCategory?.displayName ?: "Избор на категория и подкатегории",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                text = if (focusedCategory != null) {
-                                    "Отметнете една или няколко услуги (${pickedSubcategories.size} избрани)"
-                                } else {
-                                    "Над ${ServiceCatalog.allSubcategoriesCount()} конкретни дейности"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = "Затвори")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Търсене на професия, дейност или ремонт") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (search.isNotEmpty()) {
-                            IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Изчисти търсенето")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_multi_picker_search")
+    PickerSheet(
+        title = focusedCategory?.displayName ?: "Избор на категория и подкатегории",
+        subtitle = if (focusedCategory != null) {
+            "Отметнете една или няколко услуги (${pickedSubcategories.size} избрани)"
+        } else {
+            "Над ${ServiceCatalog.allSubcategoriesCount()} конкретни дейности"
+        },
+        onDismiss = onDismiss,
+        onBack = if (focusedCategory != null) {
+            { focusedCategory = null }
+        } else {
+            null
+        },
+        backTag = "multi_picker_back_categories",
+        search = search,
+        onSearchChange = { search = it },
+        searchPlaceholder = "Търсене на професия, дейност или ремонт…",
+        searchTag = "catalog_multi_picker_search",
+        selection = if (pickedSubcategories.isNotEmpty()) {
+            {
+                SelectedChipsStrip(
+                    label = "Избрани услуги (${pickedSubcategories.size})",
+                    items = pickedSubcategories.toList(),
+                    onRemove = { sub -> pickedSubcategories = pickedSubcategories - sub },
+                    onClearAll = { pickedSubcategories = emptySet() },
+                    clearTag = "clear_selected_subcategories_btn"
                 )
-
-                if (pickedSubcategories.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Избрани услуги (${pickedSubcategories.size})",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        TextButton(
-                            onClick = { pickedSubcategories = emptySet() },
-                            modifier = Modifier.testTag("clear_selected_subcategories_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteSweep,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Изчисти избора")
-                        }
+            }
+        } else {
+            null
+        },
+        footer = {
+            AppOutlinedButton(
+                text = "Отказ",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f)
+            )
+            val confirmLabel = when {
+                pickedSubcategories.isNotEmpty() -> "Потвърди избора (${pickedSubcategories.size})"
+                focusedCategory != null && allowClearAll -> "Покажи категорията"
+                else -> "Потвърди избора"
+            }
+            AppButton(
+                text = confirmLabel,
+                onClick = {
+                    onConfirm(focusedCategory, pickedSubcategories)
+                    onDismiss()
+                },
+                enabled = allowClearAll || pickedSubcategories.isNotEmpty() || focusedCategory == ServiceCategory.OTHER,
+                modifier = Modifier
+                    .weight(1.45f)
+                    .tagIf("confirm_multi_subcategories_btn")
+            )
+        }
+    ) {
+        if (allowClearAll && focusedCategory == null && search.isBlank()) {
+            item {
+                OptionRow(
+                    text = "Всички категории и подкатегории",
+                    selected = initialCategory == null && pickedSubcategories.isEmpty(),
+                    onClick = {
+                        onConfirm(null, emptySet())
+                        onDismiss()
                     }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        pickedSubcategories.toList().forEach { sub ->
-                            InputChip(
-                                selected = true,
-                                onClick = { pickedSubcategories = pickedSubcategories - sub },
-                                label = { Text(sub, style = MaterialTheme.typography.labelSmall) },
-                                trailingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "Премахни $sub",
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                },
-                                colors = InputChipDefaults.inputChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            )
-                        }
-                    }
-                }
+                )
+            }
+        }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (allowClearAll && focusedCategory == null && search.isBlank()) {
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (initialCategory == null && pickedSubcategories.isEmpty()) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onConfirm(null, emptySet())
-                                        onDismiss()
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Всички категории и подкатегории",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                    if (initialCategory == null && pickedSubcategories.isEmpty()) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (focusedCategory != null) {
-                        val activeCat = focusedCategory!!
-                        if (allowClearAll && search.isBlank()) {
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (pickedSubcategories.isEmpty()) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            onConfirm(activeCat, emptySet())
-                                            onDismiss()
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Цялата категория: ${activeCat.displayName}",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (pickedSubcategories.isEmpty()) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        items(matchingSubcategories, key = { (cat, sub) -> "${cat.name}_$sub" }) { (_, sub) ->
-                            val checked = sub in pickedSubcategories
-                            MultiSubcategoryRow(
-                                categoryLabel = null,
-                                subcategory = sub,
-                                checked = checked,
-                                onToggle = {
-                                    pickedSubcategories = if (checked) pickedSubcategories - sub else pickedSubcategories + sub
-                                }
-                            )
-                        }
-                    } else if (search.isNotBlank()) {
-                        items(matchingCategories, key = { "cat_${it.name}" }) { cat ->
-                            CategoryPickerRow(
-                                category = cat,
-                                selected = focusedCategory == cat,
-                                count = ServiceCatalog.subcategoriesFor(cat).size,
-                                onClick = {
-                                    if (focusedCategory != cat) {
-                                        pickedSubcategories = pickedSubcategories.filter { it in ServiceCatalog.subcategoriesFor(cat) }.toSet()
-                                    }
-                                    focusedCategory = cat
-                                }
-                            )
-                        }
-                        if (matchingSubcategories.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = "Намерени подкатегории (${matchingSubcategories.size})",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                                )
-                            }
-                            items(matchingSubcategories, key = { (cat, sub) -> "sub_${cat.name}_$sub" }) { (cat, sub) ->
-                                val checked = sub in pickedSubcategories && (focusedCategory == null || focusedCategory == cat)
-                                MultiSubcategoryRow(
-                                    categoryLabel = cat.displayName,
-                                    subcategory = sub,
-                                    checked = checked,
-                                    onToggle = {
-                                        val validExisting = pickedSubcategories.filter { it in ServiceCatalog.subcategoriesFor(cat) }.toSet()
-                                        focusedCategory = cat
-                                        pickedSubcategories = if (checked) validExisting - sub else validExisting + sub
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        items(ServiceCategory.entries, key = { it.name }) { cat ->
-                            CategoryPickerRow(
-                                category = cat,
-                                selected = initialCategory == cat,
-                                count = ServiceCatalog.subcategoriesFor(cat).size,
-                                onClick = {
-                                    if (focusedCategory != cat) {
-                                        pickedSubcategories = pickedSubcategories.filter { it in ServiceCatalog.subcategoriesFor(cat) }.toSet()
-                                    }
-                                    focusedCategory = cat
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Отказ")
-                    }
-                    Button(
+        if (focusedCategory != null) {
+            val activeCat = focusedCategory!!
+            if (allowClearAll && search.isBlank()) {
+                item {
+                    OptionRow(
+                        text = "Цялата категория: ${activeCat.displayName}",
+                        selected = pickedSubcategories.isEmpty(),
                         onClick = {
-                            onConfirm(focusedCategory, pickedSubcategories)
+                            onConfirm(activeCat, emptySet())
                             onDismiss()
-                        },
-                        enabled = allowClearAll || pickedSubcategories.isNotEmpty() || focusedCategory == ServiceCategory.OTHER,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .weight(1.45f)
-                            .testTag("confirm_multi_subcategories_btn")
-                    ) {
-                        val confirmLabel = when {
-                            pickedSubcategories.isNotEmpty() -> "Потвърди избора (${pickedSubcategories.size})"
-                            focusedCategory != null && allowClearAll -> "Покажи категорията"
-                            else -> "Потвърди избора"
                         }
-                        Text(confirmLabel)
-                    }
+                    )
                 }
+            }
+            items(matchingSubcategories, key = { (cat, sub) -> "${cat.name}_$sub" }) { (_, sub) ->
+                val checked = sub in pickedSubcategories
+                MultiSubcategoryRow(
+                    categoryLabel = null,
+                    subcategory = sub,
+                    checked = checked,
+                    onToggle = {
+                        pickedSubcategories = if (checked) pickedSubcategories - sub else pickedSubcategories + sub
+                    }
+                )
+            }
+        } else if (search.isNotBlank()) {
+            items(matchingCategories, key = { "cat_${it.name}" }) { cat ->
+                CategoryPickerRow(
+                    category = cat,
+                    selected = focusedCategory == cat,
+                    count = ServiceCatalog.subcategoriesFor(cat).size,
+                    onClick = {
+                        if (focusedCategory != cat) {
+                            pickedSubcategories = pickedSubcategories.filter { it in ServiceCatalog.subcategoriesFor(cat) }.toSet()
+                        }
+                        focusedCategory = cat
+                    }
+                )
+            }
+            if (matchingSubcategories.isNotEmpty()) {
+                item { ResultsLabel("Намерени подкатегории (${matchingSubcategories.size})") }
+                items(matchingSubcategories, key = { (cat, sub) -> "sub_${cat.name}_$sub" }) { (cat, sub) ->
+                    val checked = sub in pickedSubcategories && (focusedCategory == null || focusedCategory == cat)
+                    MultiSubcategoryRow(
+                        categoryLabel = cat.displayName,
+                        subcategory = sub,
+                        checked = checked,
+                        onToggle = {
+                            val validExisting = pickedSubcategories.filter { it in ServiceCatalog.subcategoriesFor(cat) }.toSet()
+                            focusedCategory = cat
+                            pickedSubcategories = if (checked) validExisting - sub else validExisting + sub
+                        }
+                    )
+                }
+            }
+            if (matchingCategories.isEmpty() && matchingSubcategories.isEmpty()) {
+                item { NoMatches(search) }
+            }
+        } else {
+            items(ServiceCategory.entries, key = { it.name }) { cat ->
+                CategoryPickerRow(
+                    category = cat,
+                    selected = initialCategory == cat,
+                    count = ServiceCatalog.subcategoriesFor(cat).size,
+                    onClick = {
+                        if (focusedCategory != cat) {
+                            pickedSubcategories = pickedSubcategories.filter { it in ServiceCatalog.subcategoriesFor(cat) }.toSet()
+                        }
+                        focusedCategory = cat
+                    }
+                )
             }
         }
     }
@@ -434,212 +277,98 @@ fun SingleCategorySubcategoryPickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    PickerSheet(
+        title = focusedCategory?.displayName ?: "Избор на категория и подкатегория",
+        subtitle = if (focusedCategory != null) {
+            "Изберете конкретна подкатегория (${ServiceCatalog.subcategoriesFor(focusedCategory!!).size})"
+        } else {
+            "Над ${ServiceCatalog.allSubcategoriesCount()} конкретни дейности"
+        },
+        onDismiss = onDismiss,
+        onBack = if (focusedCategory != null) {
+            { focusedCategory = null }
+        } else {
+            null
+        },
+        search = search,
+        onSearchChange = { search = it },
+        searchPlaceholder = "Търсене на професия, дейност или ремонт…",
+        searchTag = "catalog_picker_search"
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.88f),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (focusedCategory != null) {
-                            IconButton(onClick = { focusedCategory = null }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Назад към категориите"
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = focusedCategory?.displayName ?: "Избор на категория и подкатегория",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                text = if (focusedCategory != null) {
-                                    "Изберете конкретна подкатегория (${ServiceCatalog.subcategoriesFor(focusedCategory!!).size})"
-                                } else {
-                                    "Над ${ServiceCatalog.allSubcategoriesCount()} конкретни дейности"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+        if (allowClearAll && focusedCategory == null && search.isBlank()) {
+            item {
+                OptionRow(
+                    text = "Всички категории и подкатегории",
+                    selected = initialCategory == null,
+                    onClick = {
+                        onSelect(null, null)
+                        onDismiss()
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = "Затвори")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Търсене на професия, дейност или ремонт") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (search.isNotEmpty()) {
-                            IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Изчисти търсенето")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_picker_search")
                 )
+            }
+        }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (allowClearAll && focusedCategory == null && search.isBlank()) {
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (initialCategory == null) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onSelect(null, null)
-                                        onDismiss()
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Всички категории и подкатегории",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                    if (initialCategory == null) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
+        if (focusedCategory != null) {
+            val activeCat = focusedCategory!!
+            if (allowClearAll && search.isBlank()) {
+                item {
+                    OptionRow(
+                        text = "Цялата категория: ${activeCat.displayName}",
+                        selected = initialCategory == activeCat && initialSubcategory.isNullOrBlank(),
+                        onClick = {
+                            onSelect(activeCat, null)
+                            onDismiss()
                         }
-                    }
-
-                    if (focusedCategory != null) {
-                        val activeCat = focusedCategory!!
-                        if (allowClearAll && search.isBlank()) {
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (initialCategory == activeCat && initialSubcategory.isNullOrBlank()) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            onSelect(activeCat, null)
-                                            onDismiss()
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Цялата категория: ${activeCat.displayName}",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (initialCategory == activeCat && initialSubcategory.isNullOrBlank()) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        items(matchingSubcategories, key = { (cat, sub) -> "${cat.name}_$sub" }) { (cat, sub) ->
-                            val selected = initialCategory == cat && initialSubcategory.equals(sub, ignoreCase = true)
-                            SubcategoryRowItem(
-                                categoryLabel = null,
-                                subcategory = sub,
-                                selected = selected,
-                                onClick = {
-                                    onSelect(cat, sub)
-                                    onDismiss()
-                                }
-                            )
-                        }
-                    } else if (search.isNotBlank()) {
-                        items(matchingCategories, key = { "cat_${it.name}" }) { cat ->
-                            CategoryPickerRow(
-                                category = cat,
-                                selected = initialCategory == cat,
-                                count = ServiceCatalog.subcategoriesFor(cat).size,
-                                onClick = { focusedCategory = cat }
-                            )
-                        }
-                        if (matchingSubcategories.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = "Намерени подкатегории (${matchingSubcategories.size})",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                                )
-                            }
-                            items(matchingSubcategories, key = { (cat, sub) -> "sub_${cat.name}_$sub" }) { (cat, sub) ->
-                                val selected = initialCategory == cat && initialSubcategory.equals(sub, ignoreCase = true)
-                                SubcategoryRowItem(
-                                    categoryLabel = cat.displayName,
-                                    subcategory = sub,
-                                    selected = selected,
-                                    onClick = {
-                                        onSelect(cat, sub)
-                                        onDismiss()
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        items(ServiceCategory.entries, key = { it.name }) { cat ->
-                            CategoryPickerRow(
-                                category = cat,
-                                selected = initialCategory == cat,
-                                count = ServiceCatalog.subcategoriesFor(cat).size,
-                                onClick = { focusedCategory = cat }
-                            )
-                        }
-                    }
+                    )
                 }
+            }
+            items(matchingSubcategories, key = { (cat, sub) -> "${cat.name}_$sub" }) { (cat, sub) ->
+                val selected = initialCategory == cat && initialSubcategory.equals(sub, ignoreCase = true)
+                SubcategoryRowItem(
+                    categoryLabel = null,
+                    subcategory = sub,
+                    selected = selected,
+                    onClick = {
+                        onSelect(cat, sub)
+                        onDismiss()
+                    }
+                )
+            }
+        } else if (search.isNotBlank()) {
+            items(matchingCategories, key = { "cat_${it.name}" }) { cat ->
+                CategoryPickerRow(
+                    category = cat,
+                    selected = initialCategory == cat,
+                    count = ServiceCatalog.subcategoriesFor(cat).size,
+                    onClick = { focusedCategory = cat }
+                )
+            }
+            if (matchingSubcategories.isNotEmpty()) {
+                item { ResultsLabel("Намерени подкатегории (${matchingSubcategories.size})") }
+                items(matchingSubcategories, key = { (cat, sub) -> "sub_${cat.name}_$sub" }) { (cat, sub) ->
+                    val selected = initialCategory == cat && initialSubcategory.equals(sub, ignoreCase = true)
+                    SubcategoryRowItem(
+                        categoryLabel = cat.displayName,
+                        subcategory = sub,
+                        selected = selected,
+                        onClick = {
+                            onSelect(cat, sub)
+                            onDismiss()
+                        }
+                    )
+                }
+            }
+            if (matchingCategories.isEmpty() && matchingSubcategories.isEmpty()) {
+                item { NoMatches(search) }
+            }
+        } else {
+            items(ServiceCategory.entries, key = { it.name }) { cat ->
+                CategoryPickerRow(
+                    category = cat,
+                    selected = initialCategory == cat,
+                    count = ServiceCatalog.subcategoriesFor(cat).size,
+                    onClick = { focusedCategory = cat }
+                )
             }
         }
     }
@@ -668,406 +397,538 @@ fun MultiCategorySubcategoryPickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.88f),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+    PickerSheet(
+        title = focusedCategory?.displayName ?: "Сфери на дейност и подкатегории",
+        subtitle = "Избрани категории: ${pickedCategories.size}, дейности: ${pickedSubcategories.size}",
+        onDismiss = onDismiss,
+        onBack = if (focusedCategory != null) {
+            { focusedCategory = null }
+        } else {
+            null
+        },
+        search = search,
+        onSearchChange = { search = it },
+        searchPlaceholder = "Търсене на професия, дейност или умение…",
+        searchTag = "catalog_multi_category_search",
+        selection = if (pickedCategories.isNotEmpty() || pickedSubcategories.isNotEmpty()) {
+            {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (focusedCategory != null) {
-                            IconButton(onClick = { focusedCategory = null }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад към категориите")
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = focusedCategory?.displayName ?: "Сфери на дейност и подкатегории",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                text = "Избрани категории: ${pickedCategories.size}, дейности: ${pickedSubcategories.size}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Затвори")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Търсене на професия, дейност или умение") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (search.isNotEmpty()) {
-                            IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Изчисти търсенето")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (pickedCategories.isNotEmpty() || pickedSubcategories.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = {
-                                pickedCategories = emptySet()
-                                pickedSubcategories = emptySet()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteSweep,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Изчисти избора")
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (focusedCategory != null) {
-                        val activeCat = focusedCategory!!
-                        val catSelected = activeCat in pickedCategories
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (catSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        pickedCategories = if (catSelected) pickedCategories - activeCat else pickedCategories + activeCat
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (catSelected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Включете основната категория: ${activeCat.displayName}",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                }
-                            }
-                        }
-                        items(matchingSubcategories, key = { (cat, sub) -> "${cat.name}_$sub" }) { (cat, sub) ->
-                            val isPicked = sub in pickedSubcategories
-                            MultiSubcategoryRow(
-                                categoryLabel = null,
-                                subcategory = sub,
-                                checked = isPicked,
-                                onToggle = {
-                                    if (isPicked) {
-                                        pickedSubcategories = pickedSubcategories - sub
-                                    } else {
-                                        pickedSubcategories = pickedSubcategories + sub
-                                        pickedCategories = pickedCategories + cat
-                                    }
-                                }
-                            )
-                        }
-                    } else if (search.isNotBlank()) {
-                        items(matchingSubcategories, key = { (cat, sub) -> "search_${cat.name}_$sub" }) { (cat, sub) ->
-                            val isPicked = sub in pickedSubcategories
-                            MultiSubcategoryRow(
-                                categoryLabel = cat.displayName,
-                                subcategory = sub,
-                                checked = isPicked,
-                                onToggle = {
-                                    if (isPicked) {
-                                        pickedSubcategories = pickedSubcategories - sub
-                                    } else {
-                                        pickedSubcategories = pickedSubcategories + sub
-                                        pickedCategories = pickedCategories + cat
-                                    }
-                                }
-                            )
-                        }
-                    } else {
-                        items(ServiceCategory.entries, key = { it.name }) { cat ->
-                            val isCatSelected = cat in pickedCategories
-                            val pickedCountInCat = ServiceCatalog.subcategoriesFor(cat).count { it in pickedSubcategories }
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isCatSelected || pickedCountInCat > 0) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { focusedCategory = cat }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IconButton(
-                                        onClick = {
-                                            pickedCategories = if (isCatSelected) pickedCategories - cat else pickedCategories + cat
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isCatSelected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                                            contentDescription = cat.displayName,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = categoryIcon(cat),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = cat.displayName,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                        )
-                                        Text(
-                                            text = if (pickedCountInCat > 0) {
-                                                "Избрани подкатегории: $pickedCountInCat от ${ServiceCatalog.subcategoriesFor(cat).size}"
-                                            } else {
-                                                "${ServiceCatalog.subcategoriesFor(cat).size} подкатегории"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = "Отвори подкатегориите",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Отказ")
-                    }
-                    Button(
+                    AppTextButton(
+                        text = "Изчисти избора",
                         onClick = {
-                            onConfirm(pickedCategories, pickedSubcategories)
-                            onDismiss()
+                            pickedCategories = emptySet()
+                            pickedSubcategories = emptySet()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.weight(1.4f)
-                    ) {
-                        Text("Потвърди избора")
-                    }
+                        leadingIcon = Icons.Rounded.DeleteSweep
+                    )
                 }
+            }
+        } else {
+            null
+        },
+        footer = {
+            AppOutlinedButton(
+                text = "Отказ",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f)
+            )
+            AppButton(
+                text = "Потвърди избора",
+                onClick = {
+                    onConfirm(pickedCategories, pickedSubcategories)
+                    onDismiss()
+                },
+                modifier = Modifier
+                    .weight(1.4f)
+                    .tagIf("confirm_multi_catalog_btn")
+            )
+        }
+    ) {
+        if (focusedCategory != null) {
+            val activeCat = focusedCategory!!
+            val catSelected = activeCat in pickedCategories
+            item {
+                MultiSubcategoryRow(
+                    categoryLabel = null,
+                    subcategory = "Включете основната категория: ${activeCat.displayName}",
+                    checked = catSelected,
+                    emphasized = true,
+                    onToggle = {
+                        pickedCategories = if (catSelected) pickedCategories - activeCat else pickedCategories + activeCat
+                    }
+                )
+            }
+            items(matchingSubcategories, key = { (cat, sub) -> "${cat.name}_$sub" }) { (cat, sub) ->
+                val isPicked = sub in pickedSubcategories
+                MultiSubcategoryRow(
+                    categoryLabel = null,
+                    subcategory = sub,
+                    checked = isPicked,
+                    onToggle = {
+                        if (isPicked) {
+                            pickedSubcategories = pickedSubcategories - sub
+                        } else {
+                            pickedSubcategories = pickedSubcategories + sub
+                            pickedCategories = pickedCategories + cat
+                        }
+                    }
+                )
+            }
+        } else if (search.isNotBlank()) {
+            items(matchingSubcategories, key = { (cat, sub) -> "search_${cat.name}_$sub" }) { (cat, sub) ->
+                val isPicked = sub in pickedSubcategories
+                MultiSubcategoryRow(
+                    categoryLabel = cat.displayName,
+                    subcategory = sub,
+                    checked = isPicked,
+                    onToggle = {
+                        if (isPicked) {
+                            pickedSubcategories = pickedSubcategories - sub
+                        } else {
+                            pickedSubcategories = pickedSubcategories + sub
+                            pickedCategories = pickedCategories + cat
+                        }
+                    }
+                )
+            }
+            if (matchingSubcategories.isEmpty()) {
+                item { NoMatches(search) }
+            }
+        } else {
+            items(ServiceCategory.entries, key = { it.name }) { cat ->
+                val isCatSelected = cat in pickedCategories
+                val pickedCountInCat = ServiceCatalog.subcategoriesFor(cat).count { it in pickedSubcategories }
+                MultiCategoryRow(
+                    category = cat,
+                    checked = isCatSelected,
+                    pickedCount = pickedCountInCat,
+                    total = ServiceCatalog.subcategoriesFor(cat).size,
+                    onToggle = {
+                        pickedCategories = if (isCatSelected) pickedCategories - cat else pickedCategories + cat
+                    },
+                    onOpen = { focusedCategory = cat }
+                )
             }
         }
     }
 }
 
+/**
+ * Place picker. Without a search it lists the areas, then the places around [contextPlace]
+ * (or the first chosen place): that city and its districts, the rest of its province and the
+ * nearest regional centres, then everything else in titled sections. Search accepts Cyrillic and
+ * Latin letters ("varna", "plovdiv"). A village missing from the catalogue can be added by typing
+ * its name.
+ */
 @Composable
 fun CityPickerDialog(
     selectedCities: Set<String>,
     multiSelect: Boolean,
     includeAllOption: Boolean,
     onConfirm: (Set<String>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    contextPlace: String? = null
 ) {
     var search by remember { mutableStateOf("") }
     var currentSelection by remember { mutableStateOf(selectedCities) }
 
-    val availableCities = remember(includeAllOption) {
-        if (includeAllOption) BULGARIAN_CITIES
-        else BULGARIAN_CITIES.filter { it != ServiceCatalog.ALL_LOCATIONS }
+    val anchor = remember {
+        contextPlace?.takeIf { it.isNotBlank() && !BulgarianLocations.isArea(it) }
+            ?: selectedCities.firstOrNull { it.isNotBlank() && !BulgarianLocations.isArea(it) }
     }
-    val filteredCities = remember(search, availableCities) {
-        val clean = search.trim().lowercase()
-        availableCities.filter { clean.isBlank() || it.lowercase().contains(clean) }
+    val anchorCity = remember(anchor) { anchor?.let { BulgarianLocations.cityOf(it) }.orEmpty() }
+    val areas = remember(includeAllOption) {
+        if (includeAllOption) BulgarianLocations.areaLabels
+        else BulgarianLocations.areaLabels.filter { it != ServiceCatalog.ALL_LOCATIONS }
+    }
+    val sections = remember(anchor) { BulgarianLocations.browseSections(anchor) }
+    val listed = remember(sections, areas) { (areas + sections.flatMap { it.labels }).toSet() }
+    // Chosen places the catalogue does not list: typed earlier or saved by an older version.
+    val unlisted = remember(currentSelection, listed) {
+        currentSelection.filter { it.isNotBlank() && it !in listed }
+    }
+    val results = remember(search, anchor, areas) {
+        if (search.isBlank()) {
+            emptyList()
+        } else {
+            BulgarianLocations.search(search, anchor).filter { !BulgarianLocations.isArea(it) || it in areas }
+        }
+    }
+    val typedPlace = remember(search, results, currentSelection) {
+        BulgarianLocations.customPlaceOrNull(search)?.takeIf { typed ->
+            results.none { it.equals(typed, ignoreCase = true) } && typed !in currentSelection
+        }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    val onPick: (String) -> Unit = { city ->
+        if (!multiSelect) {
+            onConfirm(setOf(city))
+            onDismiss()
+        } else {
+            val picked = city in currentSelection
+            currentSelection = if (city == ServiceCatalog.NATIONWIDE) {
+                if (picked) emptySet() else setOf(ServiceCatalog.NATIONWIDE)
+            } else {
+                val withoutNationwide = currentSelection - ServiceCatalog.NATIONWIDE
+                if (picked) withoutNationwide - city else withoutNationwide + city
+            }
+        }
+    }
+
+    PickerSheet(
+        title = if (multiSelect) "Изберете населени места и райони" else "Изберете населено място",
+        subtitle = when {
+            multiSelect && currentSelection.isNotEmpty() -> "Избрани: ${currentSelection.size}"
+            anchorCity.isNotEmpty() -> "Първо са местата около $anchorCity"
+            else -> null
+        },
+        onDismiss = onDismiss,
+        search = search,
+        onSearchChange = { search = it },
+        searchPlaceholder = "Град, район или село (и на латиница)…",
+        searchTag = "city_picker_search",
+        footer = if (multiSelect) {
+            {
+                AppOutlinedButton(
+                    text = "Отказ",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                AppButton(
+                    text = "Готово (${currentSelection.size})",
+                    onClick = {
+                        onConfirm(currentSelection)
+                        onDismiss()
+                    },
+                    enabled = currentSelection.isNotEmpty(),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .tagIf("city_picker_done_btn")
+                )
+            }
+        } else {
+            null
+        }
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.84f),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (multiSelect) "Изберете населени места и райони" else "Изберете населено място",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.weight(1f)
+        if (search.isBlank()) {
+            items(areas, key = { it }) { city ->
+                PlaceRow(city, city in currentSelection, multiSelect, onPick)
+            }
+            if (unlisted.isNotEmpty()) {
+                item(key = "header:selected") { ResultsLabel("Вашият избор") }
+                items(unlisted, key = { it }) { city ->
+                    PlaceRow(city, city in currentSelection, multiSelect, onPick)
+                }
+            }
+            sections.forEach { section ->
+                item(key = "header:${section.title}") { ResultsLabel(section.title) }
+                items(section.labels, key = { it }) { city ->
+                    PlaceRow(city, city in currentSelection, multiSelect, onPick)
+                }
+            }
+        } else {
+            items(results, key = { it }) { city ->
+                PlaceRow(city, city in currentSelection, multiSelect, onPick)
+            }
+            if (typedPlace != null) {
+                item(key = "add:$typedPlace") {
+                    AddTypedPlaceRow(
+                        name = typedPlace,
+                        onClick = {
+                            onPick(typedPlace)
+                            search = ""
+                        }
                     )
+                }
+            }
+            if (results.isEmpty() && typedPlace == null) {
+                item(key = "none") { NoMatches(search) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceRow(city: String, picked: Boolean, multiSelect: Boolean, onPick: (String) -> Unit) {
+    val isArea = BulgarianLocations.isArea(city)
+    val detail = BulgarianLocations.describe(city)
+    if (multiSelect) {
+        MultiSubcategoryRow(
+            categoryLabel = detail,
+            subcategory = city,
+            checked = picked,
+            emphasized = isArea,
+            onToggle = { onPick(city) }
+        )
+    } else {
+        SubcategoryRowItem(
+            categoryLabel = detail,
+            subcategory = city,
+            selected = picked,
+            leadingIcon = if (isArea) Icons.Rounded.Public else Icons.Rounded.LocationOn,
+            onClick = { onPick(city) }
+        )
+    }
+}
+
+/** "Добави „…“" row for a place that is not in the catalogue. */
+@Composable
+private fun AddTypedPlaceRow(name: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .tagIf("city_picker_add_typed"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Add,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Добави „$name“",
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Ако населеното място липсва в списъка",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/* ───────────────────────── Shared picker chrome ───────────────────────── */
+
+/**
+ * Full-screen picker: header with back/close, search, an optional selection strip, the list and
+ * an optional action row. With a category open, system Back returns to the category list.
+ */
+@Composable
+private fun PickerSheet(
+    title: String,
+    subtitle: String?,
+    onDismiss: () -> Unit,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    searchPlaceholder: String,
+    onBack: (() -> Unit)? = null,
+    backTag: String? = null,
+    searchTag: String? = null,
+    selection: (@Composable () -> Unit)? = null,
+    footer: (@Composable RowScope.() -> Unit)? = null,
+    content: LazyListScope.() -> Unit
+) {
+    FullScreenDialog(onDismissRequest = onDismiss) {
+        if (onBack != null) {
+            BackHandler(onBack = onBack)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxSize()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack, modifier = Modifier.tagIf(backTag)) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад към категориите")
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = "Затвори")
+                        Icon(Icons.Rounded.Close, contentDescription = "Затвори")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
+                AppSearchField(
                     value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Търсене на град или район") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    onValueChange = onSearchChange,
+                    placeholder = searchPlaceholder,
+                    inputTag = searchTag,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                selection?.invoke()
 
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(filteredCities, key = { it }) { city ->
-                        val picked = city in currentSelection
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(
-                                1.dp,
-                                if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (!multiSelect) {
-                                        onConfirm(setOf(city))
-                                        onDismiss()
-                                    } else {
-                                        currentSelection = if (city == ServiceCatalog.NATIONWIDE) {
-                                            if (picked) emptySet() else setOf(ServiceCatalog.NATIONWIDE)
-                                        } else {
-                                            val withoutNationwide = currentSelection - ServiceCatalog.NATIONWIDE
-                                            if (picked) withoutNationwide - city else withoutNationwide + city
-                                        }
-                                    }
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (multiSelect) {
-                                        if (picked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank
-                                    } else {
-                                        Icons.Filled.LocationOn
-                                    },
-                                    contentDescription = null,
-                                    tint = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = city,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (!multiSelect && picked) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = content
+                )
 
-                if (multiSelect) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                if (footer != null) {
+                    HairlineDivider()
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TextButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Отказ")
-                        }
-                        Button(
-                            onClick = {
-                                onConfirm(currentSelection)
-                                onDismiss()
-                            },
-                            enabled = currentSelection.isNotEmpty(),
-                            modifier = Modifier.weight(1.3f)
-                        ) {
-                            Text("Готово (${currentSelection.size})")
-                        }
-                    }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = footer
+                    )
                 }
+            }
+        }
+    }
+}
+
+/** One-line strip of the picked items with remove buttons and a clear-all action. */
+@Composable
+private fun SelectedChipsStrip(
+    label: String,
+    items: List<String>,
+    onRemove: (String) -> Unit,
+    onClearAll: () -> Unit,
+    clearTag: String?
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            AppTextButton(
+                text = "Изчисти избора",
+                onClick = onClearAll,
+                leadingIcon = Icons.Rounded.DeleteSweep,
+                modifier = Modifier.tagIf(clearTag)
+            )
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(items, key = { it }) { sub ->
+                AppFilterChip(
+                    selected = true,
+                    onClick = { onRemove(sub) },
+                    label = sub,
+                    trailingIcon = Icons.Rounded.Close,
+                    modifier = Modifier.semantics { contentDescription = "Премахни $sub" }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultsLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun NoMatches(query: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Няма резултати за „${query.trim()}“",
+            style = MaterialTheme.typography.titleSmall
+        )
+        Text(
+            text = "Опитайте с друга дума или по-кратко търсене.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** A whole-scope choice such as "all categories"; picking it closes the picker. */
+@Composable
+private fun OptionRow(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.md),
+        color = if (selected) MaterialTheme.extended.offerContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(
+            if (selected) 1.5.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.extended.cardBorder
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f)
+            )
+            if (selected) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -1081,31 +942,25 @@ private fun CategoryPickerRow(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.md),
+        color = if (selected) MaterialTheme.extended.offerContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            if (selected) 1.5.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.extended.cardBorder
         ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = categoryIcon(category),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
+            CategoryEmblem(category = category, modifier = Modifier.size(40.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = category.displayName,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.titleSmall
                 )
                 Text(
                     text = "$count конкретни подкатегории",
@@ -1114,7 +969,7 @@ private fun CategoryPickerRow(
                 )
             }
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1122,96 +977,154 @@ private fun CategoryPickerRow(
     }
 }
 
+/** Category row of the multi-select catalog: the checkbox picks the category, the row opens it. */
+@Composable
+private fun MultiCategoryRow(
+    category: ServiceCategory,
+    checked: Boolean,
+    pickedCount: Int,
+    total: Int,
+    onToggle: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val active = checked || pickedCount > 0
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(Radius.md),
+        color = if (active) MaterialTheme.extended.offerContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.extended.cardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 2.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                modifier = Modifier.semantics { contentDescription = category.displayName }
+            )
+            CategoryEmblem(category = category, modifier = Modifier.size(36.dp))
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = category.displayName,
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = if (pickedCount > 0) {
+                        "Избрани подкатегории: $pickedCount от $total"
+                    } else {
+                        "$total подкатегории"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "Отвори подкатегориите",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Single-choice row; picking it closes the picker. */
 @Composable
 private fun SubcategoryRowItem(
     categoryLabel: String?,
     subcategory: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    leadingIcon: ImageVector? = null
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(Radius.sm))
+            .background(if (selected) MaterialTheme.extended.offerContainer else Color.Transparent)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = subcategory,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                )
+            )
+            if (!categoryLabel.isNullOrBlank()) {
                 Text(
-                    text = subcategory,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                )
-                if (!categoryLabel.isNullOrBlank()) {
-                    Text(
-                        text = categoryLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    text = categoryLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
+        }
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
 
+/** Checkbox row used for every multi-select list (subcategories, cities). */
 @Composable
 private fun MultiSubcategoryRow(
     categoryLabel: String?,
     subcategory: String,
     checked: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    emphasized: Boolean = false
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
+    val shape = RoundedCornerShape(Radius.sm)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (checked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                contentDescription = null,
-                tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            .clip(shape)
+            .background(if (checked) MaterialTheme.extended.offerContainer else Color.Transparent)
+            .then(
+                if (emphasized && !checked) {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                } else {
+                    Modifier
+                }
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = subcategory,
-                    style = MaterialTheme.typography.bodyMedium.copy(
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = subcategory,
+                style = if (emphasized) {
+                    MaterialTheme.typography.titleSmall
+                } else {
+                    MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal
                     )
-                )
-                if (!categoryLabel.isNullOrBlank()) {
-                    Text(
-                        text = categoryLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
+            )
+            if (!categoryLabel.isNullOrBlank()) {
+                Text(
+                    text = categoryLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
         }
     }

@@ -1,68 +1,66 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.RateReview
-import androidx.compose.material.icons.filled.WorkOutline
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.data.remote.ChatThread
 import com.example.data.remote.ProfileReview
 import com.example.data.remote.ServiceCategory
@@ -70,21 +68,44 @@ import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
+import com.example.data.safety.DeletedPerson
+import com.example.ui.components.PortfolioGrid
+import com.example.ui.components.AppButton
+import com.example.ui.components.AppCard
+import com.example.ui.components.AppOutlinedButton
+import com.example.ui.components.AppTopBar
 import com.example.ui.components.Base64Photo
-import com.example.ui.components.EmptyStateCard
-import com.example.ui.components.PhotoLightboxDialog
+import com.example.ui.components.ClosedBar
+import com.example.ui.components.EmptyState
+import com.example.ui.components.HairlineDivider
+import com.example.ui.components.PersonMenu
+import com.example.ui.components.PersonSafety
+import com.example.ui.components.PhotoViewerDialog
+import com.example.ui.components.PillTone
 import com.example.ui.components.ProfileReviewCard
 import com.example.ui.components.ProfileReviewDialog
 import com.example.ui.components.ProfileReviewsHeaderCard
-import com.example.ui.components.RatingSummaryPill
-import com.example.ui.components.SellerAvatar
+import com.example.ui.components.RatingStars
+import com.example.ui.components.SceneArt
+import com.example.ui.components.SceneIllustration
+import com.example.ui.components.SegmentItem
+import com.example.ui.components.SegmentedTabs
 import com.example.ui.components.ServiceCompletionBanner
 import com.example.ui.components.ServiceCompletionRatingDialog
 import com.example.ui.components.ServiceListingCard
-import com.example.ui.components.VibrantGradientButton
+import com.example.ui.components.StatusPill
+import com.example.ui.components.TagChip
+import com.example.ui.components.UserAvatar
 import com.example.ui.components.dialPhoneNumber
+import com.example.ui.components.formatEuro
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Space
+import com.example.ui.theme.extended
+import kotlinx.coroutines.launch
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PublicProfileScreen(
     currentUserId: String,
@@ -106,14 +127,40 @@ fun PublicProfileScreen(
     onSubmitProfileReview: (rating: Int, orderContext: String, comment: String) -> Unit,
     onDeleteProfileReview: () -> Unit,
     onShowMessage: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Reporting and blocking this person. Null for one's own profile. */
+    safety: PersonSafety? = null,
+    onReportReview: ((ProfileReview) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
+    if (safety?.hasLeft == true) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            AppTopBar(title = "Профил", onBack = onBack, backTag = "public_profile_back_btn")
+            EmptyState(
+                title = "Профилът е изтрит",
+                subtitle = DeletedPerson.MESSAGE,
+                art = { SceneIllustration(SceneArt.People, it) },
+                modifier = Modifier
+                    .padding(horizontal = Space.screen)
+                    .testTag("public_profile_left")
+            )
+        }
+        return
+    }
+
     val context = LocalContext.current
-    var previewPhoto by remember { mutableStateOf<String?>(null) }
+    var portfolioPreviewIndex by remember { mutableStateOf<Int?>(null) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var showCompletionRatingDialog by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val reduced = LocalReducedMotion.current
 
     val ratingSummary = remember(profileReviews) {
         if (profileReviews.isEmpty()) UserRatingSummary()
@@ -139,6 +186,8 @@ fun PublicProfileScreen(
     val role = publicProfile?.let { UserRole.fromKey(it.role) }
     val isSelf = targetUserId == currentUserId
     val defaultServiceTitle = fallbackListing?.title ?: "Изпълнена услуга"
+    val showActions = !isSelf && targetUserId.isNotBlank()
+    val isBlocked = safety?.isBlocked == true
 
     val bothConfirmed = !isSelf && thread != null &&
         currentUserId in thread.completionConfirmedBy &&
@@ -155,274 +204,103 @@ fun PublicProfileScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("Профил") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("public_profile_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                }
-            )
-        },
-        bottomBar = {
-            if (!isSelf && targetUserId.isNotBlank()) {
-                Surface(
-                    color = Color.White,
-                    shadowElevation = 10.dp
-                ) {
-                    Column {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (phone.isBlank()) {
-                                        onShowMessage("Потребителят не е посочил телефонен номер в обявите си.")
-                                    } else if (!dialPhoneNumber(context, phone)) {
-                                        onShowMessage("Неуспешно отваряне на телефонния указател.")
-                                    }
-                                },
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("public_profile_call_btn")
-                            ) {
-                                Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Обади се")
-                            }
-
-                            VibrantGradientButton(
-                                text = "Съобщение",
-                                onClick = {
-                                    val title = fallbackListing?.title ?: "Запитване към $displayName"
-                                    onOpenChat(targetUserId, displayName, title)
-                                },
-                                leadingIcon = Icons.AutoMirrored.Filled.Chat,
-                                height = 48.dp,
-                                cornerRadius = 999.dp,
-                                modifier = Modifier
-                                    .weight(1.25f)
-                                    .testTag("public_profile_chat_btn")
-                            )
-                        }
-                    }
-                }
-            }
+    val skillLabels = remember(publicProfile) {
+        val cats = publicProfile?.interestedCategories.orEmpty().mapNotNull { key ->
+            ServiceCategory.entries.firstOrNull { it.name == key }?.displayName
         }
-    ) { innerPadding ->
+        (cats + publicProfile?.customServices.orEmpty() + publicProfile?.skills.orEmpty())
+            .distinct()
+            .take(24)
+    }
+    val bio = publicProfile?.bio.orEmpty()
+    val portfolioDesc = publicProfile?.portfolioDescription.orEmpty()
+    val portfolioImages = publicProfile?.portfolioImages.orEmpty()
+    val hasAbout = bio.isNotBlank() || skillLabels.isNotEmpty() || phone.isNotBlank()
+    val hasPortfolio = portfolioDesc.isNotBlank() || portfolioImages.isNotEmpty()
+    val tabsIndex = 1 + (if (hasAbout) 1 else 0) + (if (hasPortfolio) 1 else 0) + (if (showActions) 1 else 0)
+
+    val dial: () -> Unit = {
+        if (phone.isBlank()) {
+            onShowMessage("Потребителят не е посочил телефонен номер в обявите си.")
+        } else if (!dialPhoneNumber(context, phone)) {
+            onShowMessage("Неуспешно отваряне на телефонния указател.")
+        }
+    }
+    val openReviews: () -> Unit = {
+        selectedTab = 1
+        scope.launch {
+            if (reduced) listState.scrollToItem(tabsIndex) else listState.animateScrollToItem(tabsIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        AppTopBar(
+            title = "Профил",
+            onBack = onBack,
+            backTag = "public_profile_back_btn",
+            actions = { if (showActions && safety != null) PersonMenu(name = displayName, safety = safety) }
+        )
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+                .weight(1f)
+                .fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .widthIn(max = 720.dp)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
             ) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val photoUrl = publicProfile?.photoUrl.orEmpty()
-                                if (photoUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = photoUrl,
-                                        contentDescription = "Профилна снимка на $displayName",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(64.dp)
-                                            .clip(CircleShape)
-                                    )
-                                } else {
-                                    SellerAvatar(name = displayName, sizeDp = 64)
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = displayName,
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                    val subParts = listOfNotNull(
-                                        role?.displayName,
-                                        publicProfile?.hourlyRateBgn?.takeIf { it > 0 }?.let { "$it евро на час" }
-                                    )
-                                    if (subParts.isNotEmpty()) {
-                                        Text(
-                                            text = subParts.joinToString(", "),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    if (headline.isNotBlank()) {
-                                        Text(
-                                            text = headline,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+                item(key = "hero") {
+                    PublicHeroCard(
+                        displayName = displayName,
+                        headline = headline,
+                        city = city,
+                        roleLabel = role?.displayName,
+                        photoUrl = publicProfile?.photoUrl?.takeIf { it.isNotBlank() },
+                        ratingSummary = ratingSummary,
+                        listingsCount = userListings.size.takeIf { !isBlocked },
+                        hourlyRate = publicProfile?.hourlyRateBgn ?: 0,
+                        onOpenReviews = openReviews,
+                        modifier = Modifier.padding(horizontal = Space.screen)
+                    )
+                }
 
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (ratingSummary.reviewCount > 0) {
-                                    RatingSummaryPill(summary = ratingSummary)
-                                }
-
-                                if (city.isNotBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.LocationOn,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = city,
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (phone.isNotBlank()) {
-                                    Surface(
-                                        onClick = { dialPhoneNumber(context, phone) },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Phone,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = phone,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (!publicProfile?.bio.isNullOrBlank()) {
-                                Text(
-                                    text = publicProfile?.bio.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-
-                            val skillLabels = remember(publicProfile) {
-                                val cats = publicProfile?.interestedCategories.orEmpty().mapNotNull { key ->
-                                    ServiceCategory.entries.firstOrNull { it.name == key }?.displayName
-                                }
-                                (cats + publicProfile?.customServices.orEmpty() + publicProfile?.skills.orEmpty())
-                                    .distinct()
-                                    .take(24)
-                            }
-                            if (skillLabels.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    skillLabels.forEach { label ->
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            val portfolioDesc = publicProfile?.portfolioDescription.orEmpty()
-                            val portfolioImages = publicProfile?.portfolioImages.orEmpty()
-                            if (portfolioDesc.isNotBlank() || portfolioImages.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "Портфолио",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                    if (portfolioDesc.isNotBlank()) {
-                                        Text(
-                                            text = portfolioDesc,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (portfolioImages.isNotEmpty()) {
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            itemsIndexed(portfolioImages) { idx, encoded ->
-                                                Base64Photo(
-                                                    encoded = encoded,
-                                                    contentDescription = "Портфолио снимка ${idx + 1}",
-                                                    modifier = Modifier
-                                                        .size(104.dp)
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .clickable { previewPhoto = encoded }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                if (hasAbout) {
+                    item(key = "about") {
+                        PublicAboutCard(
+                            bio = bio,
+                            skills = skillLabels,
+                            phone = phone,
+                            onDial = dial,
+                            modifier = Modifier
+                                .padding(horizontal = Space.screen)
+                                .padding(top = 12.dp)
+                        )
                     }
                 }
 
-                if (!isSelf && targetUserId.isNotBlank()) {
-                    item {
+                if (hasPortfolio) {
+                    item(key = "portfolio") {
+                        PortfolioCard(
+                            description = portfolioDesc,
+                            images = portfolioImages,
+                            onOpen = { portfolioPreviewIndex = it },
+                            modifier = Modifier
+                                .padding(horizontal = Space.screen)
+                                .padding(top = 12.dp)
+                        )
+                    }
+                }
+
+                if (showActions) {
+                    item(key = "completion") {
                         ServiceCompletionBanner(
                             currentUserId = currentUserId,
                             peerId = targetUserId,
@@ -435,116 +313,459 @@ fun PublicProfileScreen(
                             onConfirmCompletion = {
                                 onConfirmServiceCompletion(targetUserId, displayName, defaultServiceTitle)
                             },
-                            onOpenRatingDialog = { showCompletionRatingDialog = true }
+                            onOpenRatingDialog = { showCompletionRatingDialog = true },
+                            modifier = Modifier
+                                .padding(horizontal = Space.screen)
+                                .padding(top = 12.dp),
+                            isBlocked = isBlocked
                         )
                     }
                 }
 
-                item {
-                    ProfileReviewsHeaderCard(
-                        summary = ratingSummary,
-                        canWriteReview = !isSelf && targetUserId.isNotBlank() && bothConfirmed,
-                        hasExistingOwnReview = existingOwnReview != null,
-                        onWriteReviewClick = {
-                            if (bothConfirmed) {
-                                showReviewDialog = true
-                            }
+                item(key = "tabs") {
+                    SegmentedTabs(
+                        items = listOf(
+                            SegmentItem(
+                                label = if (userListings.isEmpty()) "Обяви" else "Обяви (${userListings.size})",
+                                tag = "public_profile_listings_tab",
+                                icon = Icons.Rounded.WorkOutline
+                            ),
+                            SegmentItem(
+                                label = if (profileReviews.isEmpty()) "Отзиви" else "Отзиви (${profileReviews.size})",
+                                tag = "public_profile_reviews_tab",
+                                icon = Icons.Rounded.RateReview
+                            )
+                        ),
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it },
+                        modifier = Modifier
+                            .padding(horizontal = Space.screen)
+                            .padding(top = 24.dp, bottom = 6.dp)
+                    )
+                }
+
+                if (selectedTab == 0) {
+                    if (userListings.isEmpty()) {
+                        item(key = "listings_empty") {
+                            EmptyState(
+                                title = if (isBlocked) "Обявите са скрити" else "Няма активни обяви",
+                                subtitle = if (isBlocked) {
+                                    "Блокирахте този човек и не виждате обявите му."
+                                } else {
+                                    "Този потребител все още няма други активни обяви."
+                                },
+                                art = { SceneIllustration(SceneArt.Listings, it) },
+                                modifier = Modifier.padding(horizontal = Space.screen)
+                            )
                         }
-                    )
-                }
-
-                if (profileReviews.isEmpty()) {
-                    item {
-                        EmptyStateCard(
-                            icon = Icons.Filled.RateReview,
-                            title = "Все още няма отзиви",
-                            subtitle = "Оценките от завършени поръчки се появяват тук."
-                        )
+                    } else {
+                        items(userListings, key = { "listing_${it.id}" }) { listing ->
+                            ServiceListingCard(
+                                service = listing,
+                                isFavorite = listing.id in favoriteIds,
+                                isOwnListing = listing.ownerId == currentUserId,
+                                onClick = { onServiceClick(listing.id) },
+                                onToggleFavorite = { onToggleFavorite(listing.id) },
+                                ownerRating = ownerRatings[listing.ownerId],
+                                modifier = Modifier
+                                    .then(if (reduced) Modifier else Modifier.animateItem())
+                                    .padding(horizontal = Space.screen, vertical = 6.dp)
+                            )
+                        }
                     }
                 } else {
-                    items(profileReviews, key = { it.id }) { review ->
-                        ProfileReviewCard(
-                            review = review,
-                            isOwnReview = review.authorId == currentUserId,
-                            onEditClick = if (bothConfirmed && review.authorId == currentUserId) {
-                                { showReviewDialog = true }
-                            } else null,
-                            modifier = Modifier.animateItem()
+                    item(key = "reviews_header") {
+                        ProfileReviewsHeaderCard(
+                            summary = ratingSummary,
+                            canWriteReview = !isSelf && targetUserId.isNotBlank() && bothConfirmed,
+                            hasExistingOwnReview = existingOwnReview != null,
+                            onWriteReviewClick = {
+                                if (bothConfirmed) {
+                                    showReviewDialog = true
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = Space.screen, vertical = 6.dp)
                         )
+                    }
+                    if (profileReviews.isEmpty()) {
+                        item(key = "reviews_empty") {
+                            EmptyState(
+                                title = "Все още няма отзиви",
+                                subtitle = "Оценките от завършени поръчки се появяват тук.",
+                                art = { SceneIllustration(SceneArt.Reviews, it) },
+                                modifier = Modifier.padding(horizontal = Space.screen)
+                            )
+                        }
+                    } else {
+                        items(profileReviews, key = { "review_${it.id}" }) { review ->
+                            ProfileReviewCard(
+                                review = review,
+                                isOwnReview = review.authorId == currentUserId,
+                                onEditClick = if (bothConfirmed && review.authorId == currentUserId) {
+                                    { showReviewDialog = true }
+                                } else null,
+                                onReport = onReportReview?.let { report -> { report(review) } },
+                                modifier = Modifier
+                                    .then(if (reduced) Modifier else Modifier.animateItem())
+                                    .padding(horizontal = Space.screen, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
 
-                item {
-                    Text(
-                        text = if (userListings.isEmpty()) "Обяви" else "Обяви (${userListings.size})",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-                    )
-                }
-
-                if (userListings.isEmpty()) {
-                    item {
-                        EmptyStateCard(
-                            icon = Icons.Filled.WorkOutline,
-                            title = "Няма активни обяви",
-                            subtitle = "Този потребител все още няма други активни обяви."
-                        )
-                    }
-                } else {
-                    items(userListings, key = { it.id }) { listing ->
-                        ServiceListingCard(
-                            service = listing,
-                            isFavorite = listing.id in favoriteIds,
-                            isOwnListing = listing.ownerId == currentUserId,
-                            onClick = { onServiceClick(listing.id) },
-                            onToggleFavorite = { onToggleFavorite(listing.id) },
-                            ownerRating = ownerRatings[listing.ownerId],
-                            modifier = Modifier.animateItem()
-                        )
+                if (!showActions) {
+                    item(key = "nav_spacer") {
+                        Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                     }
                 }
             }
         }
 
-        val zooming = previewPhoto
-        if (zooming != null) {
-            PhotoLightboxDialog(encoded = zooming, onDismiss = { previewPhoto = null })
-        }
-
-        if (showCompletionRatingDialog && bothConfirmed) {
-            ServiceCompletionRatingDialog(
-                peerName = displayName,
-                defaultServiceTitle = thread?.serviceTitle?.takeIf { it.isNotBlank() } ?: defaultServiceTitle,
-                existingReview = existingOwnReview,
-                isSaving = isSavingReview,
-                onSkip = {
-                    showCompletionRatingDialog = false
-                    thread?.id?.let(onMarkCompletionPromptHandled)
-                },
-                onSubmit = { rating, orderContext, comment ->
-                    showCompletionRatingDialog = false
-                    onSubmitProfileReview(rating, orderContext, comment)
-                    thread?.id?.let(onMarkCompletionPromptHandled)
+        if (showActions && isBlocked) {
+            ClosedBar(
+                text = "Блокирахте този човек.",
+                actionText = "Отблокирай",
+                actionTag = "public_profile_unblock",
+                onAction = { safety.onUnblock() }
+            )
+        } else if (showActions) {
+            PublicProfileActionBar(
+                onCall = dial,
+                onChat = {
+                    val title = fallbackListing?.title ?: "Запитване към $displayName"
+                    onOpenChat(targetUserId, displayName, title)
                 }
             )
         }
+    }
 
-        if (showReviewDialog && bothConfirmed) {
-            ProfileReviewDialog(
-                targetName = displayName,
-                existingReview = existingOwnReview,
-                isSaving = isSavingReview,
-                onDismiss = { showReviewDialog = false },
-                onSubmit = { rating, orderContext, comment ->
+    val previewIndex = portfolioPreviewIndex
+    if (previewIndex != null) {
+        PhotoViewerDialog(
+            images = portfolioImages,
+            startIndex = previewIndex,
+            onDismiss = { portfolioPreviewIndex = null }
+        )
+    }
+
+    if (showCompletionRatingDialog && bothConfirmed) {
+        ServiceCompletionRatingDialog(
+            peerName = displayName,
+            defaultServiceTitle = thread.serviceTitle.takeIf { it.isNotBlank() } ?: defaultServiceTitle,
+            existingReview = existingOwnReview,
+            isSaving = isSavingReview,
+            onSkip = {
+                showCompletionRatingDialog = false
+                thread.id.let(onMarkCompletionPromptHandled)
+            },
+            onSubmit = { rating, orderContext, comment ->
+                showCompletionRatingDialog = false
+                onSubmitProfileReview(rating, orderContext, comment)
+                thread.id.let(onMarkCompletionPromptHandled)
+            }
+        )
+    }
+
+    if (showReviewDialog && bothConfirmed) {
+        ProfileReviewDialog(
+            targetName = displayName,
+            existingReview = existingOwnReview,
+            isSaving = isSavingReview,
+            onDismiss = { showReviewDialog = false },
+            onSubmit = { rating, orderContext, comment ->
+                showReviewDialog = false
+                onSubmitProfileReview(rating, orderContext, comment)
+            },
+            onDelete = if (existingOwnReview != null) {
+                {
                     showReviewDialog = false
-                    onSubmitProfileReview(rating, orderContext, comment)
-                },
-                onDelete = if (existingOwnReview != null) {
-                    {
-                        showReviewDialog = false
-                        onDeleteProfileReview()
-                    }
-                } else null
+                    onDeleteProfileReview()
+                }
+            } else null
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PublicHeroCard(
+    displayName: String,
+    headline: String,
+    city: String,
+    roleLabel: String?,
+    photoUrl: String?,
+    ratingSummary: UserRatingSummary,
+    /** Null while the listings are hidden, because the person is blocked. */
+    listingsCount: Int?,
+    hourlyRate: Int,
+    onOpenReviews: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            UserAvatar(name = displayName, size = 88.dp, photoUrl = photoUrl)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
             )
+            if (headline.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (roleLabel != null || city.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (roleLabel != null) {
+                        StatusPill(text = roleLabel, tone = PillTone.Primary, compact = true)
+                    }
+                    if (city.isNotBlank()) {
+                        StatusPill(text = city, icon = Icons.Rounded.LocationOn, compact = true)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            if (ratingSummary.reviewCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable(onClickLabel = "Виж отзивите", role = Role.Button, onClick = onOpenReviews)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RatingStars(rating = ratingSummary.averageRating, starSize = 16.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = String.format(Locale.US, "%.1f", ratingSummary.averageRating),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = " · " + if (ratingSummary.reviewCount == 1) "1 отзив" else "${ratingSummary.reviewCount} отзива",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Text(
+                    text = "Нов профил, без отзиви все още",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        HairlineDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        ) {
+            PublicStat(value = listingsCount?.toString() ?: "–", label = "Обяви", modifier = Modifier.weight(1f))
+            PublicStatDivider()
+            PublicStat(
+                value = ratingSummary.reviewCount.toString(),
+                label = "Отзиви",
+                onClick = onOpenReviews,
+                modifier = Modifier.weight(1f)
+            )
+            PublicStatDivider()
+            PublicStat(
+                value = if (hourlyRate > 0) formatEuro(hourlyRate) else "–",
+                label = "На час",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PublicStatDivider() {
+    Box(
+        modifier = Modifier
+            .padding(vertical = 14.dp)
+            .width(1.dp)
+            .fillMaxHeight()
+            .background(MaterialTheme.extended.cardBorder)
+    )
+}
+
+@Composable
+private fun PublicStat(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.sm))
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = 12.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PublicAboutCard(
+    bio: String,
+    skills: List<String>,
+    phone: String,
+    onDial: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Информация",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() }
+            )
+            if (bio.isNotBlank()) {
+                Text(text = bio, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (skills.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    skills.forEach { TagChip(text = it) }
+                }
+            }
+            if (phone.isNotBlank()) {
+                Surface(
+                    onClick = onDial,
+                    shape = RoundedCornerShape(Radius.sm),
+                    color = MaterialTheme.extended.offerContainer,
+                    modifier = Modifier.testTag("public_profile_phone_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Phone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = phone,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Two-column portfolio grid; an odd last photo spans the full width. */
+@Composable
+private fun PortfolioCard(
+    description: String,
+    images: List<String>,
+    onOpen: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Портфолио",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() }
+            )
+            if (description.isNotBlank()) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (images.isNotEmpty()) {
+                PortfolioGrid(
+                    images = images,
+                    onOpen = onOpen,
+                    tagPrefix = "public_profile_portfolio_"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublicProfileActionBar(
+    onCall: () -> Unit,
+    onChat: () -> Unit
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column {
+            HairlineDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = Space.screen, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppOutlinedButton(
+                    text = "Обади се",
+                    onClick = onCall,
+                    leadingIcon = Icons.Rounded.Call,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("public_profile_call_btn")
+                )
+                AppButton(
+                    text = "Съобщение",
+                    onClick = onChat,
+                    leadingIcon = Icons.AutoMirrored.Rounded.Chat,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .testTag("public_profile_chat_btn")
+                )
+            }
         }
     }
 }
