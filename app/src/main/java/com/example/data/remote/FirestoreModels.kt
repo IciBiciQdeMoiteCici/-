@@ -248,6 +248,7 @@ data class ServiceListing(
     /** Set by a moderator. Then only the owner sees the listing. They read the reason and can delete it. */
     val hiddenByModerator: Boolean = false,
     val hiddenReason: String = "",
+    val rating: Double = 0.0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

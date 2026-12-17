@@ -9,7 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -81,15 +80,18 @@ import com.example.ui.components.AppCard
 import com.example.ui.components.ButtonTone
 import com.example.ui.components.CategoryEmblem
 import com.example.ui.components.CountBadge
-import com.example.ui.components.CraftStreetArt
 import com.example.ui.components.EmptyState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.IconCircleButton
 import com.example.ui.components.PillTone
 import com.example.ui.components.RatingInline
 import com.example.ui.DirectoryHome
+import com.example.ui.ExploreResultItem
+import com.example.ui.ServiceSearch
+import com.example.ui.components.BusinessCard
 import com.example.ui.components.BusinessCardCompact
 import com.example.ui.components.DirectoryAttribution
+import com.example.ui.components.HairlineDivider
 import com.example.ui.components.SceneArt
 import com.example.ui.components.SceneIllustration
 import com.example.ui.components.SearchLauncher
@@ -115,7 +117,6 @@ import com.example.ui.theme.Navy100
 import com.example.ui.theme.Navy800
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Space
-import com.example.ui.theme.Teal50
 import com.example.ui.theme.extended
 import kotlin.math.ln
 
@@ -130,56 +131,96 @@ private data class ProviderSummary(
 )
 
 private data class HomeSections(
-    val categoryCounts: List<Pair<ServiceCategory, Int>>,
-    val recommended: List<ServiceListing>,
+    val categories: List<ServiceCategory>,
+    val recommended: List<ExploreResultItem>,
     val recommendedByInterest: Boolean,
     val requests: List<ServiceListing>,
     val providers: List<ProviderSummary>,
     val providersRated: Boolean,
-    val popular: List<ServiceListing>,
-    /** True when at least one popular listing's author has real reviews; the heading says so only then. */
+    val popular: List<ExploreResultItem>,
+    /** True when at least one popular item has real reviews or a rating; the heading says so only then. */
     val popularRated: Boolean,
-    val hasListingsFromOthers: Boolean
+    val hasAnyContent: Boolean
 )
 
 private fun ServiceListing.createdSeconds(): Long = createdAt?.seconds ?: 0L
 
-/** Everything on Home is derived from the live listings and ratings; nothing is invented. */
+/** Everything on Home is derived from live listings, directory businesses, and ratings. */
 private fun buildHomeSections(
     all: List<ServiceListing>,
     currentUserId: String,
     profile: UserProfile,
-    ratings: Map<String, UserRatingSummary>
+    ratings: Map<String, UserRatingSummary>,
+    businesses: DirectoryHome?
 ): HomeSections {
     val active = all.filter { it.resolvedListingStatus() == ListingStatus.ACTIVE }
     val fromOthers = active.filter { it.ownerId != currentUserId }
     val offers = fromOthers.filter { !it.isRequestListing() }
     val requests = fromOthers.filter { it.isRequestListing() }.sortedByDescending { it.createdSeconds() }
+    val directoryItems = businesses?.items.orEmpty()
 
-    val categoryCounts = ServiceCategory.entries
-        .map { category -> category to active.count { it.category == category.name } }
-        .sortedWith(compareByDescending<Pair<ServiceCategory, Int>> { it.second }.thenBy { it.first.ordinal })
+    val categories = ServiceCategory.entries
+        .sortedWith(
+            compareByDescending<ServiceCategory> { cat ->
+                active.count { it.category == cat.name } + directoryItems.count { it.entry.category == cat.name }
+            }.thenBy { it.ordinal }
+        )
 
     val interests = profile.interestedCategories.toSet()
     val city = profile.city.trim()
-    fun relevance(service: ServiceListing): Int {
-        var score = 0
-        if (service.category in interests) score += 2
-        // Same city or district (a Varna profile also counts "Варна — Приморски" listings).
-        if (city.isNotBlank() && BulgarianLocations.proximity(city, service.resolvedCities()) <= 1.0) score += 1
-        return score
-    }
-    val recommended = offers
-        .sortedWith(compareByDescending<ServiceListing> { relevance(it) }.thenByDescending { it.createdSeconds() })
-        .take(8)
-    val recommendedIds = recommended.map { it.id }.toSet()
 
-    fun popularity(service: ServiceListing): Double =
-        ratings[service.ownerId]?.let { it.averageRating * ln(1.0 + it.reviewCount) } ?: 0.0
-    val popular = offers
-        .filter { it.id !in recommendedIds }
-        .sortedWith(compareByDescending<ServiceListing> { popularity(it) }.thenByDescending { it.createdSeconds() })
-        .take(3)
+    fun relevance(item: ExploreResultItem): Int = when (item) {
+        is ExploreResultItem.Listing -> {
+            var score = 0
+            if (item.service.category in interests) score += 2
+            if (city.isNotBlank() && BulgarianLocations.proximity(city, item.service.resolvedCities()) <= 1.0) score += 1
+            score
+        }
+        is ExploreResultItem.Business -> {
+            var score = 0
+            if (item.item.entry.category in interests) score += 2
+            if (city.isNotBlank() && BulgarianLocations.proximity(city, ServiceSearch.placesOf(item.item.entry)) <= 1.0) score += 1
+            score
+        }
+    }
+
+    fun popularity(item: ExploreResultItem): Double = when (item) {
+        is ExploreResultItem.Listing ->
+            ratings[item.service.ownerId]?.let { it.averageRating * ln(1.0 + it.reviewCount) } ?: 0.0
+        is ExploreResultItem.Business -> {
+            val base = item.item.reviews.let { if (it.count > 0) it.average * ln(1.0 + it.count) else 0.0 }
+            if (item.item.rank != null) base + 5.0 else base
+        }
+    }
+
+    fun recency(item: ExploreResultItem): Long = when (item) {
+        is ExploreResultItem.Listing -> item.service.createdSeconds()
+        is ExploreResultItem.Business -> (item.item.entry.lastVerifiedOnDay ?: item.item.entry.importedOnDay) * 86_400L
+    }
+
+    val combinedOffers: List<ExploreResultItem> =
+        offers.map { ExploreResultItem.Listing(it) } + directoryItems.map { ExploreResultItem.Business(it) }
+
+    val recommended = combinedOffers
+        .sortedWith(
+            compareByDescending<ExploreResultItem> { it.sortRating }
+                .thenByDescending { relevance(it) }
+                .thenByDescending { popularity(it) }
+                .thenByDescending { recency(it) }
+                .thenBy { it.key }
+        )
+        .take(8)
+    val recommendedKeys = recommended.map { it.key }.toSet()
+
+    val popular = combinedOffers
+        .filter { it.key !in recommendedKeys }
+        .sortedWith(
+            compareByDescending<ExploreResultItem> { it.sortRating }
+                .thenByDescending { popularity(it) }
+                .thenByDescending { recency(it) }
+                .thenBy { it.key }
+        )
+        .take(5)
 
     val providers = offers
         .groupBy { it.ownerId }
@@ -208,16 +249,21 @@ private fun buildHomeSections(
         )
         .take(8)
 
+    fun isItemRated(item: ExploreResultItem): Boolean = when (item) {
+        is ExploreResultItem.Listing -> (ratings[item.service.ownerId]?.reviewCount ?: 0) > 0 || item.service.rating > 0.0
+        is ExploreResultItem.Business -> item.item.reviews.count > 0 || item.item.entry.rating > 0.0
+    }
+
     return HomeSections(
-        categoryCounts = categoryCounts,
+        categories = categories,
         recommended = recommended,
         recommendedByInterest = recommended.any { relevance(it) > 0 },
         requests = requests.take(4),
         providers = providers,
         providersRated = providers.any { (it.rating?.reviewCount ?: 0) > 0 },
         popular = popular,
-        popularRated = popular.any { (ratings[it.ownerId]?.reviewCount ?: 0) > 0 },
-        hasListingsFromOthers = fromOthers.isNotEmpty()
+        popularRated = popular.any(::isItemRated),
+        hasAnyContent = fromOthers.isNotEmpty() || directoryItems.isNotEmpty()
     )
 }
 
@@ -265,8 +311,10 @@ fun HomeScreen(
             st == OrderStatus.PENDING || st == OrderStatus.IN_PROGRESS || st == OrderStatus.DELIVERED
         }
     }
-    val sections = remember(servicesState, ownerRatings, profile, currentUserId) {
-        (servicesState as? UiState.Success)?.data?.let { buildHomeSections(it, currentUserId, profile, ownerRatings) }
+    val sections = remember(servicesState, ownerRatings, profile, currentUserId, businesses) {
+        (servicesState as? UiState.Success)?.data?.let {
+            buildHomeSections(it, currentUserId, profile, ownerRatings, businesses)
+        }
     }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -360,7 +408,7 @@ fun HomeScreen(
 
                 is UiState.Success -> {
                     val data = sections
-                    if (data == null || !data.hasListingsFromOthers) {
+                    if (data == null || !data.hasAnyContent) {
                         item(key = "empty") {
                             EmptyState(
                                 title = "Все още няма обяви",
@@ -378,7 +426,7 @@ fun HomeScreen(
                     } else {
                         item(key = "categories") {
                             CategoriesSection(
-                                categoryCounts = data.categoryCounts,
+                                categories = data.categories,
                                 onOpenCategory = onOpenCategory,
                                 onSeeAll = onNavigateToExplore,
                                 modifier = Modifier.appear(this)
@@ -395,7 +443,7 @@ fun HomeScreen(
                                 Column(modifier = Modifier.appear(this)) {
                                     SectionHeader(
                                         title = "Препоръчани за вас",
-                                        subtitle = if (data.recommendedByInterest) "Според интересите и града ви" else "Най-новите предложения",
+                                        subtitle = if (data.recommendedByInterest) "Според интересите и града ви" else "Най-добрите предложения",
                                         actionLabel = "Виж всички",
                                         onAction = { onOpenExploreWithType(ListingTypeFilter.OFFER) },
                                         actionTag = "home_recommended_see_all",
@@ -405,16 +453,28 @@ fun HomeScreen(
                                         contentPadding = PaddingValues(horizontal = Space.screen),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        items(data.recommended, key = { "rec_${it.id}" }) { service ->
-                                            ServiceCardCompact(
-                                                service = service,
-                                                isFavorite = service.id in favoriteIds,
-                                                onClick = { onServiceClick(service.id) },
-                                                onToggleFavorite = { onToggleFavorite(service.id) },
-                                                ownerRating = ownerRatings[service.ownerId],
-                                                tag = "home_compact_card_${service.id}",
-                                                modifier = Modifier.width(248.dp)
-                                            )
+                                        items(data.recommended, key = { "rec_${it.key}" }) { result ->
+                                            when (result) {
+                                                is ExploreResultItem.Listing -> {
+                                                    val service = result.service
+                                                    ServiceCardCompact(
+                                                        service = service,
+                                                        isFavorite = service.id in favoriteIds,
+                                                        onClick = { onServiceClick(service.id) },
+                                                        onToggleFavorite = { onToggleFavorite(service.id) },
+                                                        ownerRating = ownerRatings[service.ownerId],
+                                                        tag = "home_compact_card_${service.id}",
+                                                        modifier = Modifier.width(248.dp)
+                                                    )
+                                                }
+                                                is ExploreResultItem.Business -> {
+                                                    BusinessCardCompact(
+                                                        item = result.item,
+                                                        onClick = { onOpenBusiness(result.item.entry.id) },
+                                                        modifier = Modifier.width(248.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -495,18 +555,31 @@ fun HomeScreen(
                                         .appear(this)
                                 )
                             }
-                            items(data.popular, key = { "pop_${it.id}" }) { service ->
-                                ServiceListingCard(
-                                    service = service,
-                                    isFavorite = service.id in favoriteIds,
-                                    isOwnListing = service.ownerId == currentUserId,
-                                    onClick = { onServiceClick(service.id) },
-                                    onToggleFavorite = { onToggleFavorite(service.id) },
-                                    ownerRating = ownerRatings[service.ownerId],
-                                    modifier = Modifier
-                                        .padding(start = Space.screen, end = Space.screen, bottom = 12.dp)
-                                        .appear(this)
-                                )
+                            items(data.popular, key = { "pop_${it.key}" }) { result ->
+                                val itemModifier = Modifier
+                                    .padding(start = Space.screen, end = Space.screen, bottom = 12.dp)
+                                    .appear(this)
+                                when (result) {
+                                    is ExploreResultItem.Listing -> {
+                                        val service = result.service
+                                        ServiceListingCard(
+                                            service = service,
+                                            isFavorite = service.id in favoriteIds,
+                                            isOwnListing = service.ownerId == currentUserId,
+                                            onClick = { onServiceClick(service.id) },
+                                            onToggleFavorite = { onToggleFavorite(service.id) },
+                                            ownerRating = ownerRatings[service.ownerId],
+                                            modifier = itemModifier
+                                        )
+                                    }
+                                    is ExploreResultItem.Business -> {
+                                        BusinessCard(
+                                            item = result.item,
+                                            onClick = { onOpenBusiness(result.item.entry.id) },
+                                            modifier = itemModifier
+                                        )
+                                    }
+                                }
                             }
                         }
                         item(key = "offer_cta") {
@@ -551,11 +624,11 @@ private fun BusinessesSection(
                 contentPadding = PaddingValues(horizontal = Space.screen),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(home.items, key = { "biz_${it.entry.id}" }) { item ->
+                items(home.items.take(8), key = { "biz_${it.entry.id}" }) { item ->
                     BusinessCardCompact(
                         item = item,
                         onClick = { onOpenBusiness(item.entry.id) },
-                        modifier = Modifier.width(216.dp)
+                        modifier = Modifier.width(248.dp)
                     )
                 }
             }
@@ -636,7 +709,7 @@ private fun HomeHeader(
     }
 }
 
-/** Navy banner with the evening craft street; the one moment of brand colour on Home. */
+/** Refined navy brand banner with generous breathing room and a clean call to action. */
 @Composable
 private fun PromoBanner(onExplore: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -644,51 +717,38 @@ private fun PromoBanner(onExplore: () -> Unit, modifier: Modifier = Modifier) {
         color = Navy800,
         modifier = modifier.fillMaxWidth()
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val artWidth = if (maxWidth < 340.dp) 112.dp else 148.dp
-            CraftStreetArt(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 6.dp)
-                    .width(artWidth)
-                    .height(artWidth * 0.84f)
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                text = "Майстор за всяка задача",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White
             )
-            Column(
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Сравнете цени, срокове и отзиви на специалисти от цяла България.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Navy100
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            val interaction = remember { MutableInteractionSource() }
+            Surface(
+                onClick = onExplore,
+                shape = RoundedCornerShape(Radius.sm),
+                color = Color.White,
+                contentColor = Navy800,
+                interactionSource = interaction,
                 modifier = Modifier
-                    .padding(start = 20.dp, top = 20.dp, bottom = 20.dp, end = artWidth - 8.dp)
+                    .heightIn(min = ControlHeight.medium)
+                    .pressScale(interaction)
+                    .testTag("hero_explore_button")
             ) {
-                Text(
-                    text = "Майстор за всяка задача",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Сравнете цени, срокове и отзиви на специалисти от цяла България.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Navy100
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                val interaction = remember { MutableInteractionSource() }
-                Surface(
-                    onClick = onExplore,
-                    shape = RoundedCornerShape(Radius.sm),
-                    color = Color.White,
-                    contentColor = Navy800,
-                    interactionSource = interaction,
-                    modifier = Modifier
-                        .heightIn(min = ControlHeight.medium)
-                        .pressScale(interaction)
-                        .testTag("hero_explore_button")
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Разгледай услугите", style = MaterialTheme.typography.labelLarge)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
+                    Text("Разгледай услугите", style = MaterialTheme.typography.labelLarge)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -893,7 +953,7 @@ fun orderStatusTone(status: OrderStatus): PillTone = when (status) {
 
 @Composable
 private fun CategoriesSection(
-    categoryCounts: List<Pair<ServiceCategory, Int>>,
+    categories: List<ServiceCategory>,
     onOpenCategory: (ServiceCategory) -> Unit,
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier
@@ -908,7 +968,7 @@ private fun CategoriesSection(
         )
         // Two rows that scroll sideways: all 16 categories stay one swipe away, the busiest first,
         // and every tile is the same size whatever the length of its name.
-        val columns = remember(categoryCounts) { categoryCounts.chunked(2) }
+        val columns = remember(categories) { categories.chunked(2) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -919,10 +979,9 @@ private fun CategoriesSection(
         ) {
             columns.forEach { pair ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { (category, count) ->
+                    pair.forEach { category ->
                         CategoryTile(
                             category = category,
-                            count = count,
                             onClick = { onOpenCategory(category) }
                         )
                     }
@@ -935,7 +994,6 @@ private fun CategoriesSection(
 @Composable
 private fun CategoryTile(
     category: ServiceCategory,
-    count: Int,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -946,36 +1004,29 @@ private fun CategoryTile(
         border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
         interactionSource = interaction,
         modifier = Modifier
-            .width(180.dp)
+            .width(188.dp)
             .pressScale(interaction, 0.96f)
             .testTag("home_category_${category.name}")
             .semantics(mergeDescendants = true) {
-                contentDescription = "${category.displayName}, ${countLabel(count, "обява", "обяви")}"
+                contentDescription = category.displayName
             }
     ) {
         Row(
             modifier = Modifier
                 .heightIn(min = 64.dp)
-                .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CategoryEmblem(category = category, modifier = Modifier.size(44.dp))
+            CategoryEmblem(category = category, modifier = Modifier.size(46.dp))
             Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = category.shortName,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (count > 0) countLabel(count, "обява", "обяви") else "Няма обяви",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
+            Text(
+                text = category.shortName,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -1093,6 +1144,8 @@ private fun ProviderCard(
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
+            HairlineDivider()
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = countLabel(provider.listingCount, "обява", "обяви"),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -1104,17 +1157,25 @@ private fun ProviderCard(
 
 @Composable
 private fun OfferServiceCta(onCreate: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(Radius.lg),
-        color = Teal50,
-        border = BorderStroke(1.dp, MaterialTheme.extended.requestContainer),
-        modifier = modifier.fillMaxWidth()
-    ) {
+    AppCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SceneIllustration(SceneArt.Toolbox, Modifier.size(76.dp))
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(MaterialTheme.extended.requestContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WorkOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("Предлагате услуга?", style = MaterialTheme.typography.titleMedium)

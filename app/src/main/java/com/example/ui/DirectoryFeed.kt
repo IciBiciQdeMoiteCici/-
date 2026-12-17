@@ -64,9 +64,9 @@ internal class BusinessItems(private val reviews: List<ProfileReview>, val today
 
     fun reviewsOf(owner: String): ReviewSummary = known.getOrPut(owner) { DirectoryRanking.summarize(reviews, owner, today) }
 
-    fun item(entry: DirectoryEntry, rank: DirectoryRank? = null): BusinessItem {
+    fun item(entry: DirectoryEntry, rank: DirectoryRank? = null, isTopApproved: Boolean = false): BusinessItem {
         val own = reviewsOf(entry.ownerUserId)
-        return BusinessItem(entry, own, DirectoryRanking.badgesOf(entry, own, today), rank)
+        return BusinessItem(entry, own, DirectoryRanking.badgesOf(entry, own, today, isTopApproved = isTopApproved), rank)
     }
 }
 
@@ -140,10 +140,12 @@ internal class DirectoryFeed(
         val group = plan.professions.singleOrNull()?.label ?: plan.category?.shortName.orEmpty()
         val top = DirectoryRanking.topThree(matches.candidates, build::reviewsOf, build.today)
         val ranks = DirectoryRanking.ranks(matches.candidates, group, build::reviewsOf, build.today)
+        val allPool = (matches.entries + matches.candidates + matches.elsewhere).distinctBy { it.id }
+        val topApproved = DirectoryRanking.topApprovedIds(allPool, build::reviewsOf, build.today)
         return DirectoryListing(
-            featured = top.map { build.item(it, ranks[it.id]) },
-            items = matches.entries.filter { it.id !in ranks }.map(build::item).ordered(found.sort),
-            elsewhere = matches.elsewhere.map(build::item),
+            featured = top.map { build.item(it, ranks[it.id], isTopApproved = it.id in topApproved) },
+            items = matches.entries.filter { it.id !in ranks }.map { build.item(it, isTopApproved = it.id in topApproved) }.ordered(found.sort),
+            elsewhere = matches.elsewhere.map { build.item(it, isTopApproved = it.id in topApproved) },
             city = plan.city,
             professions = plan.professions,
             hasMore = matches.next != null,
@@ -159,7 +161,9 @@ internal class DirectoryFeed(
         return when (sort) {
             DirectorySort.NAME -> this
             DirectorySort.RATING -> sortedWith(
-                compareByDescending<BusinessItem> { if (it.reviews.count == 0) 0.0 else DirectoryRanking.score(it.entry, it.reviews) }.then(byName)
+                compareByDescending<BusinessItem> { it.entry.rating }
+                    .thenByDescending { if (it.reviews.count == 0) 0.0 else DirectoryRanking.score(it.entry, it.reviews) }
+                    .then(byName)
             )
             DirectorySort.NEWEST -> sortedWith(compareByDescending<BusinessItem> { addedOn(it.entry) }.then(byName))
             DirectorySort.DETAILS -> sortedWith(compareByDescending<BusinessItem> { DirectoryRanking.completeness(it.entry) }.then(byName))

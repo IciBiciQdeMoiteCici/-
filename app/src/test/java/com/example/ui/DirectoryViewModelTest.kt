@@ -110,7 +110,7 @@ class DirectoryViewModelTest {
         val found = data(model.listing.value)
         assertTrue(found.featured.isEmpty())
         assertTrue("there is a ranking, but nobody is in it yet", found.hasRanking)
-        assertEquals(listOf(listOf(DirectoryBadge.VERIFIED, DirectoryBadge.APPROVED), listOf(DirectoryBadge.APPROVED)), found.items.map { it.badges })
+        assertEquals(listOf(listOf(DirectoryBadge.VERIFIED), emptyList<DirectoryBadge>()), found.items.map { it.badges })
     }
 
     @Test
@@ -418,5 +418,33 @@ class DirectoryViewModelTest {
         assertEquals(1, page.rank?.place)
         assertEquals(10, page.reviews.count)
         assertEquals(3, page.latestReviews.size)
+    }
+
+    @Test
+    fun `firebase rating sorts business to top and grants APPROVED only to top three in category and city`() = runTest(dispatcher) {
+        val entries = listOf(
+            entry("r1").copy(rating = 9.0),
+            entry("r2").copy(rating = 7.0),
+            entry("r3").copy(rating = 5.0),
+            entry("r4").copy(rating = 2.0),
+            entry("unrated")
+        )
+        val model = model(FakeDirectory(entries))
+        watch(model.listing)
+        watch(model.home)
+        model.search(electricians, DirectorySort.RATING)
+        model.loadHome("Варна", emptySet())
+        advanceUntilIdle()
+
+        val found = data(model.listing.value)
+        assertEquals(listOf("r1", "r2", "r3", "r4", "unrated"), found.items.map { it.entry.id })
+        val approvedIds = found.items.filter { DirectoryBadge.APPROVED in it.badges }.map { it.entry.id }
+        assertEquals(listOf("r1", "r2", "r3"), approvedIds)
+        assertEquals("r1", model.home.value!!.items.first().entry.id)
+
+        val pageTop = data(model.observeBusiness("r1").first())
+        val pageFourth = data(model.observeBusiness("r4").first())
+        assertTrue(DirectoryBadge.APPROVED in pageTop.badges)
+        assertFalse(DirectoryBadge.APPROVED in pageFourth.badges)
     }
 }

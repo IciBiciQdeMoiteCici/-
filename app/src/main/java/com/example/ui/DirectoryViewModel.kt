@@ -171,9 +171,16 @@ class DirectoryViewModel(
         val isComplete = matches.next == null
         val here = (matches.entries + found.verified).distinctBy { it.id }
         val ranks = DirectoryRanking.ranksByService(found.verified, build::reviewsOf, build.today)
+        val topApproved = DirectoryRanking.topApprovedIds(here, build::reviewsOf, build.today)
+        val nearbyApproved = DirectoryRanking.topApprovedIds(matches.elsewhere, build::reviewsOf, build.today)
         // With a part of them missing nobody can say which ones are the newest.
         val newest = here.filter { isComplete && build.today - addedOn(it) <= NEW_DAYS }
-            .sortedWith(compareByDescending<DirectoryEntry>(::addedOn).thenBy { DirectoryRanking.turnOf(it.id, build.today) }.thenBy { it.id })
+            .sortedWith(
+                compareByDescending<DirectoryEntry> { it.rating }
+                    .thenByDescending(::addedOn)
+                    .thenBy { DirectoryRanking.turnOf(it.id, build.today) }
+                    .thenBy { it.id }
+            )
         val recommended = DirectoryRanking.recommended(here, ranks, build::reviewsOf, build.today).take(SECTION_ITEMS)
         return DirectoryOverview(
             place = matches.plan.city,
@@ -181,13 +188,17 @@ class DirectoryViewModel(
             isComplete = isComplete,
             byCategory = here.groupingBy { it.category }.eachCount(),
             byProfession = here.flatMap { it.professions }.groupingBy { it }.eachCount(),
-            topRated = here.filter { it.id in ranks }.map { build.item(it, ranks[it.id]) }
-                .sortedWith(compareBy<BusinessItem> { it.rank?.place }.thenByDescending { DirectoryRanking.score(it.entry, it.reviews) })
+            topRated = here.filter { it.id in ranks }.map { build.item(it, ranks[it.id], isTopApproved = it.id in topApproved) }
+                .sortedWith(
+                    compareByDescending<BusinessItem> { it.entry.rating }
+                        .thenBy { it.rank?.place }
+                        .thenByDescending { DirectoryRanking.score(it.entry, it.reviews) }
+                )
                 .take(SECTION_ITEMS),
-            recommended = recommended.map { build.item(it, ranks[it.id]) },
+            recommended = recommended.map { build.item(it, ranks[it.id], isTopApproved = it.id in topApproved) },
             // Those already recommended above come last, so the two rows do not show the same names.
-            newest = newest.sortedBy { it in recommended }.take(SECTION_ITEMS).map { build.item(it, ranks[it.id]) },
-            nearby = matches.elsewhere.take(SECTION_ITEMS).map(build::item),
+            newest = newest.sortedBy { it in recommended }.take(SECTION_ITEMS).map { build.item(it, ranks[it.id], isTopApproved = it.id in topApproved) },
+            nearby = matches.elsewhere.take(SECTION_ITEMS).map { build.item(it, isTopApproved = it.id in nearbyApproved) },
             fromCache = matches.fromCache
         )
     }
@@ -205,11 +216,15 @@ class DirectoryViewModel(
             if (found == null) return@combine null
             val build = BusinessItems(all, today())
             val ranks = DirectoryRanking.ranksByService(found.verified, build::reviewsOf, build.today)
+            val topApproved = DirectoryRanking.topApprovedIds(found.entries, build::reviewsOf, build.today)
             DirectoryHome(
                 place = found.place,
-                items = found.entries.map { build.item(it, ranks[it.id]) }
-                    .sortedBy { it.rank?.place ?: Int.MAX_VALUE }
-                    .take(HOME_ITEMS),
+                items = found.entries.map { build.item(it, ranks[it.id], isTopApproved = it.id in topApproved) }
+                    .sortedWith(
+                        compareByDescending<BusinessItem> { it.entry.rating }
+                            .thenBy { it.rank?.place ?: Int.MAX_VALUE }
+                            .thenByDescending { DirectoryRanking.effectiveRating(it.entry, it.reviews) }
+                    ),
                 inPlace = found.inPlace
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(DIRECTORY_KEEP_LISTENING_MS), null)
@@ -219,7 +234,7 @@ class DirectoryViewModel(
         if (homeFor == key) return
         homeFor = key
         viewModelScope.launch {
-            val found = load { finder.find(DirectoryFilter(place = city)) }
+            val found = load { finder.findAll(DirectoryFilter(place = city)) }
             if (found !is DirectoryState.Ready) {
                 homeFor = null
                 return@launch
@@ -232,7 +247,10 @@ class DirectoryViewModel(
                 place = matches.plan.city,
                 entries = (verifiedEntries + if (inPlace) matches.entries else matches.elsewhere)
                     .distinctBy { it.id }
-                    .sortedByDescending { it.category in interests },
+                    .sortedWith(
+                        compareByDescending<DirectoryEntry> { it.rating }
+                            .thenByDescending { it.category in interests }
+                    ),
                 verified = verifiedEntries,
                 inPlace = inPlace
             )
@@ -243,6 +261,7 @@ class DirectoryViewModel(
 
     fun observeBusiness(id: String): Flow<DirectoryState<BusinessPage>> = flow {
         var rivals: List<DirectoryEntry>? = null
+        var categoryRivals: List<DirectoryEntry>? = null
         emitAll(
             combine(repository.observeEntry(id), reviews) { entry, all ->
                 if (entry == null || entry.name.isBlank()) return@combine DirectoryState.Unavailable
@@ -252,6 +271,14 @@ class DirectoryViewModel(
                 if (rivals == null && DirectoryRanking.canBeFeatured(entry, own, build.today)) {
                     rivals = (load { finder.rivalsOf(entry) } as? DirectoryState.Ready)?.data
                 }
+                if (categoryRivals == null && DirectoryRanking.isApproved(entry, build.today) && (entry.rating > 0.0 || own.count > 0)) {
+                    categoryRivals = (load { finder.categoryRivalsOf(entry) } as? DirectoryState.Ready)?.data
+                }
+                val isTopApproved = entry.id in DirectoryRanking.topApprovedIds(
+                    (categoryRivals.orEmpty() + entry).distinctBy { it.id },
+                    build::reviewsOf,
+                    build.today
+                )
                 DirectoryState.Ready(
                     BusinessPage(
                         entry = entry,
@@ -260,7 +287,7 @@ class DirectoryViewModel(
                             all.filter { it.targetUserId == entry.ownerUserId }
                                 .sortedByDescending { (it.updatedAt ?: it.createdAt)?.seconds ?: 0L }.take(3)
                         },
-                        badges = DirectoryRanking.badgesOf(entry, own, build.today),
+                        badges = DirectoryRanking.badgesOf(entry, own, build.today, isTopApproved = isTopApproved),
                         rank = DirectoryRanking.ranksByService(rivals.orEmpty(), build::reviewsOf, build.today)[entry.id]
                     )
                 )

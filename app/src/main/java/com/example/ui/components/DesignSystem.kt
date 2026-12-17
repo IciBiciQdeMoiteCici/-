@@ -1188,11 +1188,11 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Space.xl, vertical = Space.xl),
+            .padding(horizontal = Space.xl, vertical = Space.lg),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (art != null) {
-            art(Modifier.size(132.dp))
+            art(Modifier.size(96.dp))
             Spacer(modifier = Modifier.height(Space.md))
         }
         Text(

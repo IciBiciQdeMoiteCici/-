@@ -151,11 +151,14 @@ import com.example.ui.DirectorySort
 import com.example.ui.DirectoryState
 import com.example.ui.DirectoryViewModel
 import com.example.ui.IncomingMessageBanner
+import com.example.ui.ListingTypeFilter
 import com.example.ui.MarketplaceViewModel
 import com.example.ui.ProfileInitState
 import com.example.ui.ReportSubject
 import com.example.ui.SafetyRoutes
 import com.example.ui.SafetyViewModel
+import com.example.ui.ServiceModeFilter
+import com.example.ui.SortOption
 import com.example.ui.TermsState
 import com.example.data.remote.OrderStatus
 import com.example.ui.UiState
@@ -838,20 +841,11 @@ private fun AuthenticatedMarketplaceApp(
     var focusExploreSearch by remember { mutableStateOf(false) }
     val currentProfile by rememberUpdatedState(userProfile)
 
-    // The search screen's "Фирми" half. Text, category and place are the same ones the listings use.
-    var showBusinesses by rememberSaveable { mutableStateOf(false) }
-    var businessProfession by rememberSaveable { mutableStateOf("") }
-    var remoteBusinesses by rememberSaveable { mutableStateOf(false) }
-    var businessSort by rememberSaveable { mutableStateOf(DirectorySort.NAME) }
-
     fun openBusinesses(place: String) {
         viewModel.setSearchQuery("")
         viewModel.selectCategory(null)
+        viewModel.selectListingTypeFilter(ListingTypeFilter.ALL)
         viewModel.selectCity(place.ifBlank { ServiceCatalog.ALL_LOCATIONS })
-        businessProfession = ""
-        remoteBusinesses = false
-        businessSort = DirectorySort.NAME
-        showBusinesses = true
         navigateTopTab("explore")
     }
 
@@ -1056,8 +1050,6 @@ private fun AuthenticatedMarketplaceApp(
                                 },
                                 onOpenProfession = { category, subcategories ->
                                     viewModel.selectCategoryAndSubcategories(category, subcategories)
-                                    businessProfession = ProfessionShortcuts.matching(category, subcategories)
-                                        ?.let(DirectoryProfessions::forShortcut)?.id.orEmpty()
                                     navigateTopTab("explore")
                                 },
                                 businesses = directoryHome,
@@ -1069,19 +1061,22 @@ private fun AuthenticatedMarketplaceApp(
                         composable("explore") {
                             val listing by directory.listing.collectAsStateWithLifecycle()
                             val loadingMore by directory.loadingMore.collectAsStateWithLifecycle()
-                            val profession = DirectoryProfessions.byId(businessProfession)
-                                ?.takeIf { selectedCategory == null || it.category == selectedCategory }
-                            LaunchedEffect(showBusinesses, searchQuery, selectedCategory, profession, selectedCity, remoteBusinesses, businessSort) {
-                                if (!showBusinesses) return@LaunchedEffect
+                            val profession = remember(selectedCategory, selectedSubcategories) {
+                                ProfessionShortcuts.matching(selectedCategory, selectedSubcategories)
+                                    ?.let(DirectoryProfessions::forShortcut)
+                            }
+                            val directorySort = if (sortOption == SortOption.NEWEST) DirectorySort.NEWEST else DirectorySort.RATING
+                            val remoteOnly = serviceModeFilter == ServiceModeFilter.REMOTE
+                            LaunchedEffect(searchQuery, selectedCategory, profession, selectedCity, remoteOnly, directorySort) {
                                 directory.search(
                                     DirectoryFilter(
                                         text = searchQuery,
                                         category = selectedCategory,
                                         profession = profession?.id,
-                                        place = selectedCity.takeIf { it != ServiceCatalog.ALL_LOCATIONS }.orEmpty(),
-                                        remoteOnly = remoteBusinesses
+                                        place = selectedCity.takeIf { it != ServiceCatalog.ALL_LOCATIONS && it != "Всички градове" }.orEmpty(),
+                                        remoteOnly = remoteOnly
                                     ),
-                                    businessSort
+                                    directorySort
                                 )
                             }
                             ExploreScreen(
@@ -1098,10 +1093,7 @@ private fun AuthenticatedMarketplaceApp(
                                 favoriteIds = favoriteIds,
                                 ownerRatings = ownerRatingsMap,
                                 onSearchQueryChange = viewModel::setSearchQuery,
-                                onSelectCategory = { category ->
-                                    viewModel.selectCategory(category)
-                                    businessProfession = ""
-                                },
+                                onSelectCategory = viewModel::selectCategory,
                                 onSelectCategoryAndSubcategories = viewModel::selectCategoryAndSubcategories,
                                 onToggleSubcategory = viewModel::toggleSubcategory,
                                 onClearSubcategories = viewModel::clearSubcategories,
@@ -1110,12 +1102,7 @@ private fun AuthenticatedMarketplaceApp(
                                 onSelectPriceFilter = viewModel::selectPriceFilter,
                                 onSelectPricingTypeFilter = viewModel::selectPricingTypeFilter,
                                 onSelectListingTypeFilter = viewModel::selectListingTypeFilter,
-                                onClearFilters = {
-                                    viewModel.clearFilters()
-                                    businessProfession = ""
-                                    remoteBusinesses = false
-                                    businessSort = DirectorySort.NAME
-                                },
+                                onClearFilters = viewModel::clearFilters,
                                 onServiceClick = { id -> navController.navigate(AppPages.listing(id)) },
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onNavigateToCreate = { navigateTopTab("create") },
@@ -1125,17 +1112,17 @@ private fun AuthenticatedMarketplaceApp(
                                 serviceModeFilter = serviceModeFilter,
                                 onSelectServiceModeFilter = viewModel::selectServiceModeFilter,
                                 directory = DirectoryTab(
-                                    selected = showBusinesses,
+                                    selected = false,
                                     state = listing,
                                     loadingMore = loadingMore,
                                     profession = profession,
-                                    remoteOnly = remoteBusinesses,
-                                    sort = businessSort,
-                                    onSelectSort = { businessSort = it },
+                                    remoteOnly = remoteOnly,
+                                    sort = directorySort,
+                                    onSelectSort = {},
                                     onOpenCatalogue = { navController.navigate(DirectoryRoutes.CATALOGUE) { launchSingleTop = true } },
-                                    onSelect = { showBusinesses = it },
-                                    onSelectProfession = { businessProfession = it?.id.orEmpty() },
-                                    onToggleRemote = { remoteBusinesses = !remoteBusinesses },
+                                    onSelect = {},
+                                    onSelectProfession = {},
+                                    onToggleRemote = {},
                                     onRetry = directory::retry,
                                     onLoadMore = directory::loadMore,
                                     onOpenBusiness = { id -> navController.navigate(DirectoryRoutes.business(id)) },

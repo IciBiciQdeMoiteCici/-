@@ -22,6 +22,7 @@ class MarketplaceDocumentTest {
             field.name to when (field.type) {
                 String::class.java -> "value_of_${field.name}"
                 Int::class.java -> 100L + index
+                Double::class.java -> 100.5 + index
                 Boolean::class.java -> !(field.get(empty) as Boolean)
                 Timestamp::class.java -> Timestamp(1_000L + index, 0)
                 List::class.java -> listOf("first", "of_${field.name}")
@@ -49,7 +50,7 @@ class MarketplaceDocumentTest {
 
     private fun fits(field: Field, value: Any?): Boolean = when (field.type) {
         String::class.java -> value is String
-        Int::class.java -> value is Number
+        Int::class.java, Double::class.java -> value is Number
         Boolean::class.java -> value is Boolean
         Timestamp::class.java -> value is Timestamp
         List::class.java -> value is List<*>
@@ -139,5 +140,14 @@ class MarketplaceDocumentTest {
         assertEquals(endless, listing.galleryImages.single())
         val thread = MarketplaceDocument.thread("x", mapOf("participantNames" to mapOf("anna" to endless)))
         assertEquals(MarketplaceDocument.LONGEST_TEXT, thread.participantNames.getValue("anna").length)
+    }
+
+    @Test
+    fun `listing rating reads finite numbers and defaults missing or non-finite values to zero`() {
+        assertEquals(0.0, MarketplaceDocument.listing("x", emptyMap()).rating, 0.0001)
+        assertEquals(4.75, MarketplaceDocument.listing("x", mapOf("rating" to 4.75)).rating, 0.0001)
+        assertEquals(5.0, MarketplaceDocument.listing("x", mapOf("rating" to 5L)).rating, 0.0001)
+        assertEquals(0.0, MarketplaceDocument.listing("x", mapOf("rating" to Double.NaN)).rating, 0.0001)
+        assertEquals(0.0, MarketplaceDocument.listing("x", mapOf("rating" to "5.0")).rating, 0.0001)
     }
 }

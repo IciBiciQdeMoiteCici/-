@@ -1,5 +1,14 @@
 package com.example.ui
 
+import com.example.data.directory.DirectoryEntry
+import com.example.data.directory.DirectoryProfessions
+import com.example.data.directory.PublicationStatus
+import com.example.data.directory.ReusePermission
+import com.example.data.directory.ReviewSummary
+import com.example.data.directory.ServiceArea
+import com.example.data.directory.SourceRegistry
+import com.example.data.directory.VerificationLevel
+import com.example.data.remote.ListingType
 import com.example.data.remote.ProfessionShortcuts
 import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
@@ -7,6 +16,7 @@ import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserRatingSummary
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -130,5 +140,71 @@ class ServiceSearchTest {
         assertNull(ServiceSearch.anchorOf(SearchCriteria(city = ServiceCatalog.ALL_LOCATIONS, homeCity = ServiceCatalog.NATIONWIDE)))
         assertEquals("Варна", ServiceSearch.anchorOf(SearchCriteria(homeCity = "Варна")))
         assertEquals("Русе", ServiceSearch.anchorOf(SearchCriteria(city = "Русе", homeCity = "Варна")))
+    }
+
+    private fun business(
+        id: String,
+        city: String = "Варна",
+        category: ServiceCategory = ServiceCategory.PLUMBING_ELECTRIC,
+        professions: List<String> = listOf("electrician"),
+        serviceArea: ServiceArea = ServiceArea.LOCAL,
+        rating: Double = 0.0
+    ) = BusinessItem(
+        entry = DirectoryEntry(
+            id = id,
+            name = "Фирма $id",
+            category = category.name,
+            professions = professions,
+            city = city,
+            serviceArea = serviceArea,
+            sourceId = SourceRegistry.OVERTURE_PLACES,
+            licenceRef = "CDLA-Permissive-2.0",
+            reuse = ReusePermission.ALLOWED_BY_LICENCE_WITH_ATTRIBUTION,
+            importedOnDay = 20_800L,
+            publication = PublicationStatus.APPROVED_TO_PUBLISH,
+            verification = VerificationLevel.SOURCE_CHECKED,
+            rating = rating
+        ),
+        reviews = ReviewSummary(),
+        badges = emptyList()
+    )
+
+    @Test
+    fun `mergeAndSort combines listings and businesses and puts highest rating first`() {
+        val topListing = listing("top", listOf("София"), addedAt = 10).copy(rating = 9.8)
+        val topBiz = business("b1", city = "София", rating = 10.0)
+        val regularBiz = business("b2", city = "София", rating = 0.0)
+        val devnyaBiz = business("b3", city = "Девня", rating = 20.0)
+
+        val merged = ServiceSearch.mergeAndSort(
+            listings = listOf(sofia, topListing),
+            businesses = listOf(regularBiz, topBiz, devnyaBiz),
+            criteria = SearchCriteria(city = "София", sort = SortOption.RECOMMENDED),
+            ratings = ratings
+        )
+        assertEquals(listOf("business_b1", "listing_top", "listing_a", "business_b2"), merged.map { it.key })
+    }
+
+    @Test
+    fun `business filtering respects type, price, category, mode, city and minRating`() {
+        val localBiz = business("loc", city = "Варна", professions = listOf("electrician"), rating = 4.6)
+        val remoteBiz = business("rem", city = "Пловдив", serviceArea = ServiceArea.REMOTE, rating = 3.2)
+
+        assertFalse(ServiceSearch.matchesBusiness(localBiz, SearchCriteria(listingTypeFilter = ListingTypeFilter.REQUEST)))
+        assertFalse(ServiceSearch.matchesBusiness(localBiz, SearchCriteria(priceFilter = PriceRangeFilter.UNDER_100)))
+        assertFalse(ServiceSearch.matchesBusiness(localBiz, SearchCriteria(pricingTypeFilter = PricingTypeFilter.HOURLY)))
+        assertTrue(ServiceSearch.matchesBusiness(remoteBiz, SearchCriteria(city = "Варна", mode = ServiceModeFilter.REMOTE)))
+        assertFalse(ServiceSearch.matchesBusiness(remoteBiz, SearchCriteria(mode = ServiceModeFilter.IN_PERSON)))
+        assertTrue(ServiceSearch.matchesBusiness(localBiz, SearchCriteria(category = ServiceCategory.PLUMBING_ELECTRIC), minRating = 4.5f))
+        assertFalse(ServiceSearch.matchesBusiness(remoteBiz, SearchCriteria(), minRating = 4.5f))
+        assertTrue(
+            ServiceSearch.matchesBusiness(
+                localBiz,
+                SearchCriteria(
+                    category = ServiceCategory.PLUMBING_ELECTRIC,
+                    subcategories = ProfessionShortcuts.all.first { it.id == "electrician" }.subcategories
+                )
+            )
+        )
     }
 }

@@ -446,7 +446,7 @@ private fun BusinessRow(title: String, subtitle: String, items: List<BusinessIte
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(items, key = { it.entry.id }) { item ->
-                BusinessCardCompact(item = item, onClick = { onOpen(item.entry.id) }, modifier = Modifier.width(224.dp))
+                BusinessCardCompact(item = item, onClick = { onOpen(item.entry.id) }, modifier = Modifier.width(236.dp))
             }
         }
     }
@@ -465,7 +465,7 @@ private fun RowSkeleton() {
             modifier = Modifier.horizontalScroll(rememberScrollState(), enabled = false),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            repeat(3) { SkeletonBlock(modifier = Modifier.width(224.dp).height(196.dp)) }
+            repeat(3) { SkeletonBlock(modifier = Modifier.width(236.dp).height(244.dp)) }
         }
     }
 }

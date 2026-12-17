@@ -86,6 +86,9 @@ import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserRatingSummary
+import com.example.ui.BusinessItem
+import com.example.ui.DirectoryState
+import com.example.ui.ExploreResultItem
 import com.example.ui.ListingTypeFilter
 import com.example.ui.PriceRangeFilter
 import com.example.ui.PricingTypeFilter
@@ -96,11 +99,16 @@ import com.example.ui.ServiceSearch
 import com.example.ui.SortOption
 import com.example.ui.UiState
 import com.example.ui.components.pressScale
+import com.example.ui.components.AppButton
 import com.example.ui.components.AppTextButton
 import com.example.ui.components.AppFilterChip
 import com.example.ui.components.AppSearchField
+import com.example.ui.components.BusinessCard
+import com.example.ui.components.BusinessCardSkeleton
+import com.example.ui.components.ButtonTone
 import com.example.ui.components.CategoryEmblem
 import com.example.ui.components.CityPickerDialog
+import com.example.ui.components.DirectoryAttribution
 import com.example.ui.components.EmptyState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HairlineDivider
@@ -108,8 +116,6 @@ import com.example.ui.components.ListingCardSkeleton
 import com.example.ui.components.ListingTypeSegmentedFilter
 import com.example.ui.components.SceneArt
 import com.example.ui.components.SceneIllustration
-import com.example.ui.components.SegmentItem
-import com.example.ui.components.SegmentedTabs
 import com.example.ui.components.ServiceListingCard
 import com.example.ui.components.SingleCategoryMultiSubcategoryPickerDialog
 import com.example.ui.theme.IconSize
@@ -167,7 +173,6 @@ fun ExploreScreen(
     /** The business directory beside the listings; null leaves only the listings. */
     directory: DirectoryTab? = null
 ) {
-    val showsBusinesses = directory?.selected == true
     val reduced = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -254,21 +259,57 @@ fun ExploreScreen(
             }.take(3)
         }
     }
-    val showSuggestions = searchFocused && !showsBusinesses && (subcategorySuggestions.isNotEmpty() || categorySuggestions.isNotEmpty())
+    val showSuggestions = searchFocused && (subcategorySuggestions.isNotEmpty() || categorySuggestions.isNotEmpty())
 
-    // Owner-rating filter is a presentation filter on top of the shared criteria.
-    val visibleState: UiState<List<ServiceListing>> = remember(filteredServicesState, minRating, ownerRatings) {
-        val state = filteredServicesState
-        if (state is UiState.Success && minRating > 0f) {
-            UiState.Success(
-                state.data.filter { service ->
-                    val rating = ownerRatings[service.ownerId]
-                    rating != null && rating.reviewCount > 0 && rating.averageRating >= minRating
-                }
-            )
+    val searchCriteria = remember(
+        searchQuery,
+        selectedCategory,
+        selectedSubcategories,
+        selectedCity,
+        sortOption,
+        priceFilter,
+        pricingTypeFilter,
+        listingTypeFilter,
+        serviceModeFilter,
+        homeCity
+    ) {
+        SearchCriteria(
+            query = searchQuery,
+            category = selectedCategory,
+            subcategories = selectedSubcategories,
+            city = selectedCity,
+            sort = sortOption,
+            priceFilter = priceFilter,
+            pricingTypeFilter = pricingTypeFilter,
+            listingTypeFilter = listingTypeFilter,
+            mode = serviceModeFilter,
+            homeCity = homeCity
+        )
+    }
+    val directoryListing = (directory?.state as? DirectoryState.Ready)?.data
+    val directoryPool: List<BusinessItem> = remember(directoryListing) {
+        if (directoryListing == null) {
+            emptyList()
         } else {
-            state
+            (directoryListing.featured + directoryListing.items + directoryListing.elsewhere)
+                .distinctBy { it.entry.id }
         }
+    }
+    val listingsData = (filteredServicesState as? UiState.Success)?.data.orEmpty()
+    val mergedResults: List<ExploreResultItem> = remember(
+        listingsData,
+        directoryPool,
+        searchCriteria,
+        ownerRatings,
+        minRating
+    ) {
+        ServiceSearch.mergeAndSort(
+            listings = listingsData,
+            businesses = directoryPool,
+            criteria = searchCriteria,
+            ratings = ownerRatings,
+            minRating = minRating
+        )
     }
 
     LaunchedEffect(autoFocusSearch) {
@@ -295,36 +336,16 @@ fun ExploreScreen(
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(start = Space.screen, end = Space.screen, top = 14.dp, bottom = 10.dp)
             ) {
-                // The switch sits beside the title, and below it when large text leaves no room.
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Търсене",
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier
-                            .align(Alignment.CenterVertically)
-                            .semantics { heading() }
-                    )
-                    if (directory != null) {
-                        SegmentedTabs(
-                            items = listOf(
-                                SegmentItem(label = "Обяви", tag = "explore_listings_tab"),
-                                SegmentItem(label = "Фирми", tag = "explore_businesses_tab")
-                            ),
-                            selectedIndex = if (showsBusinesses) 1 else 0,
-                            onSelect = { directory.onSelect(it == 1) },
-                            modifier = Modifier.width(204.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = "Търсене",
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.semantics { heading() }
+                )
                 Spacer(modifier = Modifier.height(12.dp))
                 AppSearchField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
-                    placeholder = if (showsBusinesses) "Име на фирма, услуга или град…" else "Услуга, майстор, умение или град…",
+                    placeholder = "Услуга, фирма, майстор или град…",
                     focusRequester = focusRequester,
                     onFocusChange = { searchFocused = it },
                     onSearch = { keyboard?.hide() },
@@ -341,22 +362,6 @@ fun ExploreScreen(
                         .testTag("explore_results_list"),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    if (directory != null && showsBusinesses) {
-                        businessResults(
-                            tab = directory,
-                            text = searchQuery,
-                            category = selectedCategory,
-                            place = selectedCity.takeIf { cityActive },
-                            onSelectCategory = onSelectCategory,
-                            onPickPlace = { showCityPicker = true },
-                            onClearFilters = clearAll,
-                            onOpenBusiness = {
-                                focusManager.clearFocus()
-                                directory.onOpenBusiness(it)
-                            }
-                        )
-                        return@LazyColumn
-                    }
 
                     item(key = "type_filter") {
                         ListingTypeSegmentedFilter(
@@ -551,87 +556,139 @@ fun ExploreScreen(
                         }
                     }
 
-                    when (visibleState) {
-                        is UiState.Loading -> {
-                            items(3, key = { "skeleton_$it" }) {
-                                ListingCardSkeleton(
-                                    modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 16.dp)
-                                )
-                            }
-                        }
+                    val listingsLoading = filteredServicesState is UiState.Loading
+                    val directoryLoading = directory?.state is DirectoryState.Loading
+                    val listingsError = filteredServicesState as? UiState.Error
+                    val showSkeleton = mergedResults.isEmpty() && (listingsLoading || directoryLoading)
 
-                        is UiState.Error -> {
-                            item(key = "error") {
-                                ErrorStateCard(
-                                    message = visibleState.message,
-                                    modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 20.dp)
-                                )
-                            }
-                        }
-
-                        is UiState.Success -> {
-                            val listings = visibleState.data
-                            item(key = "results_header") {
-                                ResultsHeader(
-                                    count = listings.size,
-                                    sortOption = sortOption,
-                                    sortMenuExpanded = sortMenuExpanded,
-                                    onOpenSort = { sortMenuExpanded = true },
-                                    onDismissSort = { sortMenuExpanded = false },
-                                    onSelectSort = onSelectSortOption,
-                                    modifier = Modifier.padding(start = Space.screen, end = 8.dp, top = 12.dp)
-                                )
-                            }
-                            val orderNote = ServiceSearch.explain(
-                                SearchCriteria(city = selectedCity, sort = sortOption, homeCity = homeCity)
+                    if (showSkeleton) {
+                        items(3, key = { "skeleton_$it" }) {
+                            ListingCardSkeleton(
+                                modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 16.dp)
                             )
-                            if (orderNote != null && listings.isNotEmpty()) {
-                                item(key = "order_note") {
-                                    Text(
-                                        text = orderNote,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .padding(start = Space.screen, end = Space.screen, bottom = 4.dp)
-                                            .testTag("explore_order_note")
+                        }
+                    } else if (listingsError != null && mergedResults.isEmpty() && directoryPool.isEmpty()) {
+                        item(key = "error") {
+                            ErrorStateCard(
+                                message = listingsError.message,
+                                modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 20.dp)
+                            )
+                        }
+                    } else {
+                        item(key = "results_header") {
+                            ResultsHeader(
+                                sortOption = sortOption,
+                                sortMenuExpanded = sortMenuExpanded,
+                                onOpenSort = { sortMenuExpanded = true },
+                                onDismissSort = { sortMenuExpanded = false },
+                                onSelectSort = onSelectSortOption,
+                                modifier = Modifier.padding(start = Space.screen, end = 8.dp, top = 12.dp)
+                            )
+                        }
+                        val orderNote = ServiceSearch.explain(
+                            SearchCriteria(city = selectedCity, sort = sortOption, homeCity = homeCity)
+                        )
+                        if (orderNote != null && mergedResults.isNotEmpty()) {
+                            item(key = "order_note") {
+                                Text(
+                                    text = orderNote,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(start = Space.screen, end = Space.screen, bottom = 4.dp)
+                                        .testTag("explore_order_note")
+                                )
+                            }
+                        }
+                        if (mergedResults.isEmpty()) {
+                            item(key = "empty") {
+                                EmptyState(
+                                    title = "Няма намерени резултати",
+                                    subtitle = if (hasActiveFilters) {
+                                        "Няма резултати по избраните филтри. Опитайте с по-широко търсене или друго населено място."
+                                    } else {
+                                        "Все още няма публикувани услуги и фирми."
+                                    },
+                                    art = { SceneIllustration(SceneArt.Search, it) },
+                                    actionLabel = if (hasActiveFilters) "Изчисти филтрите" else "Публикувай услуга",
+                                    onAction = if (hasActiveFilters) clearAll else onNavigateToCreate,
+                                    actionTag = "explore_empty_action"
+                                )
+                            }
+                        } else {
+                            items(mergedResults, key = { it.key }) { result ->
+                                val itemModifier = Modifier
+                                    .padding(start = Space.screen, end = Space.screen, top = 12.dp)
+                                    .then(
+                                        if (reduced) Modifier else Modifier.animateItem(
+                                            fadeInSpec = tween(Motion.STANDARD),
+                                            fadeOutSpec = tween(Motion.FAST)
+                                        )
+                                    )
+                                when (result) {
+                                    is ExploreResultItem.Listing -> {
+                                        val service = result.service
+                                        ServiceListingCard(
+                                            service = service,
+                                            isFavorite = service.id in favoriteIds,
+                                            isOwnListing = service.ownerId == currentUserId,
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                onServiceClick(service.id)
+                                            },
+                                            onToggleFavorite = { onToggleFavorite(service.id) },
+                                            ownerRating = ownerRatings[service.ownerId],
+                                            modifier = itemModifier
+                                        )
+                                    }
+                                    is ExploreResultItem.Business -> {
+                                        BusinessCard(
+                                            item = result.item,
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                directory?.onOpenBusiness?.invoke(result.item.entry.id)
+                                            },
+                                            modifier = itemModifier
+                                        )
+                                    }
+                                }
+                            }
+                            if (directoryLoading) {
+                                item(key = "directory_loading_more_skeleton") {
+                                    BusinessCardSkeleton(
+                                        modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 12.dp)
                                     )
                                 }
                             }
-                            if (listings.isEmpty()) {
-                                item(key = "empty") {
-                                    EmptyState(
-                                        title = "Няма намерени обяви",
-                                        subtitle = if (hasActiveFilters) {
-                                            "Няма резултати по избраните филтри. Опитайте с по-широко търсене или друго населено място."
-                                        } else {
-                                            "Все още няма публикувани услуги."
-                                        },
-                                        art = { SceneIllustration(SceneArt.Search, it) },
-                                        actionLabel = if (hasActiveFilters) "Изчисти филтрите" else "Публикувай услуга",
-                                        onAction = if (hasActiveFilters) clearAll else onNavigateToCreate,
-                                        actionTag = "explore_empty_action"
-                                    )
-                                }
-                            } else {
-                                items(listings, key = { it.id }) { service ->
-                                    ServiceListingCard(
-                                        service = service,
-                                        isFavorite = service.id in favoriteIds,
-                                        isOwnListing = service.ownerId == currentUserId,
-                                        onClick = {
-                                            focusManager.clearFocus()
-                                            onServiceClick(service.id)
-                                        },
-                                        onToggleFavorite = { onToggleFavorite(service.id) },
-                                        ownerRating = ownerRatings[service.ownerId],
+                            if (directory != null &&
+                                directoryListing?.hasMore == true &&
+                                listingTypeFilter != ListingTypeFilter.REQUEST &&
+                                priceFilter == PriceRangeFilter.ALL &&
+                                pricingTypeFilter == PricingTypeFilter.ALL
+                            ) {
+                                item(key = "directory_more") {
+                                    Box(
                                         modifier = Modifier
-                                            .padding(start = Space.screen, end = Space.screen, top = 12.dp)
-                                            .then(
-                                                if (reduced) Modifier else Modifier.animateItem(
-                                                    fadeInSpec = tween(Motion.STANDARD),
-                                                    fadeOutSpec = tween(Motion.FAST)
-                                                )
-                                            )
+                                            .fillMaxWidth()
+                                            .padding(horizontal = Space.screen, vertical = 16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AppButton(
+                                            text = "Покажи още фирми",
+                                            loadingText = "Зареждане…",
+                                            loading = directory.loadingMore,
+                                            onClick = directory.onLoadMore,
+                                            tone = ButtonTone.Secondary,
+                                            height = ControlHeight.medium,
+                                            modifier = Modifier.testTag("directory_load_more")
+                                        )
+                                    }
+                                }
+                            }
+                            if (mergedResults.any { it is ExploreResultItem.Business }) {
+                                item(key = "directory_attribution") {
+                                    DirectoryAttribution(
+                                        modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 16.dp)
                                     )
                                 }
                             }
@@ -868,10 +925,9 @@ private fun RemovableFilterChip(
     }
 }
 
-/** Result count on the left, the sort order on the right where people look for it. */
+/** Results heading on the left, the sort order on the right where people look for it. */
 @Composable
 private fun ResultsHeader(
-    count: Int,
     sortOption: SortOption,
     sortMenuExpanded: Boolean,
     onOpenSort: () -> Unit,
@@ -886,7 +942,7 @@ private fun ResultsHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = if (count == 1) "1 резултат" else "$count резултата",
+            text = "Резултати",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier

@@ -133,4 +133,12 @@ class DirectoryDocumentTest {
         assertEquals("OWNER_EDITED", audit["action"])
         assertFalse(audit.values.any { it.toString().contains("example.com") })
     }
+
+    @Test
+    fun `rating is read from Firestore without being written back by the client`() {
+        assertEquals(0.0, DirectoryDocument.entry("overture-places-1", stored())!!.rating, 0.0001)
+        assertEquals(9.5, DirectoryDocument.entry("overture-places-1", stored() + ("rating" to 9.5))!!.rating, 0.0001)
+        assertEquals(4.0, DirectoryDocument.entry("overture-places-1", stored() + ("rating" to 4L))!!.rating, 0.0001)
+        assertFalse(DirectoryDocument.provider(entry().copy(rating = 9.5)).containsKey("rating"))
+    }
 }

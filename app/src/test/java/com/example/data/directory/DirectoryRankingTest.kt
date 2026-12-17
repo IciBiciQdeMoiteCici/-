@@ -127,8 +127,8 @@ class DirectoryRankingTest {
         assertTrue("equal records take turns", orders.distinct().size > 1)
     }
 
-    private fun badges(entry: DirectoryEntry, all: List<ProfileReview>) =
-        DirectoryRanking.badgesOf(entry, DirectoryRanking.summarize(all, entry.ownerUserId, today), today)
+    private fun badges(entry: DirectoryEntry, all: List<ProfileReview>, isTopApproved: Boolean = false) =
+        DirectoryRanking.badgesOf(entry, DirectoryRanking.summarize(all, entry.ownerUserId, today), today, isTopApproved)
 
     @Test
     fun `approved needs every one of its conditions`() {
@@ -151,20 +151,48 @@ class DirectoryRankingTest {
     fun `no number of reviews makes an unclaimed business trusted, verified or ranked`() {
         val many = reviews("owner-a", *IntArray(50) { 5 })
         val unclaimed = entry("a", verifiedDaysAgo = null)
-        assertEquals(listOf(DirectoryBadge.APPROVED), badges(unclaimed, many))
+        assertEquals(emptyList<DirectoryBadge>(), badges(unclaimed, many))
+        assertEquals(listOf(DirectoryBadge.APPROVED), badges(unclaimed, many, isTopApproved = true))
         // Even with the owner's id on it, a record stays unclaimed until a moderator has accepted the claim.
         val pending = unclaimed.copy(ownerUserId = "owner-a")
-        assertEquals(listOf(DirectoryBadge.APPROVED), badges(pending, many))
+        assertEquals(emptyList<DirectoryBadge>(), badges(pending, many))
         assertTrue(top(listOf(unclaimed, pending), many).isEmpty())
     }
 
     @Test
     fun `approved, verified and trusted are earned separately`() {
-        assertEquals(listOf(DirectoryBadge.APPROVED), badges(entry("a", verifiedDaysAgo = null), emptyList()))
-        assertEquals(listOf(DirectoryBadge.VERIFIED, DirectoryBadge.APPROVED), badges(entry("a"), reviews("owner-a", 5, 5, 5)))
-        val trusted = badges(entry("a"), reviews("owner-a", *IntArray(10) { 5 }))
+        assertEquals(emptyList<DirectoryBadge>(), badges(entry("a", verifiedDaysAgo = null), emptyList()))
+        assertEquals(listOf(DirectoryBadge.APPROVED), badges(entry("a", verifiedDaysAgo = null), emptyList(), isTopApproved = true))
+        assertEquals(listOf(DirectoryBadge.VERIFIED), badges(entry("a"), reviews("owner-a", 5, 5, 5)))
+        assertEquals(listOf(DirectoryBadge.VERIFIED, DirectoryBadge.APPROVED), badges(entry("a"), reviews("owner-a", 5, 5, 5), isTopApproved = true))
+        val trusted = badges(entry("a"), reviews("owner-a", *IntArray(10) { 5 }), isTopApproved = true)
         assertEquals(listOf(DirectoryBadge.TRUSTED, DirectoryBadge.VERIFIED, DirectoryBadge.APPROVED), trusted)
-        assertTrue(badges(entry("a").copy(publication = PublicationStatus.RESTRICTED), emptyList()).isEmpty())
+        assertTrue(badges(entry("a").copy(publication = PublicationStatus.RESTRICTED), emptyList(), isTopApproved = true).isEmpty())
+    }
+
+    @Test
+    fun `only the top three businesses per category and city earn APPROVED`() {
+        val sameGroup = listOf(
+            entry("a", verifiedDaysAgo = null).copy(rating = 9.8),
+            entry("b", verifiedDaysAgo = null).copy(rating = 7.2),
+            entry("c", verifiedDaysAgo = null).copy(rating = 5.1),
+            entry("d", verifiedDaysAgo = null).copy(rating = 3.0),
+            entry("unrated", verifiedDaysAgo = null)
+        )
+        val otherCity = entry("sofia", verifiedDaysAgo = null).copy(city = "София", rating = 2.0)
+        val topIds = DirectoryRanking.topApprovedIds(sameGroup + otherCity, { ReviewSummary() }, today)
+        assertEquals(setOf("a", "b", "c", "sofia"), topIds)
+        assertFalse("fourth business in same group does not get APPROVED", "d" in topIds)
+        assertFalse("zero-rating and zero-review business does not get APPROVED", "unrated" in topIds)
+    }
+
+    @Test
+    fun `recommended places highest firebase rating at the very top`() {
+        val rated = entry("rated", verifiedDaysAgo = null).copy(rating = 10.0)
+        val verified = entry("verified")
+        val ranks = mapOf("verified" to DirectoryRank(1, "Автосервизи"))
+        val ordered = DirectoryRanking.recommended(listOf(verified, rated), ranks, { ReviewSummary() }, today).map { it.id }
+        assertEquals(listOf("rated", "verified"), ordered)
     }
 
     @Test

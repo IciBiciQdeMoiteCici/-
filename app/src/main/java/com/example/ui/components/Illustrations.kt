@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -9,6 +12,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -16,6 +20,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import com.example.data.remote.ServiceCategory
 import com.example.ui.theme.HeartRed
 import com.example.ui.theme.Navy100
@@ -512,55 +519,75 @@ private fun Ink.drawCategory(category: ServiceCategory, p: CategoryArtPalette) {
     }
 }
 
-/** A category's trade sign on its own tinted plaque. Decorative: no semantics. */
+private fun categoryImageRes(category: ServiceCategory): Int = when (category) {
+    ServiceCategory.CONSTRUCTION -> R.drawable.img_cat_construction_1797487987163
+    ServiceCategory.PLUMBING_ELECTRIC -> R.drawable.img_cat_plumbing_electric_1797487988027
+    ServiceCategory.REPAIRS_APPLIANCES -> R.drawable.img_cat_repairs_appliances_1797487988142
+    ServiceCategory.HOME_CLEANING -> R.drawable.cat_home_cleaning_1797489268737
+    ServiceCategory.GARDEN_LANDSCAPING -> R.drawable.cat_garden_landscaping_1797489270272
+    ServiceCategory.AUTO_MOVING -> R.drawable.img_cat_auto_moving_1797487990520
+    ServiceCategory.PROGRAMMING -> R.drawable.cat_programming_1797489269684
+    ServiceCategory.DESIGN -> R.drawable.img_cat_design_1797487987724
+    ServiceCategory.MARKETING -> R.drawable.cat_marketing_1797489272711
+    ServiceCategory.COPYWRITING -> R.drawable.img_cat_copywriting_1797489285208
+    ServiceCategory.TUTORING -> R.drawable.img_cat_tutoring_1797489286042
+    ServiceCategory.BEAUTY_WELLNESS -> R.drawable.img_cat_beauty_wellness_1797489286120
+    ServiceCategory.EVENTS_CATERING -> R.drawable.img_cat_events_catering_1797489285854
+    ServiceCategory.ACCOUNTING_LEGAL -> R.drawable.img_cat_accounting_legal_1797489297540
+    ServiceCategory.CHILDCARE_ELDERCARE -> R.drawable.img_cat_childcare_eldercare_1797489298858
+    ServiceCategory.OTHER -> R.drawable.img_cat_other_1797489298637
+}
+
+/** A category's emblem: bundled realistic visual for every category. */
 @Composable
 fun CategoryEmblem(
     category: ServiceCategory,
     modifier: Modifier = Modifier,
     framed: Boolean = true
 ) {
+    val imageRes = categoryImageRes(category)
+    val shapedModifier = if (framed) modifier.clip(RoundedCornerShape(percent = 22)) else modifier
     val palette = categoryArtPalette(category)
-    Canvas(
-        modifier = if (framed) modifier.clip(RoundedCornerShape(percent = 26)) else modifier
-    ) {
-        if (framed) {
-            drawRect(palette.tint)
-            drawCircle(
-                color = Color.White.copy(alpha = 0.45f),
-                radius = size.minDimension * 0.36f,
-                center = Offset(size.width * 0.86f, size.height * 0.12f)
-            )
-            Ink(this, size.width * 0.1f, size.height * 0.1f, size.width * 0.8f, size.height * 0.8f).drawCategory(category, palette)
-        } else {
-            Ink(this).drawCategory(category, palette)
-        }
-    }
+    Image(
+        painter = painterResource(id = imageRes),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = shapedModifier.background(palette.tint)
+    )
 }
 
-/** Wide cover for listings without photos: the category sign on a soft tinted field. */
+/** Wide cover for listings and cards without user photos: bundled category photography with a subtle scrim. */
 @Composable
 fun CategoryCover(
     category: ServiceCategory,
     modifier: Modifier = Modifier
 ) {
+    val imageRes = categoryImageRes(category)
     val palette = categoryArtPalette(category)
-    // The soft circles reach past the edges on purpose; clipping keeps them inside the cover
-    // instead of spilling over the card's text below.
-    Canvas(modifier = modifier.clipToBounds()) {
-        drawRect(palette.tint)
-        drawCircle(
-            color = Color.White.copy(alpha = 0.42f),
-            radius = size.height * 0.78f,
-            center = Offset(size.width * 0.84f, size.height * 0.02f)
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .background(palette.tint)
+    ) {
+        Image(
+            painter = painterResource(id = imageRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize()
         )
-        drawCircle(
-            color = palette.accent.copy(alpha = 0.10f),
-            radius = size.height * 0.6f,
-            center = Offset(size.width * 0.1f, size.height * 1.06f)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.16f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.12f)
+                        )
+                    )
+                )
         )
-        val art = size.height * 0.78f
-        Ink(this, (size.width - art) / 2f, (size.height - art) / 2f + size.height * 0.03f, art, art)
-            .drawCategory(category, palette)
     }
 }
 

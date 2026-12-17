@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Call
@@ -337,14 +339,14 @@ fun BusinessCard(
             EmblemWithMedal(entry, item.rank, 52.dp)
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                if (item.rank != null) RankLine(item.rank, Modifier.padding(bottom = 2.dp))
+                if (item.rank != null) RankLine(item.rank, Modifier.padding(bottom = 3.dp))
                 Text(
                     text = entry.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = servicesLine(entry),
                     style = MaterialTheme.typography.bodyMedium,
@@ -361,6 +363,8 @@ fun BusinessCard(
                     if (entry.phone != null) MetaItem(icon = Icons.Rounded.Call, text = "Телефон")
                     if (entry.website.isNotBlank()) MetaItem(icon = Icons.Rounded.Language, text = "Сайт")
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                HairlineDivider()
                 Spacer(modifier = Modifier.height(10.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -378,7 +382,7 @@ fun BusinessCard(
     }
 }
 
-/** The same business in a row that scrolls sideways. Every card has the same height. */
+/** The same business in a row that scrolls sideways, visually aligned with ServiceCardCompact. */
 @Composable
 fun BusinessCardCompact(
     item: BusinessItem,
@@ -386,6 +390,7 @@ fun BusinessCardCompact(
     modifier: Modifier = Modifier
 ) {
     val entry = item.entry
+    val category = ServiceCategory.fromKey(entry.category)
     AppCard(
         onClick = onClick,
         border = BorderStroke(
@@ -394,36 +399,64 @@ fun BusinessCardCompact(
         ),
         modifier = modifier.testTag("home_business_${entry.id}")
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EmblemWithMedal(entry, item.rank, 44.dp)
-                Box(modifier = Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterEnd) {
-                    item.badges.onCards().firstOrNull { it != DirectoryBadge.APPROVED }?.let { DirectoryBadgePill(it) }
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .coverAspect()
+                    .clipToBounds()
+            ) {
+                CategoryCover(category = category, modifier = Modifier.fillMaxSize())
+                item.badges.onCards().firstOrNull { it != DirectoryBadge.APPROVED }?.let { badge ->
+                    DirectoryBadgePill(
+                        badge = badge,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                    )
+                }
+                if (item.rank != null) {
+                    RankMedal(
+                        rank = item.rank,
+                        size = 32.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                    )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = entry.name,
-                style = MaterialTheme.typography.titleSmall,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = servicesLine(entry),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            MetaItem(icon = Icons.Rounded.LocationOn, text = placeLine(entry))
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(modifier = Modifier.heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (DirectoryBadge.APPROVED in item.badges) {
-                    DirectoryBadgePill(DirectoryBadge.APPROVED)
-                } else {
-                    MetaItem(icon = Icons.Rounded.Storefront, text = originLabel(entry.origin))
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
+                Text(
+                    text = servicesLine(entry),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                MetaItem(icon = Icons.Rounded.LocationOn, text = placeLine(entry))
+                Spacer(modifier = Modifier.height(10.dp))
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (DirectoryBadge.APPROVED in item.badges) {
+                        DirectoryBadgePill(DirectoryBadge.APPROVED)
+                    } else {
+                        MetaItem(icon = Icons.Rounded.Storefront, text = originLabel(entry.origin))
+                    }
+                    if (item.reviews.count > 0) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        RatingInline(average = item.reviews.average, count = item.reviews.count)
+                    }
                 }
             }
         }

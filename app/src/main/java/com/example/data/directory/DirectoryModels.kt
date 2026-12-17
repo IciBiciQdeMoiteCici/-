@@ -1,5 +1,7 @@
 package com.example.data.directory
 
+import androidx.annotation.Keep
+
 /*
  * Business directory model. Directory entries describe real businesses taken from approved
  * sources or supplied by the businesses themselves. They are kept apart from marketplace
@@ -112,6 +114,7 @@ data class AuthorizedImage(
 )
 
 /** One business in the directory. Dates are days since 1970-01-01 (UTC). */
+@Keep
 data class DirectoryEntry(
     val id: String,
     val name: String,
@@ -161,7 +164,9 @@ data class DirectoryEntry(
     /** The day the stored record last changed. */
     val updatedOnDay: Long? = null,
     /** Set when the business was erased on request: see [suppressionKeys]. */
-    val suppressedAs: Set<String> = emptySet()
+    val suppressedAs: Set<String> = emptySet(),
+    /** Hidden Firebase sorting priority (higher appears first). Never modified by the client app. */
+    val rating: Double = 0.0
 ) {
     val origin: ListingOrigin
         get() = if (claim == ClaimStatus.CLAIMED) ListingOrigin.DIRECTORY_CLAIMED else ListingOrigin.DIRECTORY_IMPORTED

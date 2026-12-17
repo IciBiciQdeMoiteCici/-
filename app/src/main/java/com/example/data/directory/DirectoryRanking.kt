@@ -180,10 +180,47 @@ object DirectoryRanking {
         }
     }
 
+    fun effectiveRating(entry: DirectoryEntry, reviews: ReviewSummary): Double = when {
+        entry.rating > 0.0 -> entry.rating
+        reviews.count > 0 -> reviews.average
+        else -> 0.0
+    }
+
     /**
-     * The order of the recommended businesses: a place among the first three, then TRUSTED, then a
-     * verified owner, then how much the record says. Among equals the order changes every day, so the
-     * same few names are not always in front.
+     * Only the top [TOP] highest-rated eligible businesses in each (category, city) group
+     * receive the [DirectoryBadge.APPROVED] badge. Entries with zero reviews and zero Firebase
+     * rating never receive it automatically.
+     */
+    fun topApprovedIds(
+        entries: List<DirectoryEntry>,
+        reviewsOf: (String) -> ReviewSummary,
+        today: Long
+    ): Set<String> = entries
+        .distinctBy { it.id }
+        .filter { entry ->
+            isApproved(entry, today) && (entry.rating > 0.0 || reviewsOf(entry.ownerUserId).count > 0)
+        }
+        .groupBy { it.category to DirectorySearch.sortName(it.city) }
+        .values
+        .flatMap { group ->
+            group.map { it to reviewsOf(it.ownerUserId) }
+                .sortedWith(
+                    compareByDescending<Pair<DirectoryEntry, ReviewSummary>> { (entry, _) -> entry.rating }
+                        .thenByDescending { (entry, reviews) -> if (reviews.count > 0) score(entry, reviews) else 0.0 }
+                        .thenByDescending { (_, reviews) -> reviews.count }
+                        .thenByDescending { (entry, _) -> completeness(entry) }
+                        .thenBy { (entry, _) -> DirectorySearch.sortName(entry.name) }
+                        .thenBy { (entry, _) -> entry.id }
+                )
+                .take(TOP)
+                .map { (entry, _) -> entry.id }
+        }
+        .toSet()
+
+    /**
+     * The order of the recommended businesses: highest Firebase rating first, then a place among
+     * the first three, then TRUSTED, then a verified owner, then how much the record says. Among
+     * equals the order changes every day, so the same few names are not always in front.
      */
     fun recommended(
         entries: List<DirectoryEntry>,
@@ -191,7 +228,8 @@ object DirectoryRanking {
         reviewsOf: (String) -> ReviewSummary,
         today: Long
     ): List<DirectoryEntry> = entries.filter { isApproved(it, today) }.sortedWith(
-        compareBy<DirectoryEntry> { ranks[it.id]?.place ?: (TOP + 1) }
+        compareByDescending<DirectoryEntry> { it.rating }
+            .thenBy { ranks[it.id]?.place ?: (TOP + 1) }
             .thenByDescending { isTrusted(it, reviewsOf(it.ownerUserId), today) }
             .thenByDescending { it.isOwnerVerified }
             .thenByDescending { completeness(it) }
@@ -203,10 +241,15 @@ object DirectoryRanking {
     fun turnOf(id: String, today: Long): Int = Random(id.hashCode() * 1_000_003L + today).nextInt()
 
     /** Every mark the business has earned, the most telling first. */
-    fun badgesOf(entry: DirectoryEntry, reviews: ReviewSummary, today: Long): List<DirectoryBadge> = buildList {
+    fun badgesOf(
+        entry: DirectoryEntry,
+        reviews: ReviewSummary,
+        today: Long,
+        isTopApproved: Boolean = false
+    ): List<DirectoryBadge> = buildList {
         if (!entry.isVisible) return@buildList
         if (isTrusted(entry, reviews, today)) add(DirectoryBadge.TRUSTED)
         if (entry.isOwnerVerified) add(DirectoryBadge.VERIFIED)
-        if (isApproved(entry, today)) add(DirectoryBadge.APPROVED)
+        if (isTopApproved && isApproved(entry, today)) add(DirectoryBadge.APPROVED)
     }
 }

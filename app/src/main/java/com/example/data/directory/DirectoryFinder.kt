@@ -66,6 +66,11 @@ class DirectoryFinder(
     suspend fun rivalsOf(entry: DirectoryEntry): List<DirectoryEntry> =
         DirectorySearch.rivalKeys(entry).takeIf { it.isNotEmpty() }?.let { repository.find(it, GROUP_LIMIT).entries }.orEmpty()
 
+    /** All visible businesses in the same (category, city) group to determine the top-3 APPROVED badges. */
+    suspend fun categoryRivalsOf(entry: DirectoryEntry): List<DirectoryEntry> =
+        if (entry.category.isBlank() || entry.city.isBlank()) emptyList()
+        else repository.find(listOf("k:${entry.category}@c:${entry.city}"), GROUP_LIMIT).entries
+
     private suspend fun search(filter: DirectoryFilter): DirectoryMatches = coroutineScope {
         val plan = DirectorySearch.plan(filter)
         val byService = async {

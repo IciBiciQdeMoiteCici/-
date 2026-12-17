@@ -61,7 +61,6 @@ import com.example.ui.components.InlineMessage
 import com.example.ui.components.PillTone
 import com.example.ui.components.SceneArt
 import com.example.ui.components.SceneIllustration
-import com.example.ui.components.countLabel
 import com.example.ui.components.flushStart
 import com.example.ui.theme.ControlHeight
 import com.example.ui.theme.LocalReducedMotion
@@ -223,8 +222,6 @@ internal fun LazyListScope.directoryResults(
             item(key = "directory_header") {
                 DirectoryResultsHeader(
                     title = title(found),
-                    count = found.count,
-                    hasMore = found.hasMore,
                     onOpenAbout = actions.onOpenAbout
                 )
             }
@@ -463,27 +460,20 @@ private fun GroupTitle(title: String, subtitle: String? = null, top: Dp = Space.
 }
 
 @Composable
-private fun DirectoryResultsHeader(title: String, count: Int, hasMore: Boolean, onOpenAbout: () -> Unit) {
+private fun DirectoryResultsHeader(title: String, onOpenAbout: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = Space.screen, end = 8.dp, top = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() }
-            )
-            if (count > 0) {
-                Text(
-                    text = if (hasMore) "Показани са първите $count" else countLabel(count, "фирма", "фирми"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() }
+        )
         AppTextButton(
             text = "За каталога",
             onClick = onOpenAbout,

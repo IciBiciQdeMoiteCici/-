@@ -151,7 +151,8 @@ object DirectoryDocument {
             lastAuditId = data.text("lastAuditId"),
             addedOnDay = data.day("createdAt"),
             updatedOnDay = data.day("updatedAt"),
-            suppressedAs = data.texts("suppressionHashes").toSet()
+            suppressedAs = data.texts("suppressionHashes").toSet(),
+            rating = data.decimal("rating")
         ).withFreshNeutralDescription()
     }
 
@@ -228,6 +229,9 @@ object DirectoryDocument {
     )
 
     private fun Map<String, Any?>.text(field: String): String = (this[field] as? String).orEmpty()
+
+    private fun Map<String, Any?>.decimal(field: String, default: Double = 0.0): Double =
+        (this[field] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: default
 
     private fun Map<String, Any?>.texts(field: String): List<String> = (this[field] as? List<*>)?.filterIsInstance<String>().orEmpty()
 

@@ -122,8 +122,8 @@ class ImportDocumentsTest {
             assertTrue(read.name, read.phone == null || read.phone!!.kind == PhoneKind.GEOGRAPHIC)
             val keys = record.getJSONObject("provider").getJSONArray("searchKeys").length()
             assertTrue(read.name, keys in 1..60)
-            // The public mark of every one of them: the data may be shown, and nothing is said about the business.
-            assertEquals(read.name, listOf(DirectoryBadge.APPROVED), DirectoryRanking.badgesOf(read, ReviewSummary(), read.lastVerifiedOnDay!!))
+            // Unrated imported records earn APPROVED only when ranked in the top 3 of their category and city.
+            assertEquals(read.name, emptyList<DirectoryBadge>(), DirectoryRanking.badgesOf(read, ReviewSummary(), read.lastVerifiedOnDay!!))
             val changed = record.getJSONObject("audit").getJSONArray("changedFields").length()
             assertEquals(0, changed)
         }

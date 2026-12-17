@@ -687,6 +687,8 @@ fun ServiceCardCompact(
                 Spacer(modifier = Modifier.height(6.dp))
                 MetaItem(icon = Icons.Rounded.LocationOn, text = service.citiesDisplayText())
                 Spacer(modifier = Modifier.height(10.dp))
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     UserAvatar(name = service.ownerName, size = 24.dp)
                     Spacer(modifier = Modifier.width(6.dp))

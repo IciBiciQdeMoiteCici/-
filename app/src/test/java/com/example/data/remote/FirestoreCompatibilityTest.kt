@@ -17,6 +17,9 @@ class FirestoreCompatibilityTest {
     /** Written only by a moderator's decision, see docs/USER_SAFETY_PLAN.md. */
     private val moderationFields = setOf("hiddenByModerator", "hiddenReason")
 
+    /** Hidden admin ranking field set in Firebase Console only; never written by the client. */
+    private val adminRankingFields = setOf("rating")
+
     private fun fieldsOf(type: Class<*>) =
         type.declaredFields.map { it.name }.filterNot { it.startsWith("$") || it == "Companion" }.toSet()
 
@@ -50,7 +53,7 @@ class FirestoreCompatibilityTest {
                 "description", "tags", "galleryImages", "basicTitle", "basicDesc", "basicPriceBgn", "basicDays",
                 "standardTitle", "standardDesc", "standardPriceBgn", "standardDays", "premiumTitle", "premiumDesc",
                 "premiumPriceBgn", "premiumDays", "active", "listingStatus", "createdAt", "updatedAt"
-            ) + moderationFields,
+            ) + moderationFields + adminRankingFields,
             fieldsOf(ServiceListing::class.java)
         )
     }
@@ -60,7 +63,7 @@ class FirestoreCompatibilityTest {
         val listings = requireRules().substringAfter("match /services/{serviceId} {").substringBefore("match /reviews/{reviewId} {")
         val accepted = Regex("""hasOnly\(\[(.*?)]\)""", RegexOption.DOT_MATCHES_ALL).findAll(listings)
             .map { list -> Regex("'(\\w+)'").findAll(list.groupValues[1]).map { it.groupValues[1] }.toSet() }.toList()
-        val ownFields = fieldsOf(ServiceListing::class.java) - moderationFields - "id"
+        val ownFields = fieldsOf(ServiceListing::class.java) - moderationFields - adminRankingFields - "id"
         assertEquals(
             "a new listing, a changed one, and one that is taken down because its owner is leaving",
             listOf(ownFields, ownFields - "ownerId" - "createdAt", setOf("active")), accepted

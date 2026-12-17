@@ -80,6 +80,7 @@ object MarketplaceDocument {
         listingStatus = data.text("listingStatus", ListingStatus.ACTIVE.name),
         hiddenByModerator = data.flag("hiddenByModerator"),
         hiddenReason = data.text("hiddenReason"),
+        rating = data.decimal("rating"),
         createdAt = data.time("createdAt"),
         updatedAt = data.time("updatedAt")
     )
@@ -190,6 +191,9 @@ object MarketplaceDocument {
 
     private fun Map<String, Any?>.number(field: String, default: Int = 0): Int =
         (this[field] as? Number)?.toDouble()?.takeIf { it in wholeNumbers }?.toInt() ?: default
+
+    private fun Map<String, Any?>.decimal(field: String, default: Double = 0.0): Double =
+        (this[field] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: default
 
     private fun Map<String, Any?>.flag(field: String, default: Boolean = false): Boolean =
         this[field] as? Boolean ?: default
