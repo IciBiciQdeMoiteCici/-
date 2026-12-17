@@ -520,22 +520,334 @@ private fun Ink.drawCategory(category: ServiceCategory, p: CategoryArtPalette) {
 }
 
 private fun categoryImageRes(category: ServiceCategory): Int = when (category) {
-    ServiceCategory.CONSTRUCTION -> R.drawable.img_cat_construction_1797487987163
-    ServiceCategory.PLUMBING_ELECTRIC -> R.drawable.img_cat_plumbing_electric_1797487988027
-    ServiceCategory.REPAIRS_APPLIANCES -> R.drawable.img_cat_repairs_appliances_1797487988142
+    ServiceCategory.CONSTRUCTION -> R.drawable.img_trade_construction_renovation_1797509295014
+    ServiceCategory.PLUMBING_ELECTRIC -> R.drawable.img_trade_plumbing_electric_1797509290850
+    ServiceCategory.REPAIRS_APPLIANCES -> R.drawable.img_trade_appliance_repair_1797509290800
     ServiceCategory.HOME_CLEANING -> R.drawable.cat_home_cleaning_1797489268737
     ServiceCategory.GARDEN_LANDSCAPING -> R.drawable.cat_garden_landscaping_1797489270272
-    ServiceCategory.AUTO_MOVING -> R.drawable.img_cat_auto_moving_1797487990520
-    ServiceCategory.PROGRAMMING -> R.drawable.cat_programming_1797489269684
+    ServiceCategory.AUTO_MOVING -> R.drawable.img_trade_auto_mechanic_1797509290852
+    ServiceCategory.PROGRAMMING -> R.drawable.img_trade_it_web_dev_1797511981561
     ServiceCategory.DESIGN -> R.drawable.img_cat_design_1797487987724
     ServiceCategory.MARKETING -> R.drawable.cat_marketing_1797489272711
     ServiceCategory.COPYWRITING -> R.drawable.img_cat_copywriting_1797489285208
     ServiceCategory.TUTORING -> R.drawable.img_cat_tutoring_1797489286042
-    ServiceCategory.BEAUTY_WELLNESS -> R.drawable.img_cat_beauty_wellness_1797489286120
-    ServiceCategory.EVENTS_CATERING -> R.drawable.img_cat_events_catering_1797489285854
+    ServiceCategory.BEAUTY_WELLNESS -> R.drawable.img_trade_beauty_hair_nails_1797511981614
+    ServiceCategory.EVENTS_CATERING -> R.drawable.img_trade_events_wedding_decor_1797511982404
     ServiceCategory.ACCOUNTING_LEGAL -> R.drawable.img_cat_accounting_legal_1797489297540
     ServiceCategory.CHILDCARE_ELDERCARE -> R.drawable.img_cat_childcare_eldercare_1797489298858
     ServiceCategory.OTHER -> R.drawable.img_cat_other_1797489298637
+}
+
+private fun matchSubcategoryOrHintPhoto(
+    category: ServiceCategory,
+    hint: String
+): Int? {
+    if (hint.isBlank()) return null
+
+    // Category-specific subcategory precision first so shared words like "ремонт", "мебели" or "дизайн" pick the closest trade photo.
+    when (category) {
+        ServiceCategory.PROGRAMMING -> when {
+            hint.containsAny("уеб", "сайт", "магазин", "мобилн", "приложен", "android", "apple", "интерфейс", "чатбот", "автоматиз", "резервац", "браузър") ->
+                return R.drawable.img_trade_it_web_dev_1797511981561
+            hint.containsAny("бази данни", "сървър", "хостинг", "кибер", "код", "облач", "мреж", "компют", "софтуер", "одит", "тестван", "склад") ->
+                return R.drawable.cat_programming_1797489269684
+            hint.containsAny("курс", "ментор", "обучен", "дипломир") ->
+                return R.drawable.img_cat_tutoring_1797489286042
+        }
+        ServiceCategory.DESIGN -> when {
+            hint.containsAny("интериор", "екстериор", "помещен", "преустройств", "осветлен", "стенопис") ->
+                return R.drawable.img_trade_painting_interior_1797506914867
+            hint.containsAny("кухн", "мебел", "чертеж", "архитект", "щанд") ->
+                return R.drawable.img_trade_woodwork_furniture_1797506914111
+            hint.containsAny("видео", "анимац", "снимк", "фото", "ретуш", "сценограф", "събити", "сватб") ->
+                return R.drawable.img_trade_events_wedding_decor_1797511982404
+            hint.containsAny("лого", "бранд", "визитк", "брошур", "меню", "етикет", "банер", "илюстрац", "кориц", "интерфейс", "портрет") ->
+                return R.drawable.img_cat_design_1797487987724
+        }
+        ServiceCategory.MARKETING -> when {
+            hint.containsAny("сайт", "уеб", "търсачк", "технически одит", "проследяв", "приложен", "магазин") ->
+                return R.drawable.img_trade_it_web_dev_1797511981561
+            hint.containsAny("текст", "слоган", "преса", "публикац", "оферт", "именуван") ->
+                return R.drawable.img_cat_copywriting_1797489285208
+            hint.containsAny("събити", "концерт", "ресторант", "хотел", "изложен", "видео") ->
+                return R.drawable.img_trade_events_wedding_decor_1797511982404
+            hint.containsAny("строител", "майстор") ->
+                return R.drawable.img_trade_construction_renovation_1797509295014
+            hint.containsAny("автосервиз") ->
+                return R.drawable.img_trade_auto_mechanic_1797509290852
+            hint.containsAny("социалн", "реклам", "кампан", "стратег", "маркетинг", "фуния", "репутац") ->
+                return R.drawable.cat_marketing_1797489272711
+        }
+        ServiceCategory.COPYWRITING -> when {
+            hint.containsAny("договор", "фирмен", "кореспонденц", "общи условия", "правилниц", "бизнес") ->
+                return R.drawable.img_trade_office_firm_1797506914848
+            hint.containsAny("уебсайт", "приложен", "домейн", "техническ", "софтуер") ->
+                return R.drawable.img_trade_it_web_dev_1797511981561
+            hint.containsAny("книг", "литератур", "научн", "учебн", "курс") ->
+                return R.drawable.img_cat_tutoring_1797489286042
+            hint.containsAny("превод", "стат", "текст", "описан", "редакц", "сценари", "субтитр", "озвуч", "подкаст") ->
+                return R.drawable.img_cat_copywriting_1797489285208
+        }
+        ServiceCategory.TUTORING -> when {
+            hint.containsAny("програмир", "уеб", "бази данни", "информатик", "компют", "таблиц") ->
+                return R.drawable.img_trade_it_web_dev_1797511981561
+            hint.containsAny("рисуван", "живопис", "графичен", "дизайн", "чертан", "архитект") ->
+                return R.drawable.img_cat_design_1797487987724
+            hint.containsAny("счетовод", "икономик", "финансов", "кариер") ->
+                return R.drawable.img_cat_accounting_legal_1797489297540
+            hint.containsAny("пиано", "китар", "цигулк", "инструмент", "пеен", "танц", "актьор", "фотограф", "видео") ->
+                return R.drawable.img_trade_events_wedding_decor_1797511982404
+            hint.containsAny("маркетинг") ->
+                return R.drawable.cat_marketing_1797489272711
+        }
+        ServiceCategory.BEAUTY_WELLNESS -> when {
+            hint.containsAny("подстриг", "коса", "кичур", "балеаж", "прическ", "кератин", "маникюр", "педикюр", "ноктопласт", "грим", "вежди", "мигли", "стилист", "татуиров", "пиърсинг", "булка") ->
+                return R.drawable.img_trade_beauty_hair_nails_1797511981614
+            hint.containsAny("масаж", "кинезитерап", "рехабилит", "йога", "пилатес", "фитнес", "треньор", "диетолог", "психолог", "спа", "козметич", "лице", "епилац", "кола маска", "дихател", "ароматерап", "боуен") ->
+                return R.drawable.img_trade_wellness_massage_1797511981602
+        }
+        ServiceCategory.EVENTS_CATERING -> when {
+            hint.containsAny("сватб", "кръщене", "букет", "флорал", "торта", "торти", "десерт", "кетъринг", "коктейл", "украс", "балон", "декорац", "фото", "видео", "дрон", "барман", "сервитьор", "шатри") ->
+                return R.drawable.img_trade_events_wedding_decor_1797511982404
+            hint.containsAny("корпоратив", "тимбилдинг", "конференц", "откриван") ->
+                return R.drawable.img_trade_office_firm_1797506914848
+            hint.containsAny("музик", "дисководещ", "аниматор", "фокусник", "парти", "караоке", "шоу", "фойерверк") ->
+                return R.drawable.img_cat_events_catering_1797489285854
+        }
+        ServiceCategory.ACCOUNTING_LEGAL -> when {
+            hint.containsAny("геодез", "парцел", "имот", "сград", "архитект", "строител", "енергиен") ->
+                return R.drawable.img_trade_construction_renovation_1797509295014
+            hint.containsAny("адвокат", "прав", "договор", "нотариал", "регистрац", "ликвидац", "търговск", "марки", "обществен", "европейск", "медиац", "домоуправител", "фирм") ->
+                return R.drawable.img_trade_office_firm_1797506914848
+            hint.containsAny("счетовод", "данъч", "декларац", "заплат", "одит", "финансов", "кредит", "застрахов") ->
+                return R.drawable.img_cat_accounting_legal_1797489297540
+        }
+        ServiceCategory.CHILDCARE_ELDERCARE -> when {
+            hint.containsAny("куче", "котка", "котки", "любимц", "груминг", "ветеринар", "дресиров", "аквариум", "птиц", "терариум", "животн") ->
+                return R.drawable.img_trade_pet_grooming_care_1797511982833
+            hint.containsAny("възрастн", "медицинск", "сестра", "инжекц", "превръз", "рехабилит", "инсулт", "трудноподвиж", "деменц", "лекарств", "асистент", "подвижност") ->
+                return R.drawable.img_trade_wellness_massage_1797511981602
+            hint.containsAny("домакинств", "цветят", "жилище") ->
+                return R.drawable.cat_home_cleaning_1797489268737
+            hint.containsAny("бебе", "деца", "дете", "детеглед", "градина", "училище", "кърмен", "занималн", "близнац") ->
+                return R.drawable.img_cat_childcare_eldercare_1797489298858
+        }
+        ServiceCategory.GARDEN_LANDSCAPING -> when {
+            hint.containsAny("беседк", "декинг", "мебел", "люлк") ->
+                return R.drawable.img_trade_woodwork_furniture_1797506914111
+            hint.containsAny("пътек", "камък", "бордюр", "зидов", "чешм", "оград", "плоч") ->
+                return R.drawable.img_trade_roofing_masonry_1797506914932
+            hint.containsAny("празничн", "украс") ->
+                return R.drawable.img_trade_events_wedding_decor_1797511982404
+            hint.containsAny("косен", "озелен", "храст", "дърв", "жив плет", "почв", "полив", "цвет", "трев", "градин", "сняг") ->
+                return R.drawable.cat_garden_landscaping_1797489270272
+        }
+        ServiceCategory.HOME_CLEANING -> when {
+            hint.containsAny("автосалон", "автомобил") ->
+                return R.drawable.img_trade_auto_mechanic_1797509290852
+            hint.containsAny("извозван", "разчистван", "изнасян", "вещи") ->
+                return R.drawable.img_trade_moving_transport_1797509295696
+            hint.containsAny("солар", "камин", "димоотвод", "климатич") ->
+                return R.drawable.img_trade_hvac_solar_1797506916529
+            hint.containsAny("двор", "плочниц", "растен") ->
+                return R.drawable.cat_garden_landscaping_1797489270272
+            hint.containsAny("почиств", "пране", "диван", "матрац", "килим", "прозорц", "витрин", "фасад", "дезинфекц", "гладен", "озонир", "хлебарк", "дератизац") ->
+                return R.drawable.cat_home_cleaning_1797489268737
+        }
+        ServiceCategory.OTHER -> when {
+            hint.containsAny("шиваш", "дрехи", "перде", "завес", "бродер", "обущар", "чанти", "бижутер", "часовник", "книговез", "подаръц", "свещи", "сапун", "рамкир", "порцелан") ->
+                return R.drawable.img_cat_other_1797489298637
+            hint.containsAny("мебел", "дърво", "резбар", "реставрац") ->
+                return R.drawable.img_trade_woodwork_furniture_1797506914111
+            hint.containsAny("ковашк", "метал", "стругар", "лазер", "прототип", "сондаж", "кладен", "количк", "точене") ->
+                return R.drawable.img_trade_appliance_repair_1797509290800
+            hint.containsAny("басейн", "сауни", "парни") ->
+                return R.drawable.img_trade_construction_renovation_1797509295014
+            hint.containsAny("детектив", "административ", "архив", "асистент", "квартира") ->
+                return R.drawable.img_trade_office_firm_1797506914848
+            hint.containsAny("дигитализ", "сканиран") ->
+                return R.drawable.img_trade_it_web_dev_1797511981561
+        }
+        else -> Unit
+    }
+
+    // Shared universal craft, repair, transport and construction stems.
+    return when {
+        hint.containsAny("боядис", "шпаклов", "гипсокартон", "тапет", "мазилк", "окачени тавани", "обшивк", "корниз", "перваз") ->
+            R.drawable.img_trade_painting_interior_1797506914867
+        hint.containsAny("мебел", "дървод", "паркет", "дограма", "сглобя", "шкаф", "врати", "настилк", "мокет", "щори", "комарниц", "ключар", "брав") ->
+            R.drawable.img_trade_woodwork_furniture_1797506914111
+        hint.containsAny("климат", "отопл", "термо", "солар", "фотоволт", "вентилац", "котел", "пелет", "радиатор", "парно") ->
+            R.drawable.img_trade_hvac_solar_1797506916529
+        hint.containsAny("покрив", "фасад", "изолац", "зидар", "бетон", "оград", "керемид", "улуц", "кофраж", "павет", "подпорн", "навес") ->
+            R.drawable.img_trade_roofing_masonry_1797506914932
+        hint.containsAny("вик", "водопровод", "канал", "тръб", "бойлер", "електро", "табло", "кабел", "осветлен", "контакт", "смесител", "тоалет", "душ", "вана", "домофон", "видеонаблюд", "зазем") ->
+            R.drawable.img_trade_plumbing_electric_1797509290850
+        hint.containsAny("пералн", "хладилн", "фурн", "съдомиялн", "сушилн", "уред", "домакинск", "телевизор", "кафемашин", "прахосмукач", "абсорбатор", "майстор на час", "велосипед") ->
+            R.drawable.img_trade_appliance_repair_1797509290800
+        hint.containsAny("лаптоп", "компют", "телефон", "таблет", "софтуер", "уебсайт", "програмир") ->
+            R.drawable.img_trade_it_web_dev_1797511981561
+        hint.containsAny("преместв", "транспорт", "хамал", "товар", "куриер", "доставк", "превоз", "бус", "камион", "извозван", "логистик") ->
+            R.drawable.img_trade_moving_transport_1797509295696
+        hint.containsAny("авто", "сервиз", "гуми", "гтп", "двигател", "диагностик", "тенекедж", "масло", "спирач", "окачв", "реглаж", "пътна помощ") ->
+            R.drawable.img_trade_auto_mechanic_1797509290852
+        hint.containsAny("плочк", "фаянс", "теракот", "гранитогрес", "замазк", "довърш", "ремонт", "баня", "къртен", "камък") ->
+            R.drawable.img_trade_construction_renovation_1797509295014
+        hint.containsAny("архитект", "проект", "консулт", "надзор", "управлен", "офис") ->
+            R.drawable.img_trade_office_firm_1797506914848
+        hint.containsAny("куче", "котка", "любимц", "груминг") ->
+            R.drawable.img_trade_pet_grooming_care_1797511982833
+        hint.containsAny("масаж", "йога", "пилатес", "рехабилит", "физио") ->
+            R.drawable.img_trade_wellness_massage_1797511981602
+        hint.containsAny("маникюр", "педикюр", "подстриг", "прическ", "грим", "фризьор") ->
+            R.drawable.img_trade_beauty_hair_nails_1797511981614
+        hint.containsAny("сватб", "кетъринг", "торта", "торти", "украс", "фотограф") ->
+            R.drawable.img_trade_events_wedding_decor_1797511982404
+        else -> null
+    }
+}
+
+private fun String.containsAny(vararg needles: String): Boolean = needles.any { this.contains(it) }
+
+internal fun coverImageRes(
+    category: ServiceCategory,
+    seedKey: String = "",
+    textHint: String = "",
+    isBusiness: Boolean = false
+): Int {
+    if (seedKey.isBlank() && textHint.isBlank() && !isBusiness) {
+        return categoryImageRes(category)
+    }
+    val hint = textHint.lowercase()
+    matchSubcategoryOrHintPhoto(category, hint)?.let { return it }
+
+    val pool = when (category) {
+        ServiceCategory.CONSTRUCTION -> if (isBusiness) {
+            listOf(
+                R.drawable.img_trade_construction_renovation_1797509295014,
+                R.drawable.img_trade_roofing_masonry_1797506914932,
+                R.drawable.img_trade_painting_interior_1797506914867,
+                R.drawable.img_trade_woodwork_furniture_1797506914111,
+                R.drawable.img_trade_office_firm_1797506914848
+            )
+        } else {
+            listOf(
+                R.drawable.img_trade_construction_renovation_1797509295014,
+                R.drawable.img_trade_painting_interior_1797506914867,
+                R.drawable.img_trade_roofing_masonry_1797506914932,
+                R.drawable.img_trade_woodwork_furniture_1797506914111
+            )
+        }
+        ServiceCategory.PLUMBING_ELECTRIC -> listOf(
+            R.drawable.img_trade_plumbing_electric_1797509290850,
+            R.drawable.img_trade_hvac_solar_1797506916529,
+            R.drawable.img_trade_construction_renovation_1797509295014,
+            R.drawable.img_trade_appliance_repair_1797509290800
+        )
+        ServiceCategory.REPAIRS_APPLIANCES -> listOf(
+            R.drawable.img_trade_appliance_repair_1797509290800,
+            R.drawable.img_trade_hvac_solar_1797506916529,
+            R.drawable.img_trade_plumbing_electric_1797509290850,
+            R.drawable.img_trade_woodwork_furniture_1797506914111,
+            R.drawable.img_trade_it_web_dev_1797511981561
+        )
+        ServiceCategory.AUTO_MOVING -> if (isBusiness) {
+            listOf(
+                R.drawable.img_trade_auto_mechanic_1797509290852,
+                R.drawable.img_trade_moving_transport_1797509295696,
+                R.drawable.img_trade_office_firm_1797506914848
+            )
+        } else {
+            listOf(
+                R.drawable.img_trade_auto_mechanic_1797509290852,
+                R.drawable.img_trade_moving_transport_1797509295696
+            )
+        }
+        ServiceCategory.HOME_CLEANING -> listOf(
+            R.drawable.cat_home_cleaning_1797489268737,
+            R.drawable.img_trade_painting_interior_1797506914867
+        )
+        ServiceCategory.GARDEN_LANDSCAPING -> listOf(
+            R.drawable.cat_garden_landscaping_1797489270272,
+            R.drawable.img_trade_roofing_masonry_1797506914932
+        )
+        ServiceCategory.PROGRAMMING -> if (isBusiness) {
+            listOf(
+                R.drawable.img_trade_it_web_dev_1797511981561,
+                R.drawable.cat_programming_1797489269684,
+                R.drawable.img_trade_office_firm_1797506914848
+            )
+        } else {
+            listOf(
+                R.drawable.img_trade_it_web_dev_1797511981561,
+                R.drawable.cat_programming_1797489269684
+            )
+        }
+        ServiceCategory.DESIGN -> listOf(
+            R.drawable.img_cat_design_1797487987724,
+            R.drawable.img_trade_painting_interior_1797506914867,
+            R.drawable.img_trade_woodwork_furniture_1797506914111,
+            R.drawable.img_trade_it_web_dev_1797511981561
+        )
+        ServiceCategory.MARKETING -> if (isBusiness) {
+            listOf(
+                R.drawable.cat_marketing_1797489272711,
+                R.drawable.img_trade_it_web_dev_1797511981561,
+                R.drawable.img_trade_office_firm_1797506914848
+            )
+        } else {
+            listOf(
+                R.drawable.cat_marketing_1797489272711,
+                R.drawable.img_cat_copywriting_1797489285208
+            )
+        }
+        ServiceCategory.COPYWRITING -> listOf(
+            R.drawable.img_cat_copywriting_1797489285208,
+            R.drawable.img_trade_office_firm_1797506914848,
+            R.drawable.img_cat_tutoring_1797489286042
+        )
+        ServiceCategory.TUTORING -> listOf(
+            R.drawable.img_cat_tutoring_1797489286042,
+            R.drawable.img_trade_it_web_dev_1797511981561,
+            R.drawable.img_cat_copywriting_1797489285208
+        )
+        ServiceCategory.BEAUTY_WELLNESS -> listOf(
+            R.drawable.img_trade_beauty_hair_nails_1797511981614,
+            R.drawable.img_trade_wellness_massage_1797511981602,
+            R.drawable.img_cat_beauty_wellness_1797489286120
+        )
+        ServiceCategory.EVENTS_CATERING -> listOf(
+            R.drawable.img_trade_events_wedding_decor_1797511982404,
+            R.drawable.img_cat_events_catering_1797489285854
+        )
+        ServiceCategory.ACCOUNTING_LEGAL -> listOf(
+            R.drawable.img_cat_accounting_legal_1797489297540,
+            R.drawable.img_trade_office_firm_1797506914848
+        )
+        ServiceCategory.CHILDCARE_ELDERCARE -> listOf(
+            R.drawable.img_cat_childcare_eldercare_1797489298858,
+            R.drawable.img_trade_wellness_massage_1797511981602,
+            R.drawable.img_trade_pet_grooming_care_1797511982833
+        )
+        ServiceCategory.OTHER -> if (isBusiness) {
+            listOf(
+                R.drawable.img_trade_office_firm_1797506914848,
+                R.drawable.img_cat_other_1797489298637,
+                R.drawable.img_trade_woodwork_furniture_1797506914111,
+                R.drawable.img_trade_construction_renovation_1797509295014
+            )
+        } else {
+            listOf(
+                R.drawable.img_cat_other_1797489298637,
+                R.drawable.img_trade_woodwork_furniture_1797506914111,
+                R.drawable.img_trade_construction_renovation_1797509295014,
+                R.drawable.img_trade_office_firm_1797506914848
+            )
+        }
+    }
+    if (pool.size == 1 || seedKey.isBlank()) return pool.first()
+    val index = ((seedKey.hashCode() ushr 1) and Int.MAX_VALUE) % pool.size
+    return pool[index]
 }
 
 /** A category's emblem: bundled realistic visual for every category. */
@@ -543,9 +855,12 @@ private fun categoryImageRes(category: ServiceCategory): Int = when (category) {
 fun CategoryEmblem(
     category: ServiceCategory,
     modifier: Modifier = Modifier,
-    framed: Boolean = true
+    framed: Boolean = true,
+    seedKey: String = "",
+    textHint: String = "",
+    isBusiness: Boolean = false
 ) {
-    val imageRes = categoryImageRes(category)
+    val imageRes = coverImageRes(category, seedKey = seedKey, textHint = textHint, isBusiness = isBusiness)
     val shapedModifier = if (framed) modifier.clip(RoundedCornerShape(percent = 22)) else modifier
     val palette = categoryArtPalette(category)
     Image(
@@ -556,13 +871,16 @@ fun CategoryEmblem(
     )
 }
 
-/** Wide cover for listings and cards without user photos: bundled category photography with a subtle scrim. */
+/** Wide cover for listings and cards without user photos: bundled photography with a layered contrast scrim. */
 @Composable
 fun CategoryCover(
     category: ServiceCategory,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    seedKey: String = "",
+    textHint: String = "",
+    isBusiness: Boolean = false
 ) {
-    val imageRes = categoryImageRes(category)
+    val imageRes = coverImageRes(category, seedKey = seedKey, textHint = textHint, isBusiness = isBusiness)
     val palette = categoryArtPalette(category)
     Box(
         modifier = modifier
@@ -580,11 +898,9 @@ fun CategoryCover(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.16f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.12f)
-                        )
+                        0.0f to Color.Black.copy(alpha = 0.24f),
+                        0.45f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.34f)
                     )
                 )
         )

@@ -272,7 +272,24 @@ service cloud.firestore {
         (!('ownerCities' in request.resource.data) || (request.resource.data.ownerCities is list && request.resource.data.ownerCities.size() <= 20)) &&
         (!('ownerPhone' in request.resource.data) || (request.resource.data.ownerPhone is string && request.resource.data.ownerPhone.size() <= 30)) &&
         request.resource.data.title is string && request.resource.data.title.size() >= 5 && request.resource.data.title.size() <= 120 &&
-        (!('listingType' in request.resource.data) || request.resource.data.listingType in ['OFFER', 'REQUEST']) &&
+        (!('listingType' in request.resource.data) || request.resource.data.listingType in ['OFFER', 'REQUEST', 'COMPANY']) &&
+        (!('companyName' in request.resource.data) || (request.resource.data.companyName is string && request.resource.data.companyName.size() <= 80)) &&
+        (!('companyAddress' in request.resource.data) || (request.resource.data.companyAddress is string && request.resource.data.companyAddress.size() <= 160)) &&
+        (!('companyWebsite' in request.resource.data) || (isWebsite(request.resource.data.companyWebsite) && request.resource.data.companyWebsite.size() <= 200)) &&
+        (!('workingHours' in request.resource.data) || (request.resource.data.workingHours is string && request.resource.data.workingHours.size() <= 120)) &&
+        (
+          request.resource.data.get('listingType', 'OFFER') == 'COMPANY'
+            ? (
+                request.resource.data.get('companyName', '').size() >= 2 &&
+                request.resource.data.get('companyAddress', '').size() >= 5
+              )
+            : (
+                request.resource.data.get('companyName', '') == '' &&
+                request.resource.data.get('companyAddress', '') == '' &&
+                request.resource.data.get('companyWebsite', '') == '' &&
+                request.resource.data.get('workingHours', '') == ''
+              )
+        ) &&
         request.resource.data.category in [
           'CONSTRUCTION', 'PLUMBING_ELECTRIC', 'REPAIRS_APPLIANCES', 'HOME_CLEANING',
           'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'PROGRAMMING', 'DESIGN',
@@ -286,9 +303,28 @@ service cloud.firestore {
         request.resource.data.description is string && request.resource.data.description.size() >= 10 && request.resource.data.description.size() <= 2000 &&
         request.resource.data.tags is list && request.resource.data.tags.size() <= 10 &&
         (!('galleryImages' in request.resource.data) || (request.resource.data.galleryImages is list && request.resource.data.galleryImages.size() <= 4)) &&
-        request.resource.data.basicPriceBgn is int && request.resource.data.basicPriceBgn >= 1 && request.resource.data.basicPriceBgn <= 100000 &&
-        request.resource.data.standardPriceBgn is int && request.resource.data.standardPriceBgn >= 1 && request.resource.data.standardPriceBgn <= 100000 &&
-        request.resource.data.premiumPriceBgn is int && request.resource.data.premiumPriceBgn >= 1 && request.resource.data.premiumPriceBgn <= 100000 &&
+        request.resource.data.basicPriceBgn is int &&
+        request.resource.data.standardPriceBgn is int &&
+        request.resource.data.premiumPriceBgn is int &&
+        (
+          request.resource.data.get('listingType', 'OFFER') == 'COMPANY'
+            ? (
+                (
+                  request.resource.data.basicPriceBgn == 0 &&
+                  request.resource.data.standardPriceBgn == 0 &&
+                  request.resource.data.premiumPriceBgn == 0
+                ) || (
+                  request.resource.data.basicPriceBgn >= 1 && request.resource.data.basicPriceBgn <= 100000 &&
+                  request.resource.data.standardPriceBgn >= 1 && request.resource.data.standardPriceBgn <= 100000 &&
+                  request.resource.data.premiumPriceBgn >= 1 && request.resource.data.premiumPriceBgn <= 100000
+                )
+              )
+            : (
+                request.resource.data.basicPriceBgn >= 1 && request.resource.data.basicPriceBgn <= 100000 &&
+                request.resource.data.standardPriceBgn >= 1 && request.resource.data.standardPriceBgn <= 100000 &&
+                request.resource.data.premiumPriceBgn >= 1 && request.resource.data.premiumPriceBgn <= 100000
+              )
+        ) &&
         request.resource.data.basicDays is int && request.resource.data.basicDays >= 0 && request.resource.data.basicDays <= 365 &&
         request.resource.data.standardDays is int && request.resource.data.standardDays >= 0 && request.resource.data.standardDays <= 365 &&
         request.resource.data.premiumDays is int && request.resource.data.premiumDays >= 0 && request.resource.data.premiumDays <= 365 &&
@@ -308,7 +344,9 @@ service cloud.firestore {
                   'active', 'createdAt', 'updatedAt'
                 ]) &&
                 request.resource.data.keys().hasOnly([
-                  'ownerId', 'ownerName', 'ownerTitle', 'ownerCity', 'ownerCities', 'ownerPhone', 'title', 'listingType', 'category',
+                  'ownerId', 'ownerName', 'ownerTitle', 'ownerCity', 'ownerCities', 'ownerPhone',
+                  'companyName', 'companyAddress', 'companyWebsite', 'workingHours',
+                  'title', 'listingType', 'category',
                   'subcategory', 'subcategories', 'customCategory', 'pricingType', 'description', 'tags', 'galleryImages',
                   'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
                   'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',
@@ -322,7 +360,9 @@ service cloud.firestore {
                 resource.data.get('hiddenByModerator', false) == false &&
                 request.resource.data.createdAt == resource.data.createdAt &&
                 request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                  'ownerName', 'ownerTitle', 'ownerCity', 'ownerCities', 'ownerPhone', 'title', 'listingType', 'category',
+                  'ownerName', 'ownerTitle', 'ownerCity', 'ownerCities', 'ownerPhone',
+                  'companyName', 'companyAddress', 'companyWebsite', 'workingHours',
+                  'title', 'listingType', 'category',
                   'subcategory', 'subcategories', 'customCategory', 'pricingType', 'description', 'tags', 'galleryImages',
                   'basicTitle', 'basicDesc', 'basicPriceBgn', 'basicDays',
                   'standardTitle', 'standardDesc', 'standardPriceBgn', 'standardDays',

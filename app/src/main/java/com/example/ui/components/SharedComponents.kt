@@ -3,6 +3,8 @@ package com.example.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import com.example.BuildConfig
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -15,6 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,9 +42,11 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Construction
@@ -50,6 +56,7 @@ import androidx.compose.material.icons.rounded.ElectricalServices
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Park
@@ -59,8 +66,10 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.WorkOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +77,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,8 +87,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,6 +166,144 @@ fun openLink(context: Context, link: String): Boolean {
         context.startActivity(intent)
         true
     }.getOrDefault(false)
+}
+
+const val SUPPORT_EMAIL = "bonchodonchev33@gmail.com"
+
+/**
+ * Opens the user's email app pre-addressed to [SUPPORT_EMAIL] with app version and device info.
+ * Returns false if no email client is available on the device.
+ */
+fun reportBugByEmail(context: Context): Boolean {
+    val subject = "Сигнал за грешка — УслугиБГ (v${BuildConfig.VERSION_NAME})"
+    val body = buildString {
+        appendLine("Здравейте,")
+        appendLine()
+        appendLine("Открих следния проблем / грешка в приложението:")
+        appendLine()
+        appendLine("— Версия: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine("— Устройство: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+    }
+    val mailtoUri = Uri.parse(
+        "mailto:$SUPPORT_EMAIL?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
+    )
+    val intent = Intent(Intent.ACTION_SENDTO, mailtoUri).apply {
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, body)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching {
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+}
+
+/**
+ * Matching card for reporting a bug from Home or other feed screens without altering the layout.
+ */
+@Composable
+fun ReportBugCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String = "home_report_bug_btn"
+) {
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(MaterialTheme.extended.highlightContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BugReport,
+                    contentDescription = null,
+                    tint = MaterialTheme.extended.highlight,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Открихте грешка?", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Споделете проблема с нас директно на $SUPPORT_EMAIL.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                AppOutlinedButton(
+                    text = "Съобщи за грешка",
+                    onClick = onClick,
+                    leadingIcon = Icons.Rounded.BugReport,
+                    height = ControlHeight.medium,
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+    }
+}
+
+/** Shown when no email app is configured on the device so the user can still copy the address. */
+@Composable
+fun ReportBugFallbackDialog(
+    onDismiss: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.BugReport,
+                contentDescription = null,
+                tint = MaterialTheme.extended.highlight
+            )
+        },
+        title = { Text("Съобщи за грешка") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "На това устройство няма настроено приложение за имейл. Изпратете описанието на проблема на:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = SUPPORT_EMAIL,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (copied) {
+                    Text(
+                        text = "Имейл адресът е копиран.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.extended.success
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            AppButton(
+                text = if (copied) "Копирано" else "Копирай имейл",
+                onClick = {
+                    clipboard.setText(AnnotatedString(SUPPORT_EMAIL))
+                    copied = true
+                },
+                leadingIcon = Icons.Rounded.ContentCopy,
+                height = ControlHeight.medium,
+                modifier = Modifier.testTag("report_bug_copy_email_btn")
+            )
+        },
+        dismissButton = {
+            AppTextButton(text = "Затвори", onClick = onDismiss)
+        }
+    )
 }
 
 /* ───────────────────────── Status & type ───────────────────────── */
@@ -248,7 +399,7 @@ fun ListingStatusSelector(
     }
 }
 
-/** "Предлагам" / "Търся" marker. On photos it sits on a white chip for legibility. */
+/** "Предлагам" / "Търся" / "Фирма" marker. On photos it sits on a white chip for legibility. */
 @Composable
 fun ListingTypePill(
     listingType: ListingType,
@@ -258,19 +409,25 @@ fun ListingTypePill(
     val tone = when {
         listingType == ListingType.REQUEST -> PillTone.Request
         onImage -> PillTone.OnImage
+        listingType == ListingType.COMPANY -> PillTone.Highlight
         else -> PillTone.Primary
+    }
+    val icon = when (listingType) {
+        ListingType.REQUEST -> Icons.Rounded.PersonSearch
+        ListingType.COMPANY -> Icons.Rounded.Storefront
+        ListingType.OFFER -> Icons.Rounded.WorkOutline
     }
     StatusPill(
         text = listingType.shortTabLabel,
         tone = tone,
-        icon = if (listingType == ListingType.REQUEST) Icons.Rounded.PersonSearch else Icons.Rounded.WorkOutline,
+        icon = icon,
         compact = true,
         modifier = modifier
     )
 }
 
 /**
- * Segmented control for All / Offers / Requests. The white thumb slides between options;
+ * Segmented control for All / Offers / Requests / Companies. The white thumb slides between options;
  * each option is a real tab for TalkBack and keeps its original test tag.
  */
 @Composable
@@ -284,7 +441,8 @@ fun ListingTypeSegmentedFilter(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val inner = maxWidth - 8.dp
         val segment = inner / options.size
-        val showIcons = maxWidth >= 360.dp
+        val showIcons = options.size <= 3 && maxWidth >= 360.dp
+        val compactLabel = options.size >= 4 && maxWidth < 400.dp
         val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
         val reduced = LocalReducedMotion.current
         val thumbOffset by animateDpAsState(
@@ -314,7 +472,11 @@ fun ListingTypeSegmentedFilter(
                 ) {
                     options.forEach { option ->
                         val isSelected = option == selected
-                        val optionColor = if (option == ListingTypeFilter.REQUEST) MaterialTheme.colorScheme.secondary else accentColor
+                        val optionColor = when (option) {
+                            ListingTypeFilter.REQUEST -> MaterialTheme.colorScheme.secondary
+                            ListingTypeFilter.COMPANY -> MaterialTheme.extended.highlight
+                            else -> accentColor
+                        }
                         val fg by animateColorAsState(
                             targetValue = if (isSelected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant,
                             animationSpec = tween(Motion.FAST),
@@ -330,6 +492,7 @@ fun ListingTypeSegmentedFilter(
                                     onClick = { onSelect(option) },
                                     role = Role.Tab
                                 )
+                                .padding(horizontal = 4.dp)
                                 .testTag("listing_type_filter_${option.name}"),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -340,6 +503,7 @@ fun ListingTypeSegmentedFilter(
                                         ListingTypeFilter.ALL -> Icons.Rounded.Apps
                                         ListingTypeFilter.OFFER -> Icons.Rounded.WorkOutline
                                         ListingTypeFilter.REQUEST -> Icons.Rounded.PersonSearch
+                                        ListingTypeFilter.COMPANY -> Icons.Rounded.Storefront
                                     },
                                     contentDescription = null,
                                     tint = fg,
@@ -349,7 +513,7 @@ fun ListingTypeSegmentedFilter(
                             }
                             Text(
                                 text = option.label,
-                                style = MaterialTheme.typography.labelLarge.copy(
+                                style = (if (compactLabel) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge).copy(
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                 ),
                                 color = fg,
@@ -418,7 +582,7 @@ fun ListingPrice(
     )
 }
 
-/** Photo, or the category's illustrated cover when the listing has no photos. */
+/** Photo, or a varied category/trade cover photo when the listing has no uploaded photos. */
 @Composable
 fun ListingCover(
     service: ServiceListing,
@@ -428,12 +592,24 @@ fun ListingCover(
     if (cover != null) {
         Base64Photo(encoded = cover, contentDescription = null, modifier = modifier)
     } else {
-        CategoryCover(category = ServiceCategory.fromKey(service.category), modifier = modifier)
+        val hint = "${service.title} ${service.companyName} ${service.customCategory} ${service.resolvedSubcategories().joinToString(" ")}"
+        CategoryCover(
+            category = ServiceCategory.fromKey(service.category),
+            modifier = modifier,
+            seedKey = service.id,
+            textHint = hint,
+            isBusiness = service.isCompanyListing()
+        )
     }
 }
 
 @Composable
-internal fun MetaItem(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+internal fun MetaItem(
+    icon: ImageVector,
+    text: String,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1
+) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
         Spacer(modifier = Modifier.width(4.dp))
@@ -441,7 +617,7 @@ internal fun MetaItem(icon: ImageVector, text: String, modifier: Modifier = Modi
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -453,6 +629,7 @@ internal fun MetaItem(icon: ImageVector, text: String, modifier: Modifier = Modi
  * how much. A rating appears only when real reviews back it; with none, the provider's own
  * headline (if any) takes that line instead.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ServiceListingCard(
     service: ServiceListing,
@@ -528,12 +705,12 @@ fun ServiceListingCard(
             }
 
             Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.Top) {
                     Text(
                         text = service.categoryLine(),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isRequest) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
@@ -556,26 +733,36 @@ fun ServiceListingCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    val locationText = if (service.isCompanyListing() && service.companyAddress.isNotBlank()) {
+                        "${service.citiesDisplayText()} · ${service.companyAddress}"
+                    } else {
+                        service.citiesDisplayText()
+                    }
                     MetaItem(
                         icon = Icons.Rounded.LocationOn,
-                        text = service.citiesDisplayText(),
-                        modifier = Modifier.weight(1f, fill = false)
+                        text = locationText,
+                        maxLines = 2
                     )
-                    MetaItem(icon = Icons.Rounded.Schedule, text = service.deadlineText(isRequest))
+                    if (service.isCompanyListing() && service.companyWebsite.isNotBlank()) {
+                        MetaItem(icon = Icons.Rounded.Language, text = "Уебсайт")
+                    } else {
+                        MetaItem(icon = Icons.Rounded.Schedule, text = service.deadlineText(isRequest))
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 HairlineDivider()
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    UserAvatar(name = service.ownerName, size = 36.dp)
+                    val authorDisplay = service.displayAuthorName()
+                    UserAvatar(name = authorDisplay, size = 36.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = service.ownerName.ifBlank { "Потребител" },
+                            text = authorDisplay,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -649,12 +836,23 @@ fun ServiceCardCompact(
                     .clipToBounds()
             ) {
                 ListingCover(service = service, modifier = Modifier.fillMaxSize())
-                if (listingType == ListingType.REQUEST) {
+                if (listingType == ListingType.REQUEST || listingType == ListingType.COMPANY) {
                     ListingTypePill(
                         listingType = listingType,
                         onImage = true,
                         modifier = Modifier
                             .align(Alignment.TopStart)
+                            .padding(10.dp)
+                    )
+                } else {
+                    val category = ServiceCategory.fromKey(service.category)
+                    StatusPill(
+                        text = category.shortName,
+                        tone = PillTone.OnImage,
+                        icon = categoryIcon(category),
+                        compact = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
                             .padding(10.dp)
                     )
                 }
@@ -672,7 +870,7 @@ fun ServiceCardCompact(
                     text = service.categoryLine(),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
@@ -685,15 +883,16 @@ fun ServiceCardCompact(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                MetaItem(icon = Icons.Rounded.LocationOn, text = service.citiesDisplayText())
+                MetaItem(icon = Icons.Rounded.LocationOn, text = service.citiesDisplayText(), maxLines = 2)
                 Spacer(modifier = Modifier.height(10.dp))
                 HairlineDivider()
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    UserAvatar(name = service.ownerName, size = 24.dp)
+                    val authorDisplay = service.displayAuthorName()
+                    UserAvatar(name = authorDisplay, size = 24.dp)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = service.ownerName.ifBlank { "Потребител" },
+                        text = authorDisplay,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -749,7 +948,13 @@ fun ServiceRowCard(
                         .clip(RoundedCornerShape(Radius.sm))
                 )
             } else {
-                CategoryEmblem(category = category, modifier = Modifier.size(72.dp))
+                CategoryEmblem(
+                    category = category,
+                    modifier = Modifier.size(72.dp),
+                    seedKey = service.id,
+                    textHint = "${service.title} ${service.companyName} ${service.customCategory} ${service.resolvedSubcategories().joinToString(" ")}",
+                    isBusiness = service.isCompanyListing()
+                )
             }
             Spacer(modifier = Modifier.width(Space.sm))
             Column(modifier = Modifier.weight(1f)) {

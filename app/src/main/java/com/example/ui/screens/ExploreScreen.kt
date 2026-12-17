@@ -212,7 +212,13 @@ fun ExploreScreen(
     }
     val activeFilters: List<ActiveFilter> = buildList {
         if (listingTypeFilter != ListingTypeFilter.ALL) {
-            add(ActiveFilter("type", if (listingTypeFilter == ListingTypeFilter.OFFER) "Предлагам услуга" else "Търся услуга") {
+            val typeLabel = when (listingTypeFilter) {
+                ListingTypeFilter.OFFER -> "Предлагам услуга"
+                ListingTypeFilter.REQUEST -> "Търся услуга"
+                ListingTypeFilter.COMPANY -> "Фирми"
+                ListingTypeFilter.ALL -> ""
+            }
+            add(ActiveFilter("type", typeLabel) {
                 onSelectListingTypeFilter(ListingTypeFilter.ALL)
             })
         }
@@ -353,6 +359,7 @@ fun ExploreScreen(
                     clearTag = "clear_search_btn"
                 )
             }
+            HairlineDivider()
 
             Box(modifier = Modifier.weight(1f)) {
                 LazyColumn(
@@ -916,8 +923,7 @@ private fun RemovableFilterChip(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 220.dp)
+                softWrap = false
             )
             Spacer(modifier = Modifier.width(4.dp))
             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(IconSize.sm))

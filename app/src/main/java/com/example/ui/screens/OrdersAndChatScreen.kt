@@ -103,6 +103,7 @@ import com.example.ui.components.UserAvatar
 import com.example.ui.components.formatClock
 import com.example.ui.components.flushStart
 import com.example.ui.components.formatDayHeader
+import com.example.ui.components.formatThreadPreview
 import com.example.ui.components.isSameDay
 import com.example.ui.components.pressScale
 import com.example.ui.theme.ControlHeight
@@ -385,7 +386,11 @@ private fun ThreadRow(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = (if (lastIsMine) "Вие: " else "") + thread.lastMessage,
+                    text = formatThreadPreview(
+                        lastMessage = thread.lastMessage,
+                        lastIsMine = lastIsMine,
+                        peerName = peerName
+                    ),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal
                     ),

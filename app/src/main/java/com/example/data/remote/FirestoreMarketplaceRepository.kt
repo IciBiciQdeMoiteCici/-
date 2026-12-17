@@ -626,7 +626,11 @@ class FirestoreMarketplaceRepository(
         premiumDesc: String,
         premiumPriceBgn: Int,
         premiumDays: Int,
-        listingStatus: ListingStatus = ListingStatus.ACTIVE
+        listingStatus: ListingStatus = ListingStatus.ACTIVE,
+        companyName: String = "",
+        companyAddress: String = "",
+        companyWebsite: String = "",
+        workingHours: String = ""
     ): Result<String> {
         var docPath = "services/${existingId ?: "new"}"
         return try {
@@ -635,6 +639,18 @@ class FirestoreMarketplaceRepository(
             val cleanDesc = description.trim().take(2000)
             require(cleanTitle.length >= 5) { "Заглавието трябва да съдържа поне 5 символа." }
             require(cleanDesc.length >= 10) { "Описанието трябва да съдържа поне 10 символа." }
+
+            val cleanCompanyName = if (listingType == ListingType.COMPANY) companyName.trim().take(80) else ""
+            val cleanCompanyAddress = if (listingType == ListingType.COMPANY) companyAddress.trim().take(160) else ""
+            val cleanCompanyWebsite = if (listingType == ListingType.COMPANY) normalizeWebsiteUrl(companyWebsite) else ""
+            val cleanWorkingHours = if (listingType == ListingType.COMPANY) workingHours.trim().take(120) else ""
+            if (listingType == ListingType.COMPANY) {
+                require(cleanCompanyName.length >= 2) { "Въведете името на фирмата (поне 2 символа)." }
+                require(cleanCompanyAddress.length >= 5) { "Въведете адрес на фирмата (поне 5 символа)." }
+                require(isValidWebsiteUrl(cleanCompanyWebsite)) {
+                    "Въведете валиден уебсайт (например https://firma.bg)."
+                }
+            }
 
             val cleanOwnerPhone = ownerPhone.trim().take(30)
             require(cleanOwnerPhone.count { it.isDigit() } >= 9) {
@@ -665,6 +681,10 @@ class FirestoreMarketplaceRepository(
             val cleanCities = ownerCities.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(20)
                 .ifEmpty { listOf(ownerCity.trim().take(80).ifEmpty { "София" }) }
             val cleanCity = formatOwnerCitySummary(cleanCities, fallback = ownerCity.trim().take(80).ifEmpty { "София" }).take(160)
+            val allowNegotiable = listingType == ListingType.COMPANY && basicPriceBgn <= 0
+            val savedBasicPrice = if (allowNegotiable) 0 else basicPriceBgn.coerceIn(1, 100000)
+            val savedStandardPrice = if (allowNegotiable) 0 else standardPriceBgn.coerceIn(1, 100000)
+            val savedPremiumPrice = if (allowNegotiable) 0 else premiumPriceBgn.coerceIn(1, 100000)
 
             val mutableFields = mapOf(
                 "ownerName" to cleanOwnerName,
@@ -672,6 +692,10 @@ class FirestoreMarketplaceRepository(
                 "ownerCity" to cleanCity,
                 "ownerCities" to cleanCities,
                 "ownerPhone" to cleanOwnerPhone,
+                "companyName" to cleanCompanyName,
+                "companyAddress" to cleanCompanyAddress,
+                "companyWebsite" to cleanCompanyWebsite,
+                "workingHours" to cleanWorkingHours,
                 "title" to cleanTitle,
                 "listingType" to listingType.name,
                 "category" to category.name,
@@ -684,15 +708,15 @@ class FirestoreMarketplaceRepository(
                 "galleryImages" to cleanImages,
                 "basicTitle" to basicTitle.trim().take(60).ifEmpty { "Базов" },
                 "basicDesc" to basicDesc.trim().take(300).ifEmpty { "Основен вариант" },
-                "basicPriceBgn" to basicPriceBgn.coerceIn(1, 100000),
+                "basicPriceBgn" to savedBasicPrice,
                 "basicDays" to basicDays.coerceIn(0, 365),
                 "standardTitle" to standardTitle.trim().take(60).ifEmpty { "Стандартен" },
                 "standardDesc" to standardDesc.trim().take(300).ifEmpty { "Стандартен вариант" },
-                "standardPriceBgn" to standardPriceBgn.coerceIn(1, 100000),
+                "standardPriceBgn" to savedStandardPrice,
                 "standardDays" to standardDays.coerceIn(0, 365),
                 "premiumTitle" to premiumTitle.trim().take(60).ifEmpty { "Разширен" },
                 "premiumDesc" to premiumDesc.trim().take(300).ifEmpty { "Пълен обхват на услугата" },
-                "premiumPriceBgn" to premiumPriceBgn.coerceIn(1, 100000),
+                "premiumPriceBgn" to savedPremiumPrice,
                 "premiumDays" to premiumDays.coerceIn(0, 365),
                 "active" to isActive,
                 "listingStatus" to resolvedStatus.name,

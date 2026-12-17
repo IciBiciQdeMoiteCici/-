@@ -48,7 +48,8 @@ class FirestoreCompatibilityTest {
     fun `listing fields are unchanged`() {
         assertEquals(
             setOf(
-                "id", "ownerId", "ownerName", "ownerTitle", "ownerCity", "ownerCities", "ownerPhone", "title",
+                "id", "ownerId", "ownerName", "ownerTitle", "ownerCity", "ownerCities", "ownerPhone",
+                "companyName", "companyAddress", "companyWebsite", "workingHours", "title",
                 "listingType", "category", "subcategory", "subcategories", "customCategory", "pricingType",
                 "description", "tags", "galleryImages", "basicTitle", "basicDesc", "basicPriceBgn", "basicDays",
                 "standardTitle", "standardDesc", "standardPriceBgn", "standardDays", "premiumTitle", "premiumDesc",

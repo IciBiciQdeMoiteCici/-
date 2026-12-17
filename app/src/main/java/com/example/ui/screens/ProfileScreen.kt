@@ -41,8 +41,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -84,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -146,6 +149,9 @@ import com.example.ui.components.TabHeader
 import com.example.ui.components.TagChip
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.formatEuro
+import com.example.ui.components.ReportBugFallbackDialog
+import com.example.ui.components.SUPPORT_EMAIL
+import com.example.ui.components.reportBugByEmail
 import com.example.ui.components.tagIf
 import com.example.ui.theme.IconSize
 import com.example.ui.theme.ControlHeight
@@ -1243,6 +1249,9 @@ private fun AccountCard(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var showBugFallback by remember { mutableStateOf(false) }
+
     AppCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(vertical = 16.dp)) {
             Text(
@@ -1266,6 +1275,21 @@ private fun AccountCard(
             Spacer(modifier = Modifier.height(4.dp))
             LegalLinkRows(links = legalLinks)
             LinkRow(
+                icon = Icons.Rounded.BugReport,
+                title = "Съобщи за грешка",
+                body = "Пишете ни на $SUPPORT_EMAIL",
+                onClick = { if (!reportBugByEmail(context)) showBugFallback = true },
+                tag = "profile_report_bug",
+                trailing = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "Отваря приложение за имейл",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+            LinkRow(
                 icon = Icons.Rounded.DeleteForever,
                 title = "Изтриване на акаунта",
                 body = "Какво се изтрива и какво остава",
@@ -1286,6 +1310,10 @@ private fun AccountCard(
                     .testTag("profile_signout_btn")
             )
         }
+    }
+
+    if (showBugFallback) {
+        ReportBugFallbackDialog(onDismiss = { showBugFallback = false })
     }
 }
 

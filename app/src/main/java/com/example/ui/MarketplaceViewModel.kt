@@ -93,7 +93,8 @@ enum class PricingTypeFilter(val label: String) {
 enum class ListingTypeFilter(val label: String) {
     ALL("Всички"),
     OFFER("Предлагам"),
-    REQUEST("Търся")
+    REQUEST("Търся"),
+    COMPANY("Фирми")
 }
 
 sealed interface UiState<out T> {
@@ -867,6 +868,10 @@ class MarketplaceViewModel(
         premiumPriceBgn: Int,
         premiumDays: Int,
         listingStatus: ListingStatus = ListingStatus.ACTIVE,
+        companyName: String = "",
+        companyAddress: String = "",
+        companyWebsite: String = "",
+        workingHours: String = "",
         onSaved: (String) -> Unit
     ) {
         viewModelScope.launch {
@@ -920,13 +925,18 @@ class MarketplaceViewModel(
                 premiumDesc = premiumDesc,
                 premiumPriceBgn = premiumPriceBgn,
                 premiumDays = premiumDays,
-                listingStatus = listingStatus
+                listingStatus = listingStatus,
+                companyName = companyName,
+                companyAddress = companyAddress,
+                companyWebsite = companyWebsite,
+                workingHours = workingHours
             )
             _isSaving.value = false
             res.onSuccess { savedId ->
                 _snackbarMessage.value = when {
                     existingId != null -> "Промените са запазени!"
                     listingType == ListingType.REQUEST -> "Заявката е публикувана онлайн!"
+                    listingType == ListingType.COMPANY -> "Фирмената обява е публикувана онлайн!"
                     else -> "Обявата е публикувана онлайн!"
                 }
                 onSaved(savedId)

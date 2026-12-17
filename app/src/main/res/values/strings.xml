@@ -15,4 +15,5 @@
     <string name="shortcut_messages_long">Отвори чатовете</string>
     <string name="shortcut_orders_short">Поръчки</string>
     <string name="shortcut_orders_long">Прегледай заявки и поръчки</string>
+    <string name="report_bug">Съобщи за грешка</string>
 </resources>

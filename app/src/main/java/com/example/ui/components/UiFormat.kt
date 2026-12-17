@@ -23,6 +23,13 @@ fun formatEuro(amount: Int): String {
 fun ServiceListing.isRequestListing(): Boolean =
     ListingType.fromKey(listingType) == ListingType.REQUEST
 
+fun ServiceListing.isCompanyListing(): Boolean =
+    ListingType.fromKey(listingType) == ListingType.COMPANY
+
+fun ServiceListing.displayAuthorName(): String =
+    companyName.trim().takeIf { isCompanyListing() && it.isNotBlank() }
+        ?: ownerName.ifBlank { "Потребител" }
+
 /** Short unit after a price: "/ час" for hourly listings, "общо" for a total price. */
 fun ServiceListing.priceUnitShort(): String = when (resolvedPricingType()) {
     PricingType.HOURLY -> "/ час"
@@ -123,3 +130,34 @@ fun formatDayHeader(date: Date, now: Date = Date()): String {
     val pattern = if (sameYear) "d MMMM" else "d MMMM yyyy"
     return SimpleDateFormat(pattern, BgLocale).format(date)
 }
+
+/**
+ * Formats a thread preview line cleanly, converting order completion system messages into
+ * natural single-flow text without leading checkmarks or duplicated prefixes.
+ */
+fun formatThreadPreview(lastMessage: String, lastIsMine: Boolean, peerName: String): String {
+    val clean = lastMessage.replace(Regex("\\s+"), " ").trim()
+    if (clean.isBlank()) return ""
+    val stripped = clean.removePrefix("✅").removePrefix("✓").trim()
+    val peer = peerName.trim()
+    return when {
+        stripped.endsWith("потвърди изпълнението на услугата") -> {
+            if (lastIsMine) {
+                "Потвърдихте изпълнението на услугата"
+            } else {
+                val actor = peer.ifBlank { stripped.removeSuffix("потвърди изпълнението на услугата").trim() }
+                if (actor.isNotBlank()) "$actor потвърди изпълнението на услугата" else "Изпълнението на услугата е потвърдено"
+            }
+        }
+        stripped.endsWith("отбеляза: Свърших услугата") -> {
+            if (lastIsMine) {
+                "Отбелязахте услугата като изпълнена"
+            } else {
+                val actor = peer.ifBlank { stripped.substringBefore(" отбеляза:").trim() }
+                if (actor.isNotBlank()) "$actor отбеляза услугата като изпълнена" else "Услугата е отбелязана като изпълнена"
+            }
+        }
+        else -> if (lastIsMine) "Вие: $clean" else clean
+    }
+}
+

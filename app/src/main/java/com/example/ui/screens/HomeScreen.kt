@@ -47,12 +47,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -102,18 +107,23 @@ import com.example.ui.components.ServiceRowCard
 import com.example.ui.components.SkeletonBlock
 import com.example.ui.components.StatusBarScrim
 import com.example.ui.components.StatusPill
+import androidx.compose.ui.graphics.Brush
+import com.example.ui.components.CraftStreetArt
 import com.example.ui.components.UserAvatar
-import com.example.ui.components.countLabel
 import com.example.ui.components.currentHourOfDay
 import com.example.ui.components.firstNameOf
 import com.example.ui.components.greetingFor
 import com.example.ui.components.isRequestListing
 import com.example.ui.components.pressScale
+import com.example.ui.components.ReportBugCard
+import com.example.ui.components.ReportBugFallbackDialog
+import com.example.ui.components.reportBugByEmail
 import com.example.ui.theme.ControlHeight
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.MediaRatio
 import com.example.ui.theme.Motion
 import com.example.ui.theme.Navy100
+import com.example.ui.theme.Navy700
 import com.example.ui.theme.Navy800
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Space
@@ -302,6 +312,11 @@ fun HomeScreen(
     onOpenDirectory: () -> Unit = {}
 ) {
     val reduced = LocalReducedMotion.current
+    val context = LocalContext.current
+    var showBugFallback by remember { mutableStateOf(false) }
+    val onReportBug: () -> Unit = {
+        if (!reportBugByEmail(context)) showBugFallback = true
+    }
     val firstName = firstNameOf(profile.displayName).ifBlank { "приятел" }
     val greeting = remember { greetingFor(currentHourOfDay()) }
     val allOrders = (ordersState as? UiState.Success)?.data.orEmpty()
@@ -423,6 +438,14 @@ fun HomeScreen(
                             )
                         }
                         businessesSection()
+                        item(key = "report_bug_empty") {
+                            ReportBugCard(
+                                onClick = onReportBug,
+                                modifier = Modifier
+                                    .padding(start = Space.screen, end = Space.screen, top = Space.lg)
+                                    .appear(this)
+                            )
+                        }
                     } else {
                         item(key = "categories") {
                             CategoriesSection(
@@ -590,11 +613,23 @@ fun HomeScreen(
                                     .appear(this)
                             )
                         }
+                        item(key = "report_bug") {
+                            ReportBugCard(
+                                onClick = onReportBug,
+                                modifier = Modifier
+                                    .padding(start = Space.screen, end = Space.screen, top = 12.dp)
+                                    .appear(this)
+                            )
+                        }
                     }
                 }
             }
         }
         StatusBarScrim(modifier = Modifier.align(Alignment.TopCenter))
+    }
+
+    if (showBugFallback) {
+        ReportBugFallbackDialog(onDismiss = { showBugFallback = false })
     }
 }
 
@@ -709,7 +744,7 @@ private fun HomeHeader(
     }
 }
 
-/** Refined navy brand banner with generous breathing room and a clean call to action. */
+/** Refined navy brand banner with layered gradient, CraftStreetArt illustration and clear call to action. */
 @Composable
 private fun PromoBanner(onExplore: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -717,40 +752,54 @@ private fun PromoBanner(onExplore: () -> Unit, modifier: Modifier = Modifier) {
         color = Navy800,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = "Майстор за всяка задача",
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Сравнете цени, срокове и отзиви на специалисти от цяла България.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Navy100
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            val interaction = remember { MutableInteractionSource() }
-            Surface(
-                onClick = onExplore,
-                shape = RoundedCornerShape(Radius.sm),
-                color = Color.White,
-                contentColor = Navy800,
-                interactionSource = interaction,
-                modifier = Modifier
-                    .heightIn(min = ControlHeight.medium)
-                    .pressScale(interaction)
-                    .testTag("hero_explore_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(colors = listOf(Navy800, Navy700)))
+                .padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Майстор за всяка задача",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Сравнете цени, срокове и отзиви на специалисти от цяла България.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Navy100
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                val interaction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = onExplore,
+                    shape = RoundedCornerShape(Radius.sm),
+                    color = Color.White,
+                    contentColor = Navy800,
+                    interactionSource = interaction,
+                    modifier = Modifier
+                        .heightIn(min = ControlHeight.medium)
+                        .pressScale(interaction)
+                        .testTag("hero_explore_button")
                 ) {
-                    Text("Разгледай услугите", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Разгледай услугите", style = MaterialTheme.typography.labelLarge)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
+            Spacer(modifier = Modifier.width(12.dp))
+            CraftStreetArt(
+                modifier = Modifier
+                    .width(116.dp)
+                    .height(96.dp)
+            )
         }
     }
 }
@@ -997,6 +1046,7 @@ private fun CategoryTile(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(Radius.md),
@@ -1004,7 +1054,7 @@ private fun CategoryTile(
         border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
         interactionSource = interaction,
         modifier = Modifier
-            .width(188.dp)
+            .width(214.dp * scale)
             .pressScale(interaction, 0.96f)
             .testTag("home_category_${category.name}")
             .semantics(mergeDescendants = true) {
@@ -1024,7 +1074,6 @@ private fun CategoryTile(
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1104,7 +1153,12 @@ private fun ProviderCard(
             Row(verticalAlignment = Alignment.Top) {
                 UserAvatar(name = provider.name, size = 52.dp)
                 Spacer(modifier = Modifier.weight(1f))
-                CategoryEmblem(category = provider.topCategory, modifier = Modifier.size(32.dp))
+                CategoryEmblem(
+                    category = provider.topCategory,
+                    modifier = Modifier.size(34.dp),
+                    seedKey = provider.ownerId,
+                    textHint = provider.title
+                )
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
@@ -1138,19 +1192,11 @@ private fun ProviderCard(
                     text = provider.city,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = countLabel(provider.listingCount, "обява", "обяви"),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary
-            )
         }
     }
 }

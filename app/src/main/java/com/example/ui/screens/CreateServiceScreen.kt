@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonSearch
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +97,8 @@ import com.example.data.remote.ServiceCatalog
 import com.example.data.remote.ServiceCategory
 import com.example.data.remote.ServiceListing
 import com.example.data.remote.formatDaysFull
+import com.example.data.remote.isValidWebsiteUrl
+import com.example.data.remote.normalizeWebsiteUrl
 import com.example.data.remote.resolvedCities
 import com.example.data.remote.resolvedListingStatus
 import com.example.data.remote.resolvedPricingType
@@ -138,7 +142,8 @@ private enum class PublishStep { TYPE, CATEGORY, SUBCATEGORY, DETAILS, PHOTOS, L
 
 /** The field a validation message belongs to, so that field can show the error too. */
 private enum class FormField {
-    CUSTOM_CATEGORY, SUBCATEGORIES, TITLE, DESCRIPTION, CITIES, PHONE,
+    CUSTOM_CATEGORY, SUBCATEGORIES, COMPANY_NAME, TITLE, DESCRIPTION,
+    CITIES, COMPANY_ADDRESS, COMPANY_WEBSITE, PHONE,
     PRICE, DAYS, STANDARD_PRICE, STANDARD_DAYS, PREMIUM_PRICE, PREMIUM_DAYS
 }
 
@@ -146,11 +151,15 @@ private class FormIssue(val field: FormField, val message: String)
 
 /**
  * Everything the publish form holds. The fields, defaults and limits are the ones the single-page
- * form had; only the packages fields are new, and they are sent only for offers that turn packages on.
+ * form had; only the packages and company fields are new, sent for offers or company listings.
  */
 @Stable
 private class PublishFormState(initialCities: List<String>, initialPhone: String) {
     var listingType by mutableStateOf(ListingType.OFFER)
+    var companyName by mutableStateOf("")
+    var companyAddress by mutableStateOf("")
+    var companyWebsite by mutableStateOf("")
+    var workingHours by mutableStateOf("")
     var title by mutableStateOf("")
     var category by mutableStateOf(ServiceCategory.CONSTRUCTION)
     var selectedSubcategories by mutableStateOf<List<String>>(emptyList())
@@ -163,6 +172,7 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
     var description by mutableStateOf("")
     var tagsInput by mutableStateOf("")
     var galleryImages by mutableStateOf<List<String>>(emptyList())
+    var priceNegotiable by mutableStateOf(false)
     var basicPrice by mutableStateOf("50")
     var basicDays by mutableStateOf("")
 
@@ -179,8 +189,13 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
     var premiumDays by mutableStateOf("")
 
     val isRequest: Boolean get() = listingType == ListingType.REQUEST
-    val usePackages: Boolean get() = !isRequest && packagesEnabled
+    val isCompany: Boolean get() = listingType == ListingType.COMPANY
+    val usePackages: Boolean get() = !isRequest && !(isCompany && priceNegotiable) && packagesEnabled
 
+    fun cleanCompanyName() = companyName.trim()
+    fun cleanCompanyAddress() = companyAddress.trim()
+    fun cleanCompanyWebsite() = normalizeWebsiteUrl(companyWebsite)
+    fun cleanWorkingHours() = workingHours.trim()
     fun cleanTitle() = title.trim()
     fun cleanDescription() = description.trim()
     fun cleanCustomCategory() = if (category == ServiceCategory.OTHER) customCategory.trim() else ""
@@ -190,6 +205,10 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
 
     fun loadFrom(service: ServiceListing, defaultPhone: String) {
         listingType = ListingType.fromKey(service.listingType)
+        companyName = service.companyName
+        companyAddress = service.companyAddress
+        companyWebsite = service.companyWebsite
+        workingHours = service.workingHours
         title = service.title
         category = ServiceCategory.fromKey(service.category)
         selectedSubcategories = service.resolvedSubcategories()
@@ -204,9 +223,10 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
         description = service.description
         tagsInput = service.tags.joinToString(", ")
         galleryImages = service.galleryImages
-        basicPrice = service.basicPriceBgn.toString()
+        priceNegotiable = listingType == ListingType.COMPANY && service.basicPriceBgn <= 0
+        basicPrice = if (priceNegotiable) "" else service.basicPriceBgn.toString()
         basicDays = if (service.basicDays > 0) service.basicDays.toString() else ""
-        if (service.hasDistinctPackages()) {
+        if (!priceNegotiable && service.hasDistinctPackages()) {
             packagesEnabled = true
             basicTitle = service.basicTitle
             basicDesc = service.basicDesc
@@ -239,14 +259,19 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
         }
     }
 
-    /** Same reset the single-page form did after a successful publish, plus the packages fields. */
+    /** Same reset the single-page form did after a successful publish, plus the packages and company fields. */
     fun resetAfterPublish() {
+        companyName = ""
+        companyAddress = ""
+        companyWebsite = ""
+        workingHours = ""
         title = ""
         description = ""
         tagsInput = ""
         customCategory = ""
         selectedSubcategories = emptyList()
         galleryImages = emptyList()
+        priceNegotiable = false
         basicPrice = "50"
         basicDays = ""
         packagesEnabled = false
@@ -275,6 +300,8 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
             else -> null
         }
         PublishStep.DETAILS -> when {
+            isCompany && cleanCompanyName().length < 2 ->
+                FormIssue(FormField.COMPANY_NAME, "Въведете името на фирмата (поне 2 символа).")
             cleanTitle().length < 5 -> FormIssue(FormField.TITLE, "Заглавието трябва да е поне 5 символа.")
             cleanDescription().length < 10 -> FormIssue(FormField.DESCRIPTION, "Описанието трябва да е поне 10 символа.")
             else -> null
@@ -284,6 +311,10 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
                 FormIssue(FormField.CITIES, "Изберете поне едно населено място или опцията Цяла България.")
             effectiveCities().size > ServiceCatalog.MAX_LISTING_PLACES ->
                 FormIssue(FormField.CITIES, ServiceCatalog.TOO_MANY_PLACES_MESSAGE)
+            isCompany && cleanCompanyAddress().length < 5 ->
+                FormIssue(FormField.COMPANY_ADDRESS, "Въведете адрес на фирмата (поне 5 символа).")
+            isCompany && !isValidWebsiteUrl(cleanCompanyWebsite()) ->
+                FormIssue(FormField.COMPANY_WEBSITE, "Въведете валиден уебсайт (например https://firma.bg).")
             contactPhone.trim().count { it.isDigit() } < 9 ->
                 FormIssue(FormField.PHONE, "Въведете валиден телефонен номер за връзка (поне 9 цифри).")
             else -> null
@@ -295,8 +326,14 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
     fun errorFor(step: PublishStep): String? = issueFor(step)?.message
 
     private fun pricingIssue(): FormIssue? {
-        val bPrice = basicPrice.toIntOrNull() ?: 0
         val bDays = basicDays.trim().toIntOrNull() ?: 0
+        if (isCompany && priceNegotiable) {
+            if (basicDays.isNotBlank() && bDays !in 0..365) {
+                return FormIssue(FormField.DAYS, "Срокът може да е между 1 и 365 дни или празно поле за по договорка.")
+            }
+            return null
+        }
+        val bPrice = basicPrice.toIntOrNull() ?: 0
         if (bPrice !in 1..100000) {
             return FormIssue(
                 FormField.PRICE,
@@ -337,7 +374,7 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
     fun previewListing(isEditing: Boolean, ownerName: String): ServiceListing {
         val cities = effectiveCities()
         val tiers = usePackages && packagesDiffer()
-        val bPrice = basicPrice.toIntOrNull() ?: 0
+        val bPrice = if (isCompany && priceNegotiable) 0 else (basicPrice.toIntOrNull() ?: 0)
         val bDays = basicDays.trim().toIntOrNull() ?: 0
         return ServiceListing(
             id = "preview",
@@ -345,6 +382,10 @@ private class PublishFormState(initialCities: List<String>, initialPhone: String
             ownerCity = cities.firstOrNull().orEmpty(),
             ownerCities = cities,
             ownerPhone = contactPhone.trim(),
+            companyName = if (isCompany) cleanCompanyName() else "",
+            companyAddress = if (isCompany) cleanCompanyAddress() else "",
+            companyWebsite = if (isCompany) cleanCompanyWebsite() else "",
+            workingHours = if (isCompany) cleanWorkingHours() else "",
             title = cleanTitle(),
             listingType = listingType.name,
             category = category.name,
@@ -402,6 +443,10 @@ fun CreateServiceScreen(
         premiumPriceBgn: Int,
         premiumDays: Int,
         listingStatus: ListingStatus,
+        companyName: String,
+        companyAddress: String,
+        companyWebsite: String,
+        workingHours: String,
         onSavedReset: () -> Unit
     ) -> Unit,
     onBack: (() -> Unit)? = null,
@@ -472,7 +517,7 @@ fun CreateServiceScreen(
             issue = form.issueFor(failing)
             return@submit
         }
-        val bPrice = form.basicPrice.toIntOrNull() ?: 0
+        val bPrice = if (form.isCompany && form.priceNegotiable) 0 else (form.basicPrice.toIntOrNull() ?: 0)
         val bDays = form.basicDays.trim().toIntOrNull() ?: 0
         val onReset: () -> Unit = {
             if (editingService == null) {
@@ -482,6 +527,10 @@ fun CreateServiceScreen(
             }
         }
         val status = if (editingService != null) form.listingStatus else ListingStatus.ACTIVE
+        val savedCompanyName = if (form.isCompany) form.cleanCompanyName() else ""
+        val savedCompanyAddress = if (form.isCompany) form.cleanCompanyAddress() else ""
+        val savedCompanyWebsite = if (form.isCompany) form.cleanCompanyWebsite() else ""
+        val savedWorkingHours = if (form.isCompany) form.cleanWorkingHours() else ""
         if (form.usePackages && form.packagesDiffer()) {
             onSave(
                 editingService?.id,
@@ -509,11 +558,23 @@ fun CreateServiceScreen(
                 form.premiumPrice.toIntOrNull() ?: 0,
                 form.premiumDays.trim().toIntOrNull() ?: 0,
                 status,
+                savedCompanyName,
+                savedCompanyAddress,
+                savedCompanyWebsite,
+                savedWorkingHours,
                 onReset
             )
         } else {
-            val label = if (form.isRequest) "Ориентировъчен бюджет" else form.pricingType.displayName
-            val summary = if (form.isRequest) "Бюджет и желан срок по заявката" else "Цена и срок за изпълнение"
+            val label = when {
+                form.isRequest -> "Ориентировъчен бюджет"
+                form.isCompany && form.priceNegotiable -> "По договаряне"
+                else -> form.pricingType.displayName
+            }
+            val summary = when {
+                form.isRequest -> "Бюджет и желан срок по заявката"
+                form.isCompany && form.priceNegotiable -> "Цена и срок по индивидуална оферта"
+                else -> "Цена и срок за изпълнение"
+            }
             onSave(
                 editingService?.id,
                 form.effectiveCities(),
@@ -540,6 +601,10 @@ fun CreateServiceScreen(
                 bPrice,
                 bDays,
                 status,
+                savedCompanyName,
+                savedCompanyAddress,
+                savedCompanyWebsite,
+                savedWorkingHours,
                 onReset
             )
         }
@@ -565,8 +630,8 @@ fun CreateServiceScreen(
             title = if (isEditing) "Редакция на обява" else "Нова обява",
             stepIndex = stepIndex,
             total = steps.size,
-            headline = stepHeadline(step, form.isRequest, isEditing),
-            hint = stepHint(step, form.isRequest, isEditing, form.category),
+            headline = stepHeadline(step, form.listingType, isEditing),
+            hint = stepHint(step, form.listingType, isEditing, form.category),
             onBack = onBack,
             backTag = "create_back_btn"
         )
@@ -615,10 +680,10 @@ fun CreateServiceScreen(
                             images = form.galleryImages,
                             onImagesChanged = { form.galleryImages = it },
                             title = "Снимки",
-                            subtitle = if (form.isRequest) {
-                                "До 4 примерни снимки по желание"
-                            } else {
-                                "До 4 снимки от ваши завършени проекти"
+                            subtitle = when {
+                                form.isRequest -> "До 4 примерни снимки по желание"
+                                form.isCompany -> "До 4 снимки на обекта, офиса, екипа или проекти"
+                                else -> "До 4 снимки от ваши завършени проекти"
                             },
                             coverLabel = "Корица"
                         )
@@ -659,6 +724,7 @@ fun CreateServiceScreen(
                     text = when {
                         isEditing -> "Запази промените"
                         form.isRequest -> "Публикувай заявка"
+                        form.isCompany -> "Публикувай фирма"
                         else -> "Публикувай услуга"
                     },
                     onClick = submit,
@@ -727,43 +793,64 @@ fun CreateServiceScreen(
 // Step copy
 // ---------------------------------------------------------------------------------------------
 
-private fun stepHeadline(step: PublishStep, isRequest: Boolean, isEditing: Boolean): String = when (step) {
+private fun stepHeadline(step: PublishStep, listingType: ListingType, isEditing: Boolean): String = when (step) {
     PublishStep.TYPE -> "Какво публикувате?"
-    PublishStep.CATEGORY -> if (isRequest) "Каква услуга търсите?" else "Какво предлагате?"
-    PublishStep.SUBCATEGORY -> if (isRequest) "Какво точно трябва да се свърши?" else "Какво точно предлагате?"
-    PublishStep.DETAILS -> "Заглавие и описание"
+    PublishStep.CATEGORY -> when (listingType) {
+        ListingType.REQUEST -> "Каква услуга търсите?"
+        ListingType.COMPANY -> "Сфера на дейност"
+        ListingType.OFFER -> "Какво предлагате?"
+    }
+    PublishStep.SUBCATEGORY -> when (listingType) {
+        ListingType.REQUEST -> "Какво точно трябва да се свърши?"
+        ListingType.COMPANY -> "Какви услуги предлага фирмата?"
+        ListingType.OFFER -> "Какво точно предлагате?"
+    }
+    PublishStep.DETAILS -> if (listingType == ListingType.COMPANY) "Фирма и описание" else "Заглавие и описание"
     PublishStep.PHOTOS -> "Снимки"
-    PublishStep.LOCATION -> "Локация и контакт"
-    PublishStep.PRICING -> if (isRequest) "Бюджет и срок" else "Цена и срок"
+    PublishStep.LOCATION -> if (listingType == ListingType.COMPANY) "Адрес, райони и контакт" else "Локация и контакт"
+    PublishStep.PRICING -> if (listingType == ListingType.REQUEST) "Бюджет и срок" else "Цена и срок"
     PublishStep.EXTRAS -> if (isEditing) "Ключови думи и статус" else "Ключови думи"
     PublishStep.REVIEW -> "Преглед"
 }
 
-private fun stepHint(step: PublishStep, isRequest: Boolean, isEditing: Boolean, category: ServiceCategory): String = when (step) {
-    PublishStep.TYPE -> "Изберете дали предлагате услуга, или търсите изпълнител."
-    PublishStep.CATEGORY -> "Изберете областта, в която е услугата."
-    PublishStep.SUBCATEGORY -> if (isRequest) {
-        "Изберете една или няколко задачи от „${category.shortName}“."
+private fun stepHint(
+    step: PublishStep,
+    listingType: ListingType,
+    isEditing: Boolean,
+    category: ServiceCategory
+): String = when (step) {
+    PublishStep.TYPE -> "Изберете дали предлагате услуга, търсите изпълнител, или представяте фирма."
+    PublishStep.CATEGORY -> if (listingType == ListingType.COMPANY) {
+        "Изберете основната област, в която работи фирмата."
     } else {
-        "Изберете една или няколко услуги от „${category.shortName}“, които извършвате."
+        "Изберете областта, в която е услугата."
     }
-    PublishStep.DETAILS -> "Ясното заглавие и подробното описание печелят доверие."
-    PublishStep.PHOTOS -> if (isRequest) {
-        "Снимките помагат на изпълнителите да преценят задачата."
+    PublishStep.SUBCATEGORY -> when (listingType) {
+        ListingType.REQUEST -> "Изберете една или няколко задачи от „${category.shortName}“."
+        ListingType.COMPANY -> "Изберете една или няколко дейности от „${category.shortName}“, които фирмата извършва."
+        ListingType.OFFER -> "Изберете една или няколко услуги от „${category.shortName}“, които извършвате."
+    }
+    PublishStep.DETAILS -> if (listingType == ListingType.COMPANY) {
+        "Посочете името на фирмата, ясно заглавие и кратко представяне."
     } else {
-        "Покажете реални снимки от ваша работа. Първата става корица."
+        "Ясното заглавие и подробното описание печелят доверие."
     }
-    PublishStep.LOCATION -> if (isRequest) {
-        "Къде е задачата и на кой телефон да ви търсят."
-    } else {
-        "Къде работите и на кой телефон да ви търсят."
+    PublishStep.PHOTOS -> when (listingType) {
+        ListingType.REQUEST -> "Снимките помагат на изпълнителите да преценят задачата."
+        ListingType.COMPANY -> "Покажете реални снимки на обекта, офиса, екипа или обекти."
+        ListingType.OFFER -> "Покажете реални снимки от ваша работа. Първата става корица."
     }
-    PublishStep.PRICING -> if (isRequest) {
-        "Посочете ориентировъчен бюджет и желан срок."
-    } else {
-        "Изберете как таксувате и посочете цена и срок."
+    PublishStep.LOCATION -> when (listingType) {
+        ListingType.REQUEST -> "Къде е задачата и на кой телефон да ви търсят."
+        ListingType.COMPANY -> "Въведете адреса на фирмата, сайта, работното време и телефон за връзка."
+        ListingType.OFFER -> "Къде работите и на кой телефон да ви търсят."
     }
-    PublishStep.EXTRAS -> if (isRequest) {
+    PublishStep.PRICING -> when (listingType) {
+        ListingType.REQUEST -> "Посочете ориентировъчен бюджет и желан срок."
+        ListingType.COMPANY -> "Посочете ориентировъчна цена или изберете цена по договаряне."
+        ListingType.OFFER -> "Изберете как таксувате и посочете цена и срок."
+    }
+    PublishStep.EXTRAS -> if (listingType == ListingType.REQUEST) {
         "Думи, по които изпълнителите да откриват заявката."
     } else {
         "Думи, по които клиентите да откриват обявата."
@@ -807,6 +894,16 @@ private fun TypeStep(
             selected = selected == ListingType.REQUEST,
             onClick = { onSelect(ListingType.REQUEST) },
             modifier = Modifier.testTag("create_type_request")
+        )
+        ChoiceCard(
+            title = "За фирма",
+            body = "Представете фирмата си с име, снимки, адрес, уебсайт, работно време и услуги.",
+            icon = Icons.Rounded.Storefront,
+            accent = MaterialTheme.extended.highlight,
+            container = MaterialTheme.extended.highlightContainer,
+            selected = selected == ListingType.COMPANY,
+            onClick = { onSelect(ListingType.COMPANY) },
+            modifier = Modifier.testTag("create_type_company")
         )
     }
 }
@@ -1093,18 +1190,52 @@ private fun DetailsStep(
     errorField: FormField?,
     onChanged: () -> Unit
 ) {
+    if (form.isCompany) {
+        OutlinedTextField(
+            value = form.companyName,
+            onValueChange = {
+                if (it.length <= 80) form.companyName = it
+                onChanged()
+            },
+            label = { Text("Име на фирмата") },
+            isError = errorField == FormField.COMPANY_NAME,
+            placeholder = { Text("Например: Строй Ремонт БГ ЕООД") },
+            leadingIcon = { Icon(Icons.Rounded.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            supportingText = { CounterText(form.companyName.length, 80, minimum = 2) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Next
+            ),
+            shape = RoundedCornerShape(Radius.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("create_company_name_input")
+        )
+    }
     OutlinedTextField(
         value = form.title,
         onValueChange = {
             if (it.length <= 120) form.title = it
             onChanged()
         },
-        label = { Text(if (form.isRequest) "Каква услуга търсите?" else "Заглавие на услугата") },
+        label = {
+            Text(
+                when {
+                    form.isRequest -> "Каква услуга търсите?"
+                    form.isCompany -> "Заглавие на дейността / обявата"
+                    else -> "Заглавие на услугата"
+                }
+            )
+        },
         isError = errorField == FormField.TITLE,
         placeholder = {
             Text(
-                if (form.isRequest) "Например: Търся майстор за плочки в баня"
-                else "Например: Монтаж на гипсокартон и шпакловка"
+                when {
+                    form.isRequest -> "Например: Търся майстор за плочки в баня"
+                    form.isCompany -> "Например: Цялостни ремонти и строителство до ключ"
+                    else -> "Например: Монтаж на гипсокартон и шпакловка"
+                }
             )
         },
         supportingText = { CounterText(form.title.length, 120, minimum = 5) },
@@ -1124,12 +1255,23 @@ private fun DetailsStep(
             if (it.length <= 2000) form.description = it
             onChanged()
         },
-        label = { Text(if (form.isRequest) "Подробно описание на задачата" else "Подробно описание на услугата") },
+        label = {
+            Text(
+                when {
+                    form.isRequest -> "Подробно описание на задачата"
+                    form.isCompany -> "Описание на фирмата и услугите"
+                    else -> "Подробно описание на услугата"
+                }
+            )
+        },
         isError = errorField == FormField.DESCRIPTION,
         placeholder = {
             Text(
-                if (form.isRequest) "Опишете обема на работата, адреса и важните изисквания…"
-                else "Опишете какво включва услугата, материалите и начина на работа…"
+                when {
+                    form.isRequest -> "Опишете обема на работата, адреса и важните изисквания…"
+                    form.isCompany -> "Представете дейността на фирмата, опита, екипа и предлаганите услуги…"
+                    else -> "Опишете какво включва услугата, материалите и начина на работа…"
+                }
             )
         },
         supportingText = { CounterText(form.description.length, 2000, minimum = 10) },
@@ -1142,10 +1284,10 @@ private fun DetailsStep(
             .testTag("create_desc_input")
     )
     InlineMessage(
-        text = if (form.isRequest) {
-            "Посочете район, срок и важните изисквания. Така ще получите по-точни оферти."
-        } else {
-            "Споменете опит, гаранция и какво е включено в цената."
+        text = when {
+            form.isRequest -> "Посочете район, срок и важните изисквания. Така ще получите по-точни оферти."
+            form.isCompany -> "Добавете кратко представяне на фирмата, опит и гаранции за клиентите."
+            else -> "Споменете опит, гаранция и какво е включено в цената."
         },
         tone = PillTone.Neutral,
         icon = Icons.Rounded.Info
@@ -1300,6 +1442,68 @@ private fun LocationStep(
         }
     }
 
+    if (form.isCompany) {
+        Spacer(modifier = Modifier.height(4.dp))
+        StepSectionLabel("Адрес, сайт и работно време")
+        OutlinedTextField(
+            value = form.companyAddress,
+            onValueChange = {
+                if (it.length <= 160) form.companyAddress = it
+                onChanged()
+            },
+            label = { Text("Адрес на фирмата (задължително)") },
+            isError = errorField == FormField.COMPANY_ADDRESS,
+            placeholder = { Text("Например: ул. Витоша 45, София") },
+            leadingIcon = { Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            supportingText = { CounterText(form.companyAddress.length, 160, minimum = 5) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Next
+            ),
+            shape = RoundedCornerShape(Radius.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("create_company_address_input")
+        )
+        OutlinedTextField(
+            value = form.companyWebsite,
+            onValueChange = {
+                if (it.length <= 200) form.companyWebsite = it
+                onChanged()
+            },
+            label = { Text("Уебсайт (по желание)") },
+            isError = errorField == FormField.COMPANY_WEBSITE,
+            placeholder = { Text("Например: https://firma.bg") },
+            leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            singleLine = true,
+            shape = RoundedCornerShape(Radius.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("create_company_website_input")
+        )
+        OutlinedTextField(
+            value = form.workingHours,
+            onValueChange = {
+                if (it.length <= 120) form.workingHours = it
+                onChanged()
+            },
+            label = { Text("Работно време (по желание)") },
+            placeholder = { Text("Например: Пон – Пет, 08:30 – 18:00") },
+            leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Next
+            ),
+            singleLine = true,
+            shape = RoundedCornerShape(Radius.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("create_company_hours_input")
+        )
+    }
+
     Spacer(modifier = Modifier.height(4.dp))
     StepSectionLabel("Телефон за връзка")
     OutlinedTextField(
@@ -1330,14 +1534,27 @@ private fun PricingStep(
     errorField: FormField?,
     onChanged: () -> Unit
 ) {
-    StepSectionLabel("Начин на ценообразуване")
-    PricingTypeSelector(
-        selected = form.pricingType,
-        onSelect = {
-            form.pricingType = it
-            onChanged()
-        }
-    )
+    if (form.isCompany) {
+        NegotiablePriceToggleCard(
+            enabled = form.priceNegotiable,
+            onToggle = {
+                form.priceNegotiable = it
+                if (!it && form.basicPrice.isBlank()) form.basicPrice = "50"
+                onChanged()
+            }
+        )
+    }
+
+    if (!(form.isCompany && form.priceNegotiable)) {
+        StepSectionLabel("Начин на ценообразуване")
+        PricingTypeSelector(
+            selected = form.pricingType,
+            onSelect = {
+                form.pricingType = it
+                onChanged()
+            }
+        )
+    }
 
     AnimatedVisibility(
         visible = !form.usePackages,
@@ -1345,31 +1562,33 @@ private fun PricingStep(
         exit = fadeOut(tween(Motion.FAST)) + shrinkVertically(tween(Motion.STANDARD))
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            OutlinedTextField(
-                value = form.basicPrice,
-                onValueChange = {
-                    form.basicPrice = it.filter(Char::isDigit).take(6)
-                    onChanged()
-                },
-                label = {
-                    Text(
-                        when {
-                            form.isRequest && form.pricingType == PricingType.HOURLY -> "Бюджет в евро на час"
-                            form.isRequest -> "Общ бюджет в евро"
-                            form.pricingType == PricingType.HOURLY -> "Цена в евро на час"
-                            else -> "Обща цена в евро"
-                        }
-                    )
-                },
-                suffix = { Text(if (form.pricingType == PricingType.HOURLY) "€ / час" else "€") },
-                isError = errorField == FormField.PRICE,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                singleLine = true,
-                shape = RoundedCornerShape(Radius.sm),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("basic_price_input")
-            )
+            if (!(form.isCompany && form.priceNegotiable)) {
+                OutlinedTextField(
+                    value = form.basicPrice,
+                    onValueChange = {
+                        form.basicPrice = it.filter(Char::isDigit).take(6)
+                        onChanged()
+                    },
+                    label = {
+                        Text(
+                            when {
+                                form.isRequest && form.pricingType == PricingType.HOURLY -> "Бюджет в евро на час"
+                                form.isRequest -> "Общ бюджет в евро"
+                                form.pricingType == PricingType.HOURLY -> "Цена в евро на час"
+                                else -> "Обща цена в евро"
+                            }
+                        )
+                    },
+                    suffix = { Text(if (form.pricingType == PricingType.HOURLY) "€ / час" else "€") },
+                    isError = errorField == FormField.PRICE,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    singleLine = true,
+                    shape = RoundedCornerShape(Radius.sm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("basic_price_input")
+                )
+            }
             DaysField(
                 value = form.basicDays,
                 onValueChange = {
@@ -1391,7 +1610,7 @@ private fun PricingStep(
         }
     }
 
-    if (!form.isRequest) {
+    if (!form.isRequest && !(form.isCompany && form.priceNegotiable)) {
         PackagesToggleCard(
             enabled = form.packagesEnabled,
             onToggle = {
@@ -1616,14 +1835,21 @@ private fun QuickDaysRow(current: String, onPick: (String) -> Unit) {
 
 @Composable
 private fun PriceSummaryCard(form: PublishFormState) {
-    val price = form.basicPrice.trim().toIntOrNull() ?: 0
+    val negotiable = form.isCompany && form.priceNegotiable
+    val price = if (negotiable) 0 else (form.basicPrice.trim().toIntOrNull() ?: 0)
     val days = form.basicDays.trim().toIntOrNull() ?: 0
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (price > 0) {
+            if (negotiable) {
+                InfoRow(
+                    icon = Icons.Rounded.Payments,
+                    label = "Обявена цена",
+                    value = "По договаряне според обекта и офертата"
+                )
+            } else if (price > 0) {
                 InfoRow(
                     icon = Icons.Rounded.Payments,
                     label = if (form.isRequest) "Обявен бюджет" else "Обявена цена",
@@ -1641,6 +1867,51 @@ private fun PriceSummaryCard(form: PublishFormState) {
                 iconTint = if (days > 0) MaterialTheme.colorScheme.primary else MaterialTheme.extended.success,
                 iconBackground = if (days > 0) MaterialTheme.extended.offerContainer else MaterialTheme.extended.successContainer
             )
+        }
+    }
+}
+
+@Composable
+private fun NegotiablePriceToggleCard(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(Radius.md),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.extended.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.md))
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = onToggle)
+            .testTag("create_price_negotiable_switch")
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.extended.offerContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Payments,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Цена по договаряне", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Подходящо за фирми с индивидуални оферти след оглед или запитване.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(checked = enabled, onCheckedChange = null)
         }
     }
 }
@@ -1862,7 +2133,7 @@ private fun ReviewStep(
     }
 
     StepSectionLabel("Данни за обявата")
-    val bPrice = form.basicPrice.toIntOrNull() ?: 0
+    val bPrice = if (form.isCompany && form.priceNegotiable) 0 else (form.basicPrice.toIntOrNull() ?: 0)
     val bDays = form.basicDays.trim().toIntOrNull() ?: 0
     val unit = if (form.pricingType == PricingType.HOURLY) "/\u00A0час" else "общо"
     fun daysText(days: Int) = if (days > 0) formatDaysFull(days) else "По договорка"
@@ -1873,11 +2144,11 @@ private fun ReviewStep(
     }.joinToString(", ")
     val citiesText = if (form.isNationwide) NATIONWIDE_LABEL else form.selectedCities.joinToString(", ")
     val tiers = form.usePackages && form.packagesDiffer()
-    val priceText = if (tiers) {
-        "Базов ${formatEuro(bPrice)} · Стандартен ${formatEuro(form.standardPrice.toIntOrNull() ?: 0)} · " +
+    val priceText = when {
+        form.isCompany && form.priceNegotiable -> "По договаряне"
+        tiers -> "Базов ${formatEuro(bPrice)} · Стандартен ${formatEuro(form.standardPrice.toIntOrNull() ?: 0)} · " +
             "Премиум ${formatEuro(form.premiumPrice.toIntOrNull() ?: 0)} ($unit)"
-    } else {
-        "${formatEuro(bPrice)}\u00A0$unit"
+        else -> "${formatEuro(bPrice)}\u00A0$unit"
     }
     val daysValue = if (tiers) {
         "${daysText(bDays)} · ${daysText(form.standardDays.trim().toIntOrNull() ?: 0)} · " +
@@ -1887,11 +2158,15 @@ private fun ReviewStep(
     }
 
     AppCard(modifier = Modifier.fillMaxWidth()) {
-        ReviewRow("Тип", if (form.isRequest) "Търся услуга" else "Предлагам услуга", PublishStep.TYPE, onEditStep)
+        ReviewRow("Тип", form.listingType.sectionTitle, PublishStep.TYPE, onEditStep)
         HairlineDivider()
         ReviewRow("Категория", categoryText, PublishStep.CATEGORY, onEditStep)
         HairlineDivider()
         ReviewRow(if (form.isRequest) "Задачи" else "Услуги", servicesText, PublishStep.SUBCATEGORY, onEditStep, maxLines = 4)
+        if (form.isCompany) {
+            HairlineDivider()
+            ReviewRow("Фирма", form.cleanCompanyName(), PublishStep.DETAILS, onEditStep)
+        }
         HairlineDivider()
         ReviewRow("Заглавие", form.cleanTitle(), PublishStep.DETAILS, onEditStep)
         HairlineDivider()
@@ -1905,6 +2180,21 @@ private fun ReviewStep(
         )
         HairlineDivider()
         ReviewRow("Локация", citiesText, PublishStep.LOCATION, onEditStep, maxLines = 3)
+        if (form.isCompany) {
+            HairlineDivider()
+            ReviewRow("Адрес", form.cleanCompanyAddress(), PublishStep.LOCATION, onEditStep, maxLines = 3)
+            HairlineDivider()
+            ReviewRow(
+                "Уебсайт",
+                form.cleanCompanyWebsite().ifBlank { "Няма" },
+                PublishStep.LOCATION,
+                onEditStep
+            )
+            if (form.cleanWorkingHours().isNotBlank()) {
+                HairlineDivider()
+                ReviewRow("Работно време", form.cleanWorkingHours(), PublishStep.LOCATION, onEditStep)
+            }
+        }
         HairlineDivider()
         ReviewRow("Телефон", form.contactPhone.trim(), PublishStep.LOCATION, onEditStep)
         HairlineDivider()

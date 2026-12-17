@@ -55,11 +55,20 @@ fun PhotoGalleryHeader(
     images: List<String>,
     category: ServiceCategory,
     onOpen: (index: Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    seedKey: String = "",
+    textHint: String = "",
+    isBusiness: Boolean = false
 ) {
     val photos = images.filter { it.isNotBlank() }
     if (photos.isEmpty()) {
-        CategoryCover(category = category, modifier = modifier)
+        CategoryCover(
+            category = category,
+            modifier = modifier,
+            seedKey = seedKey,
+            textHint = textHint,
+            isBusiness = isBusiness
+        )
         return
     }
     val pagerState = rememberPagerState(pageCount = { photos.size })

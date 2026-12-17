@@ -858,5 +858,61 @@ test("Services: multi-select subcategories array and listingStatus lifecycle tra
   );
 });
 
+test("Services: COMPANY listingType accepts company metadata and negotiable 0 pricing, enforces rules", async () => {
+  await seedUser(ALICE_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  // Valid COMPANY listing with negotiable (0) pricing and website
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_company_1").set(
+      validServicePayload(ALICE_UID, {
+        listingType: "COMPANY",
+        companyName: "Строй Ремонт БГ ЕООД",
+        companyAddress: "ул. Витоша 45, София",
+        companyWebsite: "https://stroybg.bg",
+        workingHours: "Пон – Пет, 08:30 – 18:00",
+        basicPriceBgn: 0,
+        standardPriceBgn: 0,
+        premiumPriceBgn: 0,
+      })
+    )
+  );
+
+  // Missing companyAddress on COMPANY listing must fail
+  await assertFails(
+    aliceDb.collection("services").doc("svc_company_no_addr").set(
+      validServicePayload(ALICE_UID, {
+        listingType: "COMPANY",
+        companyName: "Строй Ремонт БГ ЕООД",
+        companyAddress: "",
+      })
+    )
+  );
+
+  // Invalid website on COMPANY listing must fail
+  await assertFails(
+    aliceDb.collection("services").doc("svc_company_bad_web").set(
+      validServicePayload(ALICE_UID, {
+        listingType: "COMPANY",
+        companyName: "Строй Ремонт БГ ЕООД",
+        companyAddress: "ул. Витоша 45, София",
+        companyWebsite: "not-a-url",
+      })
+    )
+  );
+
+  // 0 pricing on OFFER listing must fail
+  await assertFails(
+    aliceDb.collection("services").doc("svc_offer_zero_price").set(
+      validServicePayload(ALICE_UID, {
+        listingType: "OFFER",
+        basicPriceBgn: 0,
+        standardPriceBgn: 0,
+        premiumPriceBgn: 0,
+      })
+    )
+  );
+});
+
 
 

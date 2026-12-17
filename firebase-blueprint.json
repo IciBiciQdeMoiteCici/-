@@ -24,7 +24,7 @@
       "required": ["userId", "displayName", "city", "createdAt", "updatedAt"]
     },
     "ServiceListing": {
-      "description": "User-published service listing or request with category, subcategory, pricing type, contact phone, and photos",
+      "description": "User-published service listing, request, or company listing with category, subcategory, pricing type, company details, contact phone, and photos",
       "properties": {
         "ownerId": { "type": "string" },
         "ownerName": { "type": "string" },
@@ -32,6 +32,10 @@
         "ownerCity": { "type": "string" },
         "ownerCities": { "type": "array", "items": { "type": "string" } },
         "ownerPhone": { "type": "string" },
+        "companyName": { "type": "string" },
+        "companyAddress": { "type": "string" },
+        "companyWebsite": { "type": "string" },
+        "workingHours": { "type": "string" },
         "title": { "type": "string" },
         "listingType": { "type": "string" },
         "category": { "type": "string" },

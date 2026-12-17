@@ -101,12 +101,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
@@ -1139,7 +1142,7 @@ private fun AuthenticatedMarketplaceApp(
                                 userCustomServices = userProfile.customServices,
                                 ownerName = userProfile.displayName,
                                 isSaving = isSaving,
-                                onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, onReset ->
+                                onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, companyName, companyAddress, companyWebsite, workingHours, onReset ->
                                     viewModel.saveService(
                                         existingId = existingId,
                                         ownerCities = cities,
@@ -1165,7 +1168,11 @@ private fun AuthenticatedMarketplaceApp(
                                         premiumDesc = pD,
                                         premiumPriceBgn = pP,
                                         premiumDays = pDays,
-                                        listingStatus = listingStatus
+                                        listingStatus = listingStatus,
+                                        companyName = companyName,
+                                        companyAddress = companyAddress,
+                                        companyWebsite = companyWebsite,
+                                        workingHours = workingHours
                                     ) { savedId ->
                                         onReset()
                                         navController.navigate(AppPages.listing(savedId)) {
@@ -1195,7 +1202,7 @@ private fun AuthenticatedMarketplaceApp(
                                 userCustomServices = userProfile.customServices,
                                 ownerName = userProfile.displayName,
                                 isSaving = isSaving,
-                                onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, _ ->
+                                onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, companyName, companyAddress, companyWebsite, workingHours, _ ->
                                     viewModel.saveService(
                                         existingId = existingId,
                                         ownerCities = cities,
@@ -1221,7 +1228,11 @@ private fun AuthenticatedMarketplaceApp(
                                         premiumDesc = pD,
                                         premiumPriceBgn = pP,
                                         premiumDays = pDays,
-                                        listingStatus = listingStatus
+                                        listingStatus = listingStatus,
+                                        companyName = companyName,
+                                        companyAddress = companyAddress,
+                                        companyWebsite = companyWebsite,
+                                        workingHours = workingHours
                                     ) {
                                         navController.popBackStack()
                                     }
@@ -1734,7 +1745,29 @@ internal fun AppBottomBar(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
             ) {
-                val compact = maxWidth < 360.dp
+                val density = LocalDensity.current
+                val textMeasurer = rememberTextMeasurer()
+                val baseLabelStyle = MaterialTheme.typography.labelMedium
+                val barWidth = minOf(maxWidth, 640.dp)
+                val slotAvailablePx = with(density) { ((barWidth / TOP_TABS.size) - 6.dp).toPx() }
+                val labelFontSize = remember(barWidth, density.fontScale, baseLabelStyle) {
+                    val candidates = listOf(12f, 11.5f, 11f, 10.5f, 10f, 9.5f, 9f, 8.5f, 8f)
+                    val fitted = candidates.firstOrNull { candidateSp ->
+                        val style = baseLabelStyle.copy(
+                            fontSize = candidateSp.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        TOP_TABS.all { tab ->
+                            textMeasurer.measure(
+                                text = tab.label,
+                                style = style,
+                                maxLines = 1,
+                                softWrap = false
+                            ).size.width <= slotAvailablePx
+                        }
+                    } ?: 8f
+                    fitted.sp
+                }
                 Row(
                     modifier = Modifier
                         .widthIn(max = 640.dp)
@@ -1750,7 +1783,7 @@ internal fun AppBottomBar(
                             BottomBarCreateItem(
                                 tab = tab,
                                 selected = selected,
-                                compact = compact,
+                                labelFontSize = labelFontSize,
                                 onClick = { onSelectTab(tab) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -1760,7 +1793,7 @@ internal fun AppBottomBar(
                             BottomBarItem(
                                 tab = tab,
                                 selected = selected,
-                                compact = compact,
+                                labelFontSize = labelFontSize,
                                 badgeCount = if (tab == TopTab.Messages) unreadMessagesCount else 0,
                                 onClick = { onSelectTab(tab) },
                                 modifier = Modifier
@@ -1782,7 +1815,7 @@ private val NavIconRowHeight = 32.dp
 private fun BottomBarItem(
     tab: TopTab,
     selected: Boolean,
-    compact: Boolean,
+    labelFontSize: TextUnit,
     badgeCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1859,13 +1892,14 @@ private fun BottomBarItem(
         Text(
             text = tab.label,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = if (compact) 10.5.sp else 12.sp,
+                fontSize = labelFontSize,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = contentColor,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.padding(horizontal = 2.dp)
         )
     }
 }
@@ -1874,7 +1908,7 @@ private fun BottomBarItem(
 private fun BottomBarCreateItem(
     tab: TopTab,
     selected: Boolean,
-    compact: Boolean,
+    labelFontSize: TextUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1924,13 +1958,14 @@ private fun BottomBarCreateItem(
         Text(
             text = tab.label,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = if (compact) 10.5.sp else 12.sp,
+                fontSize = labelFontSize,
                 fontWeight = FontWeight.SemiBold
             ),
             color = labelColor,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.padding(horizontal = 2.dp)
         )
     }
 }

@@ -88,6 +88,7 @@ object ServiceSearch {
             ListingTypeFilter.ALL -> true
             ListingTypeFilter.OFFER -> svcType == ListingType.OFFER
             ListingTypeFilter.REQUEST -> svcType == ListingType.REQUEST
+            ListingTypeFilter.COMPANY -> svcType == ListingType.COMPANY
         }
         if (!matchesType) return false
 
@@ -137,6 +138,9 @@ object ServiceSearch {
             svc.title.lowercase().contains(q) ||
             svc.description.lowercase().contains(q) ||
             svc.ownerName.lowercase().contains(q) ||
+            svc.companyName.lowercase().contains(q) ||
+            svc.companyAddress.lowercase().contains(q) ||
+            svc.companyWebsite.lowercase().contains(q) ||
             svcSubcategories.any { it.lowercase().contains(q) } ||
             svc.customCategory.lowercase().contains(q) ||
             svcCities.any { it.lowercase().contains(q) } ||

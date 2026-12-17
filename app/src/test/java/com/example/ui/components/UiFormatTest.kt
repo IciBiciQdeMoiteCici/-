@@ -46,4 +46,28 @@ class UiFormatTest {
         assertEquals(listOf("Базов", "Стандартен", "Премиум"), listing.packages().map { it.tierName })
         assertEquals(listOf(80, 140, 220), listing.packages().map { it.priceEur })
     }
+
+    @Test
+    fun `thread preview cleans confirmed order messages without emoji or duplicated prefix`() {
+        assertEquals(
+            "Потвърдихте изпълнението на услугата",
+            formatThreadPreview("✅ Иван потвърди изпълнението на услугата", lastIsMine = true, peerName = "Георги")
+        )
+        assertEquals(
+            "Георги потвърди изпълнението на услугата",
+            formatThreadPreview("✅ Георги потвърди\nизпълнението на услугата", lastIsMine = false, peerName = "Георги")
+        )
+        assertEquals(
+            "Отбелязахте услугата като изпълнена",
+            formatThreadPreview("✅ Иван отбеляза: Свърших услугата", lastIsMine = true, peerName = "Георги")
+        )
+        assertEquals(
+            "Георги отбеляза услугата като изпълнена",
+            formatThreadPreview("✅ Георги отбеляза: Свърших услугата", lastIsMine = false, peerName = "Георги")
+        )
+        assertEquals(
+            "Вие: Здравейте, кога сте свободни?",
+            formatThreadPreview("Здравейте,\nкога сте свободни?", lastIsMine = true, peerName = "Георги")
+        )
+    }
 }

@@ -812,8 +812,7 @@ fun AppFilterChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
         },
         leadingIcon = leadingIcon?.let { icon ->

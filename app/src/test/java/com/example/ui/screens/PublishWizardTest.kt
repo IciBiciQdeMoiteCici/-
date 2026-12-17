@@ -56,7 +56,11 @@ class PublishWizardTest {
         val tags: List<String>,
         val images: List<String>,
         val tiers: List<Tier>,
-        val status: ListingStatus
+        val status: ListingStatus,
+        val companyName: String = "",
+        val companyAddress: String = "",
+        val companyWebsite: String = "",
+        val workingHours: String = ""
     )
 
     private val saved = mutableListOf<Saved>()
@@ -79,7 +83,7 @@ class PublishWizardTest {
                                basicTitle, basicDesc, basicPrice, basicDays,
                                standardTitle, standardDesc, standardPrice, standardDays,
                                premiumTitle, premiumDesc, premiumPrice, premiumDays,
-                               status, _ ->
+                               status, companyName, companyAddress, companyWebsite, workingHours, _ ->
                         saved += Saved(
                             existingId, cities, phone, title, type, category, subcategories, customCategory,
                             pricingType, description, tags, images,
@@ -88,7 +92,11 @@ class PublishWizardTest {
                                 Tier(standardTitle, standardDesc, standardPrice, standardDays),
                                 Tier(premiumTitle, premiumDesc, premiumPrice, premiumDays)
                             ),
-                            status
+                            status,
+                            companyName,
+                            companyAddress,
+                            companyWebsite,
+                            workingHours
                         )
                     },
                     onBack = onBack,
@@ -319,5 +327,37 @@ class PublishWizardTest {
 
         pressBack()
         assertEquals(1, left)
+    }
+
+    @Test
+    fun `a company listing collects company name, address, website, hours and supports negotiable pricing`() {
+        showWizard()
+        compose.onNodeWithTag("create_type_company").performClick()
+        next() // type
+        next() // category
+        compose.onNodeWithText(firstSubcategory).performScrollTo().performClick()
+        next() // subcategory
+        enter("create_company_name_input", "Строй Ремонт БГ ЕООД")
+        enter("create_title_input", "Цялостни ремонти до ключ")
+        enter("create_desc_input", "Професионални строителни и довършителни дейности с гаранция.")
+        next() // details
+        next() // photos
+        enter("create_company_address_input", "ул. Витоша 45, София")
+        enter("create_company_website_input", "stroybg.bg")
+        enter("create_company_hours_input", "Пон – Пет, 08:30 – 18:00")
+        next() // location
+        compose.onNodeWithTag("create_price_negotiable_switch").performScrollTo().performClick()
+        next() // pricing
+        next() // extras
+        publish()
+
+        val result = saved.single()
+        assertEquals(ListingType.COMPANY, result.type)
+        assertEquals("Строй Ремонт БГ ЕООД", result.companyName)
+        assertEquals("ул. Витоша 45, София", result.companyAddress)
+        assertEquals("https://stroybg.bg", result.companyWebsite)
+        assertEquals("Пон – Пет, 08:30 – 18:00", result.workingHours)
+        val negotiable = Tier("По договаряне", "Цена и срок по индивидуална оферта", 0, 0)
+        assertEquals(listOf(negotiable, negotiable, negotiable), result.tiers)
     }
 }

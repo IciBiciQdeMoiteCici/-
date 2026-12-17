@@ -151,6 +151,11 @@ enum class ListingType(
         sectionTitle = "Търся услуга",
         badgeLabel = "Търся услуга",
         shortTabLabel = "Търся"
+    ),
+    COMPANY(
+        sectionTitle = "За фирма",
+        badgeLabel = "За фирма",
+        shortTabLabel = "Фирма"
     );
 
     companion object {
@@ -221,6 +226,10 @@ data class ServiceListing(
     val ownerCity: String = "",
     val ownerCities: List<String> = emptyList(),
     val ownerPhone: String = "",
+    val companyName: String = "",
+    val companyAddress: String = "",
+    val companyWebsite: String = "",
+    val workingHours: String = "",
     val title: String = "",
     val listingType: String = ListingType.OFFER.name,
     val category: String = ServiceCategory.CONSTRUCTION.name,
@@ -252,6 +261,21 @@ data class ServiceListing(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun normalizeWebsiteUrl(raw: String): String {
+    val clean = raw.trim().take(200)
+    if (clean.isEmpty()) return ""
+    return if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+        clean
+    } else {
+        "https://$clean"
+    }
+}
+
+fun isValidWebsiteUrl(url: String): Boolean {
+    if (url.isEmpty()) return true
+    return url.length <= 200 && url.matches(Regex("^https?://[^\\s]+\\.[^\\s]+$"))
+}
 
 fun ServiceListing.resolvedPricingType(): PricingType =
     PricingType.fromKey(pricingType)

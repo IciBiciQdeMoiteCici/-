@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material.icons.Icons
@@ -391,6 +393,7 @@ fun BusinessCardCompact(
 ) {
     val entry = item.entry
     val category = ServiceCategory.fromKey(entry.category)
+    val hint = "${entry.name} ${servicesLine(entry)}"
     AppCard(
         onClick = onClick,
         border = BorderStroke(
@@ -406,7 +409,13 @@ fun BusinessCardCompact(
                     .coverAspect()
                     .clipToBounds()
             ) {
-                CategoryCover(category = category, modifier = Modifier.fillMaxSize())
+                CategoryCover(
+                    category = category,
+                    modifier = Modifier.fillMaxSize(),
+                    seedKey = entry.id,
+                    textHint = hint,
+                    isBusiness = true
+                )
                 item.badges.onCards().firstOrNull { it != DirectoryBadge.APPROVED }?.let { badge ->
                     DirectoryBadgePill(
                         badge = badge,
@@ -424,13 +433,30 @@ fun BusinessCardCompact(
                             .padding(10.dp)
                     )
                 }
+                StatusPill(
+                    text = category.shortName,
+                    tone = PillTone.OnImage,
+                    icon = categoryIcon(category),
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 10.dp, bottom = 10.dp, end = 48.dp)
+                )
+                UserAvatar(
+                    name = entry.name,
+                    size = 28.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp)
+                        .border(1.5.dp, Color.White, CircleShape)
+                )
             }
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
                 Text(
                     text = servicesLine(entry),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
@@ -443,7 +469,7 @@ fun BusinessCardCompact(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                MetaItem(icon = Icons.Rounded.LocationOn, text = placeLine(entry))
+                MetaItem(icon = Icons.Rounded.LocationOn, text = placeLine(entry), maxLines = 2)
                 Spacer(modifier = Modifier.height(10.dp))
                 HairlineDivider()
                 Spacer(modifier = Modifier.height(10.dp))
@@ -471,7 +497,13 @@ private fun List<DirectoryBadge>.onCards(): List<DirectoryBadge> =
 @Composable
 private fun EmblemWithMedal(entry: DirectoryEntry, rank: DirectoryRank?, size: Dp) {
     Box {
-        CategoryEmblem(category = ServiceCategory.fromKey(entry.category), modifier = Modifier.size(size))
+        CategoryEmblem(
+            category = ServiceCategory.fromKey(entry.category),
+            modifier = Modifier.size(size),
+            seedKey = entry.id,
+            textHint = "${entry.name} ${servicesLine(entry)}",
+            isBusiness = true
+        )
         if (rank != null) RankMedal(rank, modifier = Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp), size = 34.dp)
     }
 }

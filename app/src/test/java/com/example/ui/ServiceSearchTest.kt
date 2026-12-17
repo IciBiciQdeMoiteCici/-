@@ -207,4 +207,35 @@ class ServiceSearchTest {
             )
         )
     }
+
+    @Test
+    fun `company listing filter and search match company fields`() {
+        val companyListing = listing("comp", listOf("София")).copy(
+            listingType = ListingType.COMPANY.name,
+            companyName = "Аква Терм ООД",
+            companyAddress = "бул. България 102, София",
+            companyWebsite = "https://aquaterm.bg",
+            workingHours = "09:00 - 18:00"
+        )
+        val offerListing = listing("off", listOf("София")).copy(listingType = ListingType.OFFER.name)
+        val requestListing = listing("req", listOf("София")).copy(listingType = ListingType.REQUEST.name)
+        val allTypes = listOf(companyListing, offerListing, requestListing)
+
+        assertEquals(
+            listOf("comp"),
+            ids(ServiceSearch.filterAndSort(allTypes, SearchCriteria(listingTypeFilter = ListingTypeFilter.COMPANY), emptyMap()))
+        )
+        assertEquals(
+            listOf("comp"),
+            ids(ServiceSearch.filterAndSort(allTypes, SearchCriteria(query = "аква терм"), emptyMap()))
+        )
+        assertEquals(
+            listOf("comp"),
+            ids(ServiceSearch.filterAndSort(allTypes, SearchCriteria(query = "българия 102"), emptyMap()))
+        )
+        assertEquals(
+            listOf("comp"),
+            ids(ServiceSearch.filterAndSort(allTypes, SearchCriteria(query = "aquaterm.bg"), emptyMap()))
+        )
+    }
 }

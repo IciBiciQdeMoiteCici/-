@@ -49,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -56,11 +57,14 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.OutlinedFlag
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Storefront
+import android.net.Uri
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -105,6 +109,7 @@ import com.example.data.remote.ServiceListing
 import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.formatDaysFull
+import com.example.data.remote.normalizeWebsiteUrl
 import com.example.data.remote.resolvedCities
 import com.example.data.remote.resolvedListingStatus
 import com.example.data.remote.resolvedPricingType
@@ -151,11 +156,14 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.TagChip
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.dialPhoneNumber
+import com.example.ui.components.displayAuthorName
 import com.example.ui.components.flushStart
 import com.example.ui.components.formatEuro
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.components.hasDistinctPackages
+import com.example.ui.components.isCompanyListing
 import com.example.ui.components.isRequestListing
+import com.example.ui.components.openLink
 import com.example.ui.components.packages
 import com.example.ui.components.priceUnitShort
 import com.example.ui.components.rememberButtonWidths
@@ -238,6 +246,7 @@ fun ServiceDetailScreen(
     var selectedTier by rememberSaveable(service.id) { mutableIntStateOf(0) }
 
     val isRequest = service.isRequestListing()
+    val isCompany = service.isCompanyListing()
     val isOwner = service.ownerId == currentUserId
     val category = ServiceCategory.fromKey(service.category)
     val subcategories = service.resolvedSubcategories().filter { it != category.displayName }
@@ -287,10 +296,14 @@ fun ServiceDetailScreen(
                 contentPadding = PaddingValues(bottom = 28.dp)
             ) {
                 item(key = "gallery") {
+                    val coverHint = "${service.title} ${service.companyName} ${service.customCategory} ${subcategories.joinToString(" ")}"
                     PhotoGalleryHeader(
                         images = photos,
                         category = category,
                         onOpen = { galleryViewerIndex = it },
+                        seedKey = service.id,
+                        textHint = coverHint,
+                        isBusiness = isCompany,
                         modifier = Modifier
                             .windowInsetsPadding(WindowInsets.statusBars)
                             .fillMaxWidth()
@@ -368,9 +381,36 @@ fun ServiceDetailScreen(
                     }
                 }
 
+                if (isCompany && (service.companyName.isNotBlank() || service.companyAddress.isNotBlank() || service.companyWebsite.isNotBlank() || service.workingHours.isNotBlank())) {
+                    item(key = "company_info") {
+                        CompanyDetailsCard(
+                            service = service,
+                            onOpenWebsite = { raw ->
+                                val url = normalizeWebsiteUrl(raw)
+                                if (url.isNotBlank() && !openLink(context, url)) {
+                                    onShowMessage("Няма приложение, което да отвори сайта.")
+                                }
+                            },
+                            onOpenMap = { address ->
+                                val query = Uri.encode(listOf(service.companyName, address, service.resolvedCities().firstOrNull()).filter { !it.isNullOrBlank() }.joinToString(", "))
+                                if (!openLink(context, "geo:0,0?q=$query")) {
+                                    onShowMessage("Няма инсталирано приложение за карти.")
+                                }
+                            },
+                            modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 20.dp)
+                        )
+                    }
+                }
+
                 item(key = "author") {
                     Column(modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 28.dp)) {
-                        SectionHeader(title = if (isRequest) "Публикувано от" else "Изпълнител")
+                        SectionHeader(
+                            title = when {
+                                isRequest -> "Публикувано от"
+                                isCompany -> "Представител / контакт"
+                                else -> "Изпълнител"
+                            }
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
                         AuthorCard(
                             service = service,
@@ -385,7 +425,13 @@ fun ServiceDetailScreen(
 
                 item(key = "description") {
                     Column(modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 28.dp)) {
-                        SectionHeader(title = if (isRequest) "Описание на задачата" else "Описание на услугата")
+                        SectionHeader(
+                            title = when {
+                                isRequest -> "Описание на задачата"
+                                isCompany -> "За фирмата и услугите"
+                                else -> "Описание на услугата"
+                            }
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         ExpandableText(text = service.description)
                         val tags = service.tags.filter { it.isNotBlank() }
@@ -710,7 +756,13 @@ private fun SummaryBlock(
         }
         Spacer(modifier = Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryEmblem(category = category, modifier = Modifier.size(28.dp))
+            CategoryEmblem(
+                category = category,
+                modifier = Modifier.size(28.dp),
+                seedKey = service.id,
+                textHint = "${service.title} ${service.companyName} ${service.customCategory} ${service.resolvedSubcategories().joinToString(" ")}",
+                isBusiness = service.isCompanyListing()
+            )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = service.customCategory.takeIf { it.isNotBlank() }?.let { "${category.displayName} · $it" }
@@ -984,6 +1036,97 @@ private fun ComparisonLabel(text: String) {
 }
 
 @Composable
+private fun CompanyDetailsCard(
+    service: ServiceListing,
+    onOpenWebsite: (String) -> Unit,
+    onOpenMap: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppCard(modifier = modifier.fillMaxWidth().testTag("detail_company_card")) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Storefront,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Данни за фирмата",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
+            if (service.companyName.isNotBlank()) {
+                InfoRow(
+                    icon = Icons.Rounded.Storefront,
+                    label = "Фирма",
+                    value = service.companyName
+                )
+            }
+            if (service.companyAddress.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable(onClickLabel = "Отвори на картата") { onOpenMap(service.companyAddress) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        InfoRow(
+                            icon = Icons.Rounded.LocationOn,
+                            label = "Адрес",
+                            value = service.companyAddress
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (service.companyWebsite.isNotBlank()) {
+                val url = normalizeWebsiteUrl(service.companyWebsite)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable(onClickLabel = "Отвори уебсайта") { onOpenWebsite(url) }
+                        .padding(vertical = 4.dp)
+                        .testTag("detail_company_website"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        InfoRow(
+                            icon = Icons.Rounded.Language,
+                            label = "Уебсайт",
+                            value = url.removePrefix("https://").removePrefix("http://").trimEnd('/')
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (service.workingHours.isNotBlank()) {
+                InfoRow(
+                    icon = Icons.Rounded.Schedule,
+                    label = "Работно време",
+                    value = service.workingHours
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AuthorCard(
     service: ServiceListing,
     ownerPublicProfile: UserProfile?,
@@ -992,6 +1135,7 @@ private fun AuthorCard(
     onOpenProfile: () -> Unit,
     onCall: () -> Unit
 ) {
+    val authorDisplay = service.displayAuthorName()
     AppCard(
         onClick = onOpenProfile,
         modifier = Modifier
@@ -1005,14 +1149,14 @@ private fun AuthorCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             UserAvatar(
-                name = service.ownerName,
+                name = authorDisplay,
                 size = 52.dp,
                 photoUrl = ownerPublicProfile?.photoUrl?.takeIf { it.isNotBlank() }
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = service.ownerName,
+                    text = authorDisplay,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
