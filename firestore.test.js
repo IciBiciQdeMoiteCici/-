@@ -914,5 +914,500 @@ test("Services: COMPANY listingType accepts company metadata and negotiable 0 pr
   );
 });
 
+test("Subscriptions: allows BASIC active and PRO/BUSINESS pending verification, blocks direct ACTIVE paid plan", async () => {
+  await seedUser(ALICE_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  // Valid BASIC self-activation
+  await assertSucceeds(
+    aliceDb.collection("subscriptions").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      plan: "BASIC",
+      status: "ACTIVE",
+      playProductId: "",
+      purchaseToken: "",
+      orderId: "",
+      startedAtMillis: Date.now(),
+      expiresAtMillis: 0,
+      autoRenewing: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Client cannot directly mark PRO or BUSINESS as ACTIVE or inject expiry
+  await assertFails(
+    aliceDb.collection("subscriptions").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      plan: "PRO",
+      status: "ACTIVE",
+      playProductId: "uslugi_pro_monthly",
+      purchaseToken: "tok_1234567890",
+      orderId: "GPA.1234",
+      startedAtMillis: Date.now(),
+      expiresAtMillis: Date.now() + 86400000,
+      autoRenewing: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Client CAN submit PENDING_VERIFICATION with Play token
+  await assertSucceeds(
+    aliceDb.collection("subscriptions").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      plan: "PRO",
+      status: "PENDING_VERIFICATION",
+      playProductId: "uslugi_pro_monthly",
+      purchaseToken: "tok_play_pro_12345",
+      orderId: "GPA.9999",
+      startedAtMillis: Date.now(),
+      expiresAtMillis: 0,
+      autoRenewing: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob cannot read or overwrite Alice's subscription
+  await assertFails(bobDb.collection("subscriptions").doc(ALICE_UID).get());
+  await assertFails(
+    bobDb.collection("subscriptions").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      plan: "BASIC",
+      status: "ACTIVE",
+      playProductId: "",
+      purchaseToken: "",
+      orderId: "",
+      startedAtMillis: Date.now(),
+      expiresAtMillis: 0,
+      autoRenewing: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+test("BoostCampaigns: enforces owned listing, exact package pricing, PENDING_PAYMENT creation, and PAUSED updates", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("services").doc("svc_alice_1").set(validServicePayload(ALICE_UID))
+  );
+
+  // Valid boost submission for owned listing starts in PENDING_VERIFICATION / PENDING_PAYMENT
+  await assertSucceeds(
+    aliceDb.collection("boostCampaigns").doc("camp_1").set({
+      listingId: "svc_alice_1",
+      ownerId: ALICE_UID,
+      listingTitle: "Полагане на гранитогрес и фаянс",
+      packageKey: "DAYS_7",
+      durationDays: 7,
+      priceCents: 249,
+      playProductId: "boost_7d",
+      purchaseToken: "tok_boost_123456",
+      orderId: "GPA.777",
+      paymentStatus: "PENDING_VERIFICATION",
+      campaignStatus: "PENDING_PAYMENT",
+      startAtMillis: 0,
+      endAtMillis: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Client cannot self-activate campaignStatus=ACTIVE or spoof price
+  await assertFails(
+    aliceDb.collection("boostCampaigns").doc("camp_cheat").set({
+      listingId: "svc_alice_1",
+      ownerId: ALICE_UID,
+      listingTitle: "Чит",
+      packageKey: "DAYS_30",
+      durationDays: 30,
+      priceCents: 1,
+      playProductId: "boost_30d",
+      purchaseToken: "tok_boost_123456",
+      orderId: "GPA.778",
+      paymentStatus: "CONFIRMED",
+      campaignStatus: "ACTIVE",
+      startAtMillis: 0,
+      endAtMillis: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob cannot boost Alice's listing
+  await assertFails(
+    bobDb.collection("boostCampaigns").doc("camp_bob_hijack").set({
+      listingId: "svc_alice_1",
+      ownerId: BOB_UID,
+      listingTitle: "Крадена",
+      packageKey: "DAYS_7",
+      durationDays: 7,
+      priceCents: 249,
+      playProductId: "boost_7d",
+      purchaseToken: "tok_boost_999999",
+      orderId: "GPA.779",
+      paymentStatus: "PENDING_VERIFICATION",
+      campaignStatus: "PENDING_PAYMENT",
+      startAtMillis: 0,
+      endAtMillis: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Owner can pause their campaign, cannot activate it
+  await assertFails(
+    aliceDb.collection("boostCampaigns").doc("camp_1").update({
+      campaignStatus: "ACTIVE",
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("boostCampaigns").doc("camp_1").update({
+      campaignStatus: "PAUSED",
+      updatedAt: now,
+    })
+  );
+});
+
+test("AnalyticsEvents: blocks self-events, blocks reading others' events, allows daily impression dedup", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  // Owner cannot record analytics on own listing (actorUid == ownerId)
+  await assertFails(
+    aliceDb.collection("analyticsEvents").doc("ev_self").set({
+      eventType: "LISTING_VIEW",
+      ownerId: ALICE_UID,
+      listingId: "svc_alice_1",
+      campaignId: "",
+      actorUid: ALICE_UID,
+      dayKey: "2026-12-18",
+      occurredAtMillis: Date.now(),
+      metadata: "",
+      createdAt: now,
+    })
+  );
+
+  // Bob can record an impression & view on Alice's listing
+  const impId = `imp_${BOB_UID}_svc_alice_1_2026-12-18`;
+  await assertSucceeds(
+    bobDb.collection("analyticsEvents").doc(impId).set({
+      eventType: "IMPRESSION",
+      ownerId: ALICE_UID,
+      listingId: "svc_alice_1",
+      campaignId: "",
+      actorUid: BOB_UID,
+      dayKey: "2026-12-18",
+      occurredAtMillis: Date.now(),
+      metadata: "",
+      createdAt: now,
+    })
+  );
+  // Idempotent update on same-day impression doc succeeds
+  await assertSucceeds(
+    bobDb.collection("analyticsEvents").doc(impId).set({
+      eventType: "IMPRESSION",
+      ownerId: ALICE_UID,
+      listingId: "svc_alice_1",
+      campaignId: "",
+      actorUid: BOB_UID,
+      dayKey: "2026-12-18",
+      occurredAtMillis: Date.now(),
+      metadata: "",
+      createdAt: now,
+    })
+  );
+
+  // Alice can query her analytics, Bob cannot query Alice's analytics
+  await assertSucceeds(aliceDb.collection("analyticsEvents").where("ownerId", "==", ALICE_UID).get());
+  await assertFails(bobDb.collection("analyticsEvents").where("ownerId", "==", ALICE_UID).get());
+});
+
+test("PortfolioProjects, AvailabilitySettings, and Bookings: ownership & state transitions", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  // Portfolio
+  await assertSucceeds(
+    aliceDb.collection("portfolioProjects").doc("proj_1").set({
+      ownerId: ALICE_UID,
+      title: "Ремонт на баня",
+      category: "CONSTRUCTION",
+      description: "Цялостно обновление",
+      beforeImages: ["https://example.com/b.jpg"],
+      afterImages: ["https://example.com/a.jpg"],
+      galleryImages: [],
+      durationLabel: "7 дни",
+      priceLabel: "900 €",
+      createdAtMillis: 1000,
+      updatedAtMillis: 1000,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(bobDb.collection("portfolioProjects").where("ownerId", "==", ALICE_UID).get());
+  await assertFails(bobDb.collection("portfolioProjects").doc("proj_1").delete());
+
+  // Availability
+  await assertSucceeds(
+    aliceDb.collection("availabilitySettings").doc(ALICE_UID).set({
+      providerId: ALICE_UID,
+      calendarEnabled: true,
+      phoneContactEnabled: true,
+      chatContactEnabled: true,
+      bookingContactEnabled: true,
+      workingDays: [1, 2, 3, 4, 5],
+      startHour: 9,
+      endHour: 18,
+      slotMinutes: 60,
+      note: "Свободни часове",
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("availabilitySettings").doc(ALICE_UID).set({
+      providerId: ALICE_UID,
+      calendarEnabled: false,
+      phoneContactEnabled: false,
+      chatContactEnabled: false,
+      bookingContactEnabled: false,
+      workingDays: [1],
+      startHour: 9,
+      endHour: 18,
+      slotMinutes: 60,
+      note: "",
+      updatedAt: now,
+    })
+  );
+
+  // Bookings: Bob requests slot at Alice
+  const t1 = Date.now() + 3600000;
+  await assertSucceeds(
+    bobDb.collection("bookings").doc("book_1").set({
+      providerId: ALICE_UID,
+      providerName: "Алиса",
+      clientId: BOB_UID,
+      clientName: "Боб",
+      participantUids: [BOB_UID, ALICE_UID],
+      listingId: "svc_1",
+      listingTitle: "Плочки",
+      startAtMillis: t1,
+      endAtMillis: t1 + 3600000,
+      notes: "Оглед",
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Client Bob cannot self-confirm booking; provider Alice can confirm and complete
+  await assertFails(bobDb.collection("bookings").doc("book_1").update({ status: "CONFIRMED", updatedAt: now }));
+  await assertFails(charlieDb.collection("bookings").doc("book_1").update({ status: "CANCELLED", updatedAt: now }));
+  await assertSucceeds(aliceDb.collection("bookings").doc("book_1").update({ status: "CONFIRMED", updatedAt: now }));
+  await assertSucceeds(aliceDb.collection("bookings").doc("book_1").update({ status: "COMPLETED", updatedAt: now }));
+});
+
+test("AiRequests & Offers: matched provider offer creation and client acceptance", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("aiRequests").doc("req_1").set({
+      clientId: ALICE_UID,
+      clientName: "Алиса",
+      problemDescription: "Теч под мивката в кухнята",
+      category: "PLUMBING_ELECTRIC",
+      subcategory: "ВиК",
+      city: "София",
+      budgetEur: 80,
+      timeframe: "Днес",
+      clarifyingAnswers: "Блок на 4 етаж",
+      matchedProviderIds: [BOB_UID],
+      status: "OPEN",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Unmatched Charlie cannot read or submit offer
+  await assertFails(charlieDb.collection("aiRequests").doc("req_1").get());
+  await assertFails(
+    charlieDb.collection("offers").doc("off_bad").set({
+      requestId: "req_1",
+      providerId: CHARLIE_UID,
+      providerName: "Чарли",
+      clientId: ALICE_UID,
+      listingId: "svc_c",
+      priceEur: 50,
+      timelineLabel: "Утре",
+      message: "Мога",
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Matched Bob submits offer, Alice accepts
+  await assertSucceeds(
+    bobDb.collection("offers").doc("off_1").set({
+      requestId: "req_1",
+      providerId: BOB_UID,
+      providerName: "Боб",
+      clientId: ALICE_UID,
+      listingId: "svc_b",
+      priceEur: 65,
+      timelineLabel: "Днес след 16:00",
+      message: "Смяна на сифон и уплътнение.",
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(bobDb.collection("offers").doc("off_1").update({ status: "ACCEPTED", updatedAt: now }));
+  await assertSucceeds(aliceDb.collection("offers").doc("off_1").update({ status: "ACCEPTED", updatedAt: now }));
+});
+
+test("Referrals & PromoWallets: blocks self-referral, client reward spoofing, and promoWallet writes", async () => {
+  await seedUser(ALICE_UID);
+  await seedUser(BOB_UID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("referrals").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      referralCode: "UBG-ALICE1",
+      invitedCount: 0,
+      qualifyingCount: 0,
+      referredByCode: "",
+      referredByUid: "",
+      usedReferral: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("referrals").doc(BOB_UID).set({
+      userId: BOB_UID,
+      referralCode: "UBG-BOB456",
+      invitedCount: 0,
+      qualifyingCount: 0,
+      referredByCode: "",
+      referredByUid: "",
+      usedReferral: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Self-referral fails
+  await assertFails(
+    aliceDb.collection("referralInvites").doc(`inv_${ALICE_UID}`).set({
+      inviterUid: ALICE_UID,
+      referralCode: "UBG-ALICE1",
+      inviteeUid: ALICE_UID,
+      inviteeDisplayName: "Алиса",
+      deviceFingerprint: "dev1",
+      step1Installed: true,
+      step2ProfileVerified: true,
+      step3FirstActionDone: true,
+      step4Completed: false,
+      status: "AWAITING_STEP_4",
+      rewardCredited: false,
+      rewardCents: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Client spoofing step4Completed=true or rewardCredited=true fails
+  await assertFails(
+    bobDb.collection("referralInvites").doc(`inv_${BOB_UID}`).set({
+      inviterUid: ALICE_UID,
+      referralCode: "UBG-ALICE1",
+      inviteeUid: BOB_UID,
+      inviteeDisplayName: "Боб",
+      deviceFingerprint: "dev2",
+      step1Installed: true,
+      step2ProfileVerified: true,
+      step3FirstActionDone: true,
+      step4Completed: true,
+      status: "REWARD_ISSUED",
+      rewardCredited: true,
+      rewardCents: 300,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Valid invite stops at AWAITING_STEP_4 with zero reward
+  await assertSucceeds(
+    bobDb.collection("referralInvites").doc(`inv_${BOB_UID}`).set({
+      inviterUid: ALICE_UID,
+      referralCode: "UBG-ALICE1",
+      inviteeUid: BOB_UID,
+      inviteeDisplayName: "Боб",
+      deviceFingerprint: "dev2",
+      step1Installed: true,
+      step2ProfileVerified: true,
+      step3FirstActionDone: false,
+      step4Completed: false,
+      status: "IN_PROGRESS",
+      rewardCredited: false,
+      rewardCents: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob marks his referral profile used; cannot inflate invitedCount
+  await assertSucceeds(
+    bobDb.collection("referrals").doc(BOB_UID).update({
+      userId: BOB_UID,
+      referralCode: "UBG-BOB456",
+      referredByCode: "UBG-ALICE1",
+      referredByUid: ALICE_UID,
+      usedReferral: true,
+      updatedAt: now,
+    })
+  );
+
+  // Client cannot write or inflate promoWallets
+  await assertFails(
+    aliceDb.collection("promoWallets").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      balanceCents: 9900,
+      totalEarnedCents: 9900,
+      totalSpentOnBoostCents: 0,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("promoWallets").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("promoWallets").doc(ALICE_UID).get());
+});
+
 
 

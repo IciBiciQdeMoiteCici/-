@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -171,7 +172,10 @@ fun ExploreScreen(
     serviceModeFilter: ServiceModeFilter = ServiceModeFilter.ALL,
     onSelectServiceModeFilter: (ServiceModeFilter) -> Unit = {},
     /** The business directory beside the listings; null leaves only the listings. */
-    directory: DirectoryTab? = null
+    directory: DirectoryTab? = null,
+    sponsoredListingIds: Set<String> = emptySet(),
+    onOpenAiAssistant: (() -> Unit)? = null,
+    onListingImpression: ((ServiceListing) -> Unit)? = null
 ) {
     val reduced = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
@@ -307,14 +311,16 @@ fun ExploreScreen(
         directoryPool,
         searchCriteria,
         ownerRatings,
-        minRating
+        minRating,
+        sponsoredListingIds
     ) {
         ServiceSearch.mergeAndSort(
             listings = listingsData,
             businesses = directoryPool,
             criteria = searchCriteria,
             ratings = ownerRatings,
-            minRating = minRating
+            minRating = minRating,
+            sponsoredListingIds = sponsoredListingIds
         )
     }
 
@@ -384,6 +390,17 @@ fun ExploreScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(top = 8.dp)
                         ) {
+                            if (onOpenAiAssistant != null) {
+                                item {
+                                    AppFilterChip(
+                                        selected = false,
+                                        onClick = onOpenAiAssistant,
+                                        label = "AI Помощник",
+                                        leadingIcon = Icons.Rounded.AutoAwesome,
+                                        modifier = Modifier.testTag("explore_ai_assistant_chip")
+                                    )
+                                }
+                            }
                             item {
                                 val categoryChipLabel = when {
                                     selectedSubcategories.size == 1 -> selectedSubcategories.first()
@@ -635,6 +652,9 @@ fun ExploreScreen(
                                 when (result) {
                                     is ExploreResultItem.Listing -> {
                                         val service = result.service
+                                        LaunchedEffect(service.id) {
+                                            onListingImpression?.invoke(service)
+                                        }
                                         ServiceListingCard(
                                             service = service,
                                             isFavorite = service.id in favoriteIds,
@@ -645,6 +665,7 @@ fun ExploreScreen(
                                             },
                                             onToggleFavorite = { onToggleFavorite(service.id) },
                                             ownerRating = ownerRatings[service.ownerId],
+                                            isSponsored = service.id in sponsoredListingIds,
                                             modifier = itemModifier
                                         )
                                     }

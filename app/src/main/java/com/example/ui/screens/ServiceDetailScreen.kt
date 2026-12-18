@@ -54,9 +54,11 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.OutlinedFlag
@@ -100,6 +102,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.directory.marketplaceProvenance
+import com.example.data.schedule.ProviderAvailabilitySettings
+import com.example.data.schedule.ScheduleValidator
 import com.example.data.remote.ListingStatus
 import com.example.data.remote.ListingType
 import com.example.data.remote.PricingType
@@ -200,7 +204,11 @@ fun ServiceDetailScreen(
     isMissing: Boolean = false,
     /** Reporting this listing and unblocking its author. Null for the person's own listing. */
     safety: PersonSafety? = null,
-    onReportReview: ((Review) -> Unit)? = null
+    onReportReview: ((Review) -> Unit)? = null,
+    isSponsored: Boolean = false,
+    availability: ProviderAvailabilitySettings? = null,
+    onBookSlot: (() -> Unit)? = null,
+    onContactClicked: ((String) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -268,7 +276,12 @@ fun ServiceDetailScreen(
         }
     }
 
+    val allowPhone = availability?.phoneContactEnabled != false
+    val allowChat = availability?.chatContactEnabled != false
+    val allowBooking = !isOwner && ScheduleValidator.isBookingActionVisible(availability) && onBookSlot != null
+
     val callOwner: () -> Unit = {
+        onContactClicked?.invoke("phone")
         if (contactPhone.isBlank()) {
             onShowMessage("Авторът на обявата не е посочил телефонен номер.")
         } else if (!dialPhoneNumber(context, contactPhone)) {
@@ -318,6 +331,7 @@ fun ServiceDetailScreen(
                         category = category,
                         currentStatus = currentStatus,
                         showStatus = isOwner || currentStatus != ListingStatus.ACTIVE,
+                        isSponsored = isSponsored,
                         reviews = reviews,
                         modifier = Modifier.padding(start = Space.screen, end = Space.screen, top = 20.dp)
                     )
@@ -416,9 +430,11 @@ fun ServiceDetailScreen(
                             service = service,
                             ownerPublicProfile = ownerPublicProfile,
                             ownerRating = ownerRating,
-                            contactPhone = contactPhone,
+                            contactPhone = if (allowPhone) contactPhone else "",
+                            allowBooking = allowBooking,
+                            onBookSlot = onBookSlot,
                             onOpenProfile = { onOpenOwnerProfile(service.ownerId) },
-                            onCall = { dialPhoneNumber(context, contactPhone) }
+                            onCall = callOwner
                         )
                     }
                 }
@@ -586,10 +602,15 @@ fun ServiceDetailScreen(
             canEdit = !service.hiddenByModerator,
             isRequest = isRequest,
             isSavingOrder = isSavingOrder,
+            allowPhone = allowPhone,
+            allowChat = allowChat,
             onDelete = { showDeleteConfirm = true },
             onEdit = { onEditService(service.id) },
             onCall = callOwner,
-            onChat = { onOpenChat(service.ownerId, service.ownerName, service.title) },
+            onChat = {
+                onContactClicked?.invoke("chat")
+                onOpenChat(service.ownerId, service.ownerName, service.title)
+            },
             onOrder = {
                 orderError = null
                 showOrderDialog = true
@@ -739,6 +760,7 @@ private fun SummaryBlock(
     category: ServiceCategory,
     currentStatus: ListingStatus,
     showStatus: Boolean,
+    isSponsored: Boolean,
     reviews: List<Review>,
     modifier: Modifier = Modifier
 ) {
@@ -748,6 +770,14 @@ private fun SummaryBlock(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ListingTypePill(listingType = ListingType.fromKey(service.listingType))
+            if (isSponsored && !service.hiddenByModerator) {
+                StatusPill(
+                    text = "Спонсорирано",
+                    tone = PillTone.Highlight,
+                    icon = Icons.Rounded.Campaign,
+                    compact = true
+                )
+            }
             if (service.hiddenByModerator) {
                 HiddenListingBadge()
             } else if (showStatus) {
@@ -1132,6 +1162,8 @@ private fun AuthorCard(
     ownerPublicProfile: UserProfile?,
     ownerRating: UserRatingSummary?,
     contactPhone: String,
+    allowBooking: Boolean,
+    onBookSlot: (() -> Unit)?,
     onOpenProfile: () -> Unit,
     onCall: () -> Unit
 ) {
@@ -1228,6 +1260,45 @@ private fun AuthorCard(
                         Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(IconSize.sm))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Обади се", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        if (allowBooking && onBookSlot != null) {
+            HairlineDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = "Запази час", onClick = onBookSlot)
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("detail_book_slot_btn"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EventAvailable,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Календар за заетост",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(Radius.pill),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = ControlHeight.small)
+                            .padding(start = 12.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Запази час", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -1446,6 +1517,8 @@ private fun DetailActionBar(
     canEdit: Boolean,
     isRequest: Boolean,
     isSavingOrder: Boolean,
+    allowPhone: Boolean = true,
+    allowChat: Boolean = true,
     onDelete: () -> Unit,
     onEdit: () -> Unit,
     onCall: () -> Unit,
@@ -1518,33 +1591,37 @@ private fun DetailActionBar(
                         val sendingLabelShown = remember(widths, visitor) {
                             widths.forLoadingLabel(SendingLabel) <= visitor.orderWidth
                         }
-                        IconCircleButton(
-                            icon = Icons.Rounded.Call,
-                            contentDescription = "Обади се",
-                            onClick = onCall,
-                            size = ActionCircleSize,
-                            modifier = Modifier.testTag("detail_call_btn")
-                        )
-                        val chatLabel = visitor.chatLabel
-                        if (chatLabel == null) {
+                        if (allowPhone) {
                             IconCircleButton(
-                                icon = Icons.AutoMirrored.Rounded.Chat,
-                                contentDescription = "Съобщение",
-                                onClick = onChat,
+                                icon = Icons.Rounded.Call,
+                                contentDescription = "Обади се",
+                                onClick = onCall,
                                 size = ActionCircleSize,
-                                enabled = !isSavingOrder,
-                                modifier = Modifier.testTag("detail_chat_btn")
+                                modifier = Modifier.testTag("detail_call_btn")
                             )
-                        } else {
-                            AppOutlinedButton(
-                                text = chatLabel,
-                                onClick = onChat,
-                                enabled = !isSavingOrder,
-                                leadingIcon = if (visitor.icons) Icons.AutoMirrored.Rounded.Chat else null,
-                                modifier = Modifier
-                                    .width(visitor.chatWidth)
-                                    .testTag("detail_chat_btn")
-                            )
+                        }
+                        if (allowChat) {
+                            val chatLabel = visitor.chatLabel
+                            if (chatLabel == null) {
+                                IconCircleButton(
+                                    icon = Icons.AutoMirrored.Rounded.Chat,
+                                    contentDescription = "Съобщение",
+                                    onClick = onChat,
+                                    size = ActionCircleSize,
+                                    enabled = !isSavingOrder,
+                                    modifier = Modifier.testTag("detail_chat_btn")
+                                )
+                            } else {
+                                AppOutlinedButton(
+                                    text = chatLabel,
+                                    onClick = onChat,
+                                    enabled = !isSavingOrder,
+                                    leadingIcon = if (visitor.icons) Icons.AutoMirrored.Rounded.Chat else null,
+                                    modifier = Modifier
+                                        .width(visitor.chatWidth)
+                                        .testTag("detail_chat_btn")
+                                )
+                            }
                         }
                         AppButton(
                             text = visitor.orderLabel,

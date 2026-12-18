@@ -41,6 +41,11 @@ enum class ServiceCategory(
         shortName = "Транспорт",
         subtitle = "Преместване, хамали, пътна помощ, автосервиз"
     ),
+    DELIVERY_TRANSPORT(
+        displayName = "Доставка и транспорт",
+        shortName = "Доставка",
+        subtitle = "Превоз, доставка на вещи, транспорт на мебели, преместване"
+    ),
     PROGRAMMING(
         displayName = "Програмиране и технологии",
         shortName = "Програмиране",
@@ -62,9 +67,9 @@ enum class ServiceCategory(
         subtitle = "Статии, документи, езикови преводи"
     ),
     TUTORING(
-        displayName = "Частни уроци и обучения",
-        shortName = "Обучения",
-        subtitle = "Математика, езици, музика, курсове"
+        displayName = "Образование и уроци",
+        shortName = "Образование",
+        subtitle = "Частни уроци, езици, математика, изпити, музика, компютри"
     ),
     BEAUTY_WELLNESS(
         displayName = "Красота, грижа и здраве",
@@ -72,9 +77,9 @@ enum class ServiceCategory(
         subtitle = "Фризьорство, маникюр, масаж, тренировки"
     ),
     EVENTS_CATERING(
-        displayName = "Събития, фотография и кетъринг",
+        displayName = "Събития и развлечения",
         shortName = "Събития",
-        subtitle = "Сватби, фотографи, украса, кетъринг"
+        subtitle = "Фотографи, DJ, водещи, декоратори, кетъринг, музиканти"
     ),
     ACCOUNTING_LEGAL(
         displayName = "Счетоводство, право и имоти",
@@ -82,9 +87,14 @@ enum class ServiceCategory(
         subtitle = "Фирми, данъци, договори, консултации"
     ),
     CHILDCARE_ELDERCARE(
-        displayName = "Грижа за деца, възрастни и любимци",
+        displayName = "Грижа за деца и възрастни",
         shortName = "Лична грижа",
-        subtitle = "Детегледачки, асистенти, разходка на кучета"
+        subtitle = "Детегледачки, социален асистент, грижа за възрастни"
+    ),
+    PETS(
+        displayName = "Домашни любимци",
+        shortName = "Любимци",
+        subtitle = "Разхождане на кучета, гледане, груминг, къпане и грижа"
     ),
     OTHER(
         displayName = "Персонализирана услуга",

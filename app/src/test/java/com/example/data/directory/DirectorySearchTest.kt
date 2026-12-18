@@ -43,10 +43,10 @@ class DirectorySearchTest {
     }
 
     @Test
-    fun `the catalogue has 51 professions in the app's own categories`() {
-        assertEquals(51, DirectoryProfessions.all.size)
-        assertEquals(51, DirectoryProfessions.all.map { it.id }.toSet().size)
-        assertEquals(51, DirectoryProfessions.all.map { it.label }.toSet().size)
+    fun `the catalogue has 52 professions in the app's own categories`() {
+        assertEquals(52, DirectoryProfessions.all.size)
+        assertEquals(52, DirectoryProfessions.all.map { it.id }.toSet().size)
+        assertEquals(52, DirectoryProfessions.all.map { it.label }.toSet().size)
         assertTrue(DirectoryProfessions.all.all { Regex("[a-z_]{3,30}").matches(it.id) })
         ProfessionShortcuts.all.forEach { shortcut ->
             val profession = DirectoryProfessions.forShortcut(shortcut)

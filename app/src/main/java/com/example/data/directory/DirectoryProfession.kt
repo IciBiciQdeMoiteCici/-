@@ -69,7 +69,8 @@ object DirectoryProfessions {
         DirectoryProfession("massage_therapist", "Масажи", ServiceCategory.BEAUTY_WELLNESS, listOf("масажист", "масаж")),
         DirectoryProfession("events", "Организиране на събития", ServiceCategory.EVENTS_CATERING, listOf("агенция за събития", "сватба", "парти")),
         DirectoryProfession("catering", "Кетъринг", ServiceCategory.EVENTS_CATERING, listOf("храна за събития")),
-        DirectoryProfession("transport", "Товарен транспорт", ServiceCategory.AUTO_MOVING, listOf("спедиция", "карго", "логистика", "превоз"))
+        DirectoryProfession("transport", "Товарен транспорт", ServiceCategory.DELIVERY_TRANSPORT, listOf("спедиция", "карго", "логистика", "превоз", "доставка на вещи")),
+        DirectoryProfession("pet_care", "Грижа за домашни любимци", ServiceCategory.PETS, listOf("груминг", "разхождане на кучета", "гледане на куче", "любимци"))
     )
 
     /** Shown first when no category is chosen. */
@@ -80,7 +81,12 @@ object DirectoryProfessions {
 
     private val index = all.associateBy { it.id }
 
-    private val shortcutIds = mapOf("car_services" to "mechanic", "photo_video" to "photographer")
+    private val shortcutIds = mapOf(
+        "car_services" to "mechanic",
+        "photo_video" to "photographer",
+        "pets" to "pet_care",
+        "delivery_transport" to "transport"
+    )
 
     val popular: List<DirectoryProfession> = popularIds.map { index.getValue(it) }
 

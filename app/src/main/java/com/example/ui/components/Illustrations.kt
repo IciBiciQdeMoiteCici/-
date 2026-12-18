@@ -75,6 +75,7 @@ fun categoryArtPalette(category: ServiceCategory): CategoryArtPalette = when (ca
     ServiceCategory.HOME_CLEANING -> CategoryArtPalette(Color(0xFFDDF2EF), Teal500, Orange500)
     ServiceCategory.GARDEN_LANDSCAPING -> CategoryArtPalette(Color(0xFFE3F3E6), Success500, Orange500)
     ServiceCategory.AUTO_MOVING -> CategoryArtPalette(Color(0xFFE6ECF7), Orange500, Teal500)
+    ServiceCategory.DELIVERY_TRANSPORT -> CategoryArtPalette(Color(0xFFFFEDE0), Orange500, Navy500)
     ServiceCategory.PROGRAMMING -> CategoryArtPalette(Color(0xFFE4E9F4), Teal500, Orange500)
     ServiceCategory.DESIGN -> CategoryArtPalette(Color(0xFFFDEEE3), Teal500, Orange500)
     ServiceCategory.MARKETING -> CategoryArtPalette(Color(0xFFFFEBDC), Orange500, Teal500)
@@ -84,6 +85,7 @@ fun categoryArtPalette(category: ServiceCategory): CategoryArtPalette = when (ca
     ServiceCategory.EVENTS_CATERING -> CategoryArtPalette(Color(0xFFFDF1D8), Orange500, Teal500)
     ServiceCategory.ACCOUNTING_LEGAL -> CategoryArtPalette(Color(0xFFEDEFF3), Teal500, Orange500)
     ServiceCategory.CHILDCARE_ELDERCARE -> CategoryArtPalette(Color(0xFFE4F4F1), Rose, Teal500)
+    ServiceCategory.PETS -> CategoryArtPalette(Color(0xFFE6F4EB), Teal500, Orange500)
     ServiceCategory.OTHER -> CategoryArtPalette(Color(0xFFF2EEE8), Orange500, Teal500)
 }
 
@@ -346,6 +348,20 @@ private fun Ink.drawCategory(category: ServiceCategory, p: CategoryArtPalette) {
             circle(74f, 71f, 3.4f, Paper)
         }
 
+        ServiceCategory.DELIVERY_TRANSPORT -> {
+            ground(50f, 84f, 68f)
+            rect(22f, 36f, 44f, 38f, p.accent, 5f)
+            rect(22f, 36f, 44f, 10f, Orange700, 4f)
+            rect(40f, 36f, 8f, 16f, Paper.copy(alpha = 0.85f), 1.5f)
+            rect(56f, 48f, 26f, 26f, InkColor, 5f)
+            circle(32f, 76f, 6f, InkColor)
+            circle(70f, 76f, 6f, InkColor)
+            circle(32f, 76f, 2.4f, Paper)
+            circle(70f, 76f, 2.4f, Paper)
+            line(10f, 44f, 18f, 44f, 2.4f, p.accent2)
+            line(8f, 54f, 17f, 54f, 2.4f, p.accent2.copy(alpha = 0.7f))
+        }
+
         ServiceCategory.PROGRAMMING -> {
             ground(50f, 80f, 70f)
             rect(23f, 24f, 54f, 38f, InkColor, 4f)
@@ -506,6 +522,17 @@ private fun Ink.drawCategory(category: ServiceCategory, p: CategoryArtPalette) {
             line(72f, 24f, 80f, 24f, 2.6f, Paper)
         }
 
+        ServiceCategory.PETS -> {
+            ground(50f, 86f, 56f)
+            oval(34f, 52f, 32f, 24f, InkColor)
+            circle(29f, 42f, 6f, InkColor)
+            circle(42f, 33f, 6.2f, InkColor)
+            circle(58f, 33f, 6.2f, InkColor)
+            circle(71f, 42f, 6f, InkColor)
+            heart(50f, 63f, 16f, p.accent2)
+            sparkle(79f, 23f, 5.5f, p.accent)
+        }
+
         ServiceCategory.OTHER -> {
             ground(50f, 85f, 66f)
             rect(37f, 28f, 26f, 16f, InkColor, 6f)
@@ -526,6 +553,7 @@ private fun categoryImageRes(category: ServiceCategory): Int = when (category) {
     ServiceCategory.HOME_CLEANING -> R.drawable.cat_home_cleaning_1797489268737
     ServiceCategory.GARDEN_LANDSCAPING -> R.drawable.cat_garden_landscaping_1797489270272
     ServiceCategory.AUTO_MOVING -> R.drawable.img_trade_auto_mechanic_1797509290852
+    ServiceCategory.DELIVERY_TRANSPORT -> R.drawable.img_trade_moving_transport_1797509295696
     ServiceCategory.PROGRAMMING -> R.drawable.img_trade_it_web_dev_1797511981561
     ServiceCategory.DESIGN -> R.drawable.img_cat_design_1797487987724
     ServiceCategory.MARKETING -> R.drawable.cat_marketing_1797489272711
@@ -535,6 +563,7 @@ private fun categoryImageRes(category: ServiceCategory): Int = when (category) {
     ServiceCategory.EVENTS_CATERING -> R.drawable.img_trade_events_wedding_decor_1797511982404
     ServiceCategory.ACCOUNTING_LEGAL -> R.drawable.img_cat_accounting_legal_1797489297540
     ServiceCategory.CHILDCARE_ELDERCARE -> R.drawable.img_cat_childcare_eldercare_1797489298858
+    ServiceCategory.PETS -> R.drawable.img_trade_pet_grooming_care_1797511982833
     ServiceCategory.OTHER -> R.drawable.img_cat_other_1797489298637
 }
 
@@ -763,6 +792,14 @@ internal fun coverImageRes(
                 R.drawable.img_trade_moving_transport_1797509295696
             )
         }
+        ServiceCategory.DELIVERY_TRANSPORT -> if (isBusiness) {
+            listOf(
+                R.drawable.img_trade_moving_transport_1797509295696,
+                R.drawable.img_trade_office_firm_1797506914848
+            )
+        } else {
+            listOf(R.drawable.img_trade_moving_transport_1797509295696)
+        }
         ServiceCategory.HOME_CLEANING -> listOf(
             R.drawable.cat_home_cleaning_1797489268737,
             R.drawable.img_trade_painting_interior_1797506914867
@@ -826,8 +863,11 @@ internal fun coverImageRes(
         )
         ServiceCategory.CHILDCARE_ELDERCARE -> listOf(
             R.drawable.img_cat_childcare_eldercare_1797489298858,
-            R.drawable.img_trade_wellness_massage_1797511981602,
-            R.drawable.img_trade_pet_grooming_care_1797511982833
+            R.drawable.img_trade_wellness_massage_1797511981602
+        )
+        ServiceCategory.PETS -> listOf(
+            R.drawable.img_trade_pet_grooming_care_1797511982833,
+            R.drawable.cat_garden_landscaping_1797489270272
         )
         ServiceCategory.OTHER -> if (isBusiness) {
             listOf(

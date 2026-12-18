@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PersonSearch
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Schedule
@@ -124,6 +125,7 @@ fun categoryIcon(category: ServiceCategory): ImageVector = when (category) {
     ServiceCategory.HOME_CLEANING -> Icons.Rounded.CleaningServices
     ServiceCategory.GARDEN_LANDSCAPING -> Icons.Rounded.Park
     ServiceCategory.AUTO_MOVING -> Icons.Rounded.LocalShipping
+    ServiceCategory.DELIVERY_TRANSPORT -> Icons.Rounded.LocalShipping
     ServiceCategory.PROGRAMMING -> Icons.Rounded.Code
     ServiceCategory.DESIGN -> Icons.Rounded.DesignServices
     ServiceCategory.MARKETING -> Icons.Rounded.Campaign
@@ -133,6 +135,7 @@ fun categoryIcon(category: ServiceCategory): ImageVector = when (category) {
     ServiceCategory.EVENTS_CATERING -> Icons.Rounded.Celebration
     ServiceCategory.ACCOUNTING_LEGAL -> Icons.Rounded.AccountBalance
     ServiceCategory.CHILDCARE_ELDERCARE -> Icons.Rounded.FamilyRestroom
+    ServiceCategory.PETS -> Icons.Rounded.Pets
     ServiceCategory.OTHER -> Icons.Rounded.Handyman
 }
 
@@ -641,6 +644,7 @@ fun ServiceListingCard(
     ownerRating: UserRatingSummary? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     showStatusBadge: Boolean = false,
+    isSponsored: Boolean = false,
     ownerFooterSlot: (@Composable () -> Unit)? = null
 ) {
     val listingType = ListingType.fromKey(service.listingType)
@@ -669,13 +673,22 @@ fun ServiceListingCard(
                     .clipToBounds()
             ) {
                 ListingCover(service = service, modifier = Modifier.fillMaxSize())
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(start = 12.dp, top = 12.dp, end = 60.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ListingTypePill(listingType = listingType, onImage = true)
+                    if (isSponsored && !service.hiddenByModerator) {
+                        StatusPill(
+                            text = "Спонсорирано",
+                            tone = PillTone.Highlight,
+                            icon = Icons.Rounded.Campaign,
+                            compact = true
+                        )
+                    }
                     if (service.hiddenByModerator) {
                         HiddenListingBadge()
                     } else if (showStatusBadge || status != ListingStatus.ACTIVE) {
@@ -814,6 +827,7 @@ fun ServiceCardCompact(
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
     ownerRating: UserRatingSummary? = null,
+    isSponsored: Boolean = false,
     tag: String? = null
 ) {
     val listingType = ListingType.fromKey(service.listingType)
@@ -836,7 +850,17 @@ fun ServiceCardCompact(
                     .clipToBounds()
             ) {
                 ListingCover(service = service, modifier = Modifier.fillMaxSize())
-                if (listingType == ListingType.REQUEST || listingType == ListingType.COMPANY) {
+                if (isSponsored) {
+                    StatusPill(
+                        text = "Спонсорирано",
+                        tone = PillTone.Highlight,
+                        icon = Icons.Rounded.Campaign,
+                        compact = true,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                    )
+                } else if (listingType == ListingType.REQUEST || listingType == ListingType.COMPANY) {
                     ListingTypePill(
                         listingType = listingType,
                         onImage = true,

@@ -292,9 +292,9 @@ service cloud.firestore {
         ) &&
         request.resource.data.category in [
           'CONSTRUCTION', 'PLUMBING_ELECTRIC', 'REPAIRS_APPLIANCES', 'HOME_CLEANING',
-          'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'PROGRAMMING', 'DESIGN',
+          'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'DELIVERY_TRANSPORT', 'PROGRAMMING', 'DESIGN',
           'MARKETING', 'COPYWRITING', 'TUTORING', 'BEAUTY_WELLNESS',
-          'EVENTS_CATERING', 'ACCOUNTING_LEGAL', 'CHILDCARE_ELDERCARE', 'OTHER'
+          'EVENTS_CATERING', 'ACCOUNTING_LEGAL', 'CHILDCARE_ELDERCARE', 'PETS', 'OTHER'
         ] &&
         (!('subcategory' in request.resource.data) || (request.resource.data.subcategory is string && request.resource.data.subcategory.size() <= 120)) &&
         (!('subcategories' in request.resource.data) || (request.resource.data.subcategories is list && request.resource.data.subcategories.size() <= 25)) &&
@@ -1016,9 +1016,9 @@ service cloud.firestore {
         after.sortName is string && after.sortName.size() >= 1 && after.sortName.size() <= 120 &&
         after.category in [
           'CONSTRUCTION', 'PLUMBING_ELECTRIC', 'REPAIRS_APPLIANCES', 'HOME_CLEANING',
-          'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'PROGRAMMING', 'DESIGN',
+          'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'DELIVERY_TRANSPORT', 'PROGRAMMING', 'DESIGN',
           'MARKETING', 'COPYWRITING', 'TUTORING', 'BEAUTY_WELLNESS',
-          'EVENTS_CATERING', 'ACCOUNTING_LEGAL', 'CHILDCARE_ELDERCARE', 'OTHER'
+          'EVENTS_CATERING', 'ACCOUNTING_LEGAL', 'CHILDCARE_ELDERCARE', 'PETS', 'OTHER'
         ] &&
         after.professions is list && after.professions.size() >= 1 && after.professions.size() <= 5 &&
         after.city is string && after.city.size() >= 2 && after.city.size() <= 80 &&
@@ -1292,6 +1292,452 @@ service cloud.firestore {
 
     match /directory_moderators/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
+      allow list, write: if false;
+    }
+
+    // ---- Monetization, Analytics, Portfolio, Schedule, AI Requests/Offers, and Referrals ----
+
+    function isValidMarketplaceCategory(cat) {
+      return cat in [
+        'CONSTRUCTION', 'PLUMBING_ELECTRIC', 'REPAIRS_APPLIANCES', 'HOME_CLEANING',
+        'GARDEN_LANDSCAPING', 'AUTO_MOVING', 'DELIVERY_TRANSPORT', 'PROGRAMMING', 'DESIGN',
+        'MARKETING', 'COPYWRITING', 'TUTORING', 'BEAUTY_WELLNESS',
+        'EVENTS_CATERING', 'ACCOUNTING_LEGAL', 'CHILDCARE_ELDERCARE', 'PETS', 'OTHER'
+      ];
+    }
+
+    match /subscriptions/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow list, delete: if false;
+      allow create, update: if request.auth != null &&
+        request.auth.uid == userId &&
+        !isLeaving(userId) &&
+        request.resource.data.userId == userId &&
+        request.resource.data.keys().hasAll([
+          'userId', 'plan', 'status', 'playProductId', 'purchaseToken', 'orderId',
+          'startedAtMillis', 'expiresAtMillis', 'autoRenewing', 'updatedAt', 'createdAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'userId', 'plan', 'status', 'playProductId', 'purchaseToken', 'orderId',
+          'startedAtMillis', 'expiresAtMillis', 'autoRenewing', 'updatedAt', 'createdAt'
+        ]) &&
+        request.resource.data.startedAtMillis is int && request.resource.data.startedAtMillis >= 0 &&
+        request.resource.data.expiresAtMillis == 0 &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        (
+          (
+            request.resource.data.plan == 'BASIC' &&
+            request.resource.data.status == 'ACTIVE' &&
+            request.resource.data.playProductId == '' &&
+            request.resource.data.purchaseToken == '' &&
+            request.resource.data.orderId == '' &&
+            request.resource.data.autoRenewing == false
+          ) || (
+            request.resource.data.plan in ['PRO', 'BUSINESS'] &&
+            request.resource.data.status == 'PENDING_VERIFICATION' &&
+            (
+              (request.resource.data.plan == 'PRO' && request.resource.data.playProductId == 'uslugi_pro_monthly') ||
+              (request.resource.data.plan == 'BUSINESS' && request.resource.data.playProductId == 'uslugi_business_monthly')
+            ) &&
+            request.resource.data.purchaseToken is string &&
+            request.resource.data.purchaseToken.size() >= 8 &&
+            request.resource.data.purchaseToken.size() <= 500 &&
+            request.resource.data.orderId is string &&
+            request.resource.data.orderId.size() <= 120 &&
+            request.resource.data.autoRenewing is bool
+          )
+        );
+    }
+
+    match /boostCampaigns/{campaignId} {
+      allow get, list: if request.auth != null && (
+        resource == null ||
+        resource.data.ownerId == request.auth.uid ||
+        (resource.data.paymentStatus == 'CONFIRMED' && resource.data.campaignStatus == 'ACTIVE')
+      );
+
+      allow create: if request.auth != null &&
+        isPlainId(campaignId) &&
+        !isLeaving(request.auth.uid) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.keys().hasAll([
+          'listingId', 'ownerId', 'listingTitle', 'packageKey', 'durationDays', 'priceCents',
+          'playProductId', 'purchaseToken', 'orderId', 'paymentStatus', 'campaignStatus',
+          'startAtMillis', 'endAtMillis', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'listingId', 'ownerId', 'listingTitle', 'packageKey', 'durationDays', 'priceCents',
+          'playProductId', 'purchaseToken', 'orderId', 'paymentStatus', 'campaignStatus',
+          'startAtMillis', 'endAtMillis', 'createdAt', 'updatedAt'
+        ]) &&
+        exists(/databases/$(database)/documents/services/$(request.resource.data.listingId)) &&
+        get(/databases/$(database)/documents/services/$(request.resource.data.listingId)).data.ownerId == request.auth.uid &&
+        isText(request.resource.data.listingTitle, 120) &&
+        (
+          (request.resource.data.packageKey == 'DAYS_7' && request.resource.data.durationDays == 7 &&
+            request.resource.data.priceCents == 249 && request.resource.data.playProductId == 'boost_7d') ||
+          (request.resource.data.packageKey == 'DAYS_14' && request.resource.data.durationDays == 14 &&
+            request.resource.data.priceCents == 499 && request.resource.data.playProductId == 'boost_14d') ||
+          (request.resource.data.packageKey == 'DAYS_30' && request.resource.data.durationDays == 30 &&
+            request.resource.data.priceCents == 699 && request.resource.data.playProductId == 'boost_30d')
+        ) &&
+        request.resource.data.purchaseToken is string &&
+        request.resource.data.purchaseToken.size() >= 8 &&
+        request.resource.data.purchaseToken.size() <= 500 &&
+        request.resource.data.orderId is string && request.resource.data.orderId.size() <= 120 &&
+        request.resource.data.paymentStatus == 'PENDING_VERIFICATION' &&
+        request.resource.data.campaignStatus == 'PENDING_PAYMENT' &&
+        request.resource.data.startAtMillis == 0 &&
+        request.resource.data.endAtMillis == 0 &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow update: if request.auth != null &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['campaignStatus', 'updatedAt']) &&
+        request.resource.data.campaignStatus == 'PAUSED' &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow delete: if false;
+    }
+
+    match /analyticsEvents/{eventId} {
+      allow get, list: if request.auth != null &&
+        (resource == null || resource.data.ownerId == request.auth.uid);
+
+      allow create, update: if request.auth != null &&
+        eventId.matches('^[A-Za-z0-9_-]{1,180}$') &&
+        !isLeaving(request.auth.uid) &&
+        request.resource.data.keys().hasAll([
+          'eventType', 'ownerId', 'listingId', 'campaignId',
+          'actorUid', 'dayKey', 'occurredAtMillis', 'metadata', 'createdAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'eventType', 'ownerId', 'listingId', 'campaignId',
+          'actorUid', 'dayKey', 'occurredAtMillis', 'metadata', 'createdAt'
+        ]) &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.ownerId is string &&
+        request.resource.data.ownerId.size() >= 1 &&
+        request.resource.data.ownerId != request.auth.uid &&
+        request.resource.data.eventType in [
+          'IMPRESSION', 'PROFILE_VISIT', 'LISTING_VIEW', 'CONTACT_CLICK',
+          'MESSAGE_STARTED', 'SERVICE_REQUEST', 'OFFER_ACCEPTED', 'COMPLETED_ORDER'
+        ] &&
+        isText(request.resource.data.listingId, 120) &&
+        isText(request.resource.data.campaignId, 120) &&
+        isText(request.resource.data.dayKey, 20) &&
+        isText(request.resource.data.metadata, 160) &&
+        request.resource.data.occurredAtMillis is int && request.resource.data.occurredAtMillis > 0 &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        (
+          resource == null || (
+            resource.data.actorUid == request.auth.uid &&
+            resource.data.eventType == 'IMPRESSION' &&
+            request.resource.data.eventType == 'IMPRESSION' &&
+            resource.data.ownerId == request.resource.data.ownerId &&
+            resource.data.listingId == request.resource.data.listingId &&
+            resource.data.dayKey == request.resource.data.dayKey
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /portfolioProjects/{projectId} {
+      allow get, list: if request.auth != null;
+
+      allow create, update: if request.auth != null &&
+        isPlainId(projectId) &&
+        !isLeaving(request.auth.uid) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        (resource == null || resource.data.ownerId == request.auth.uid) &&
+        request.resource.data.keys().hasAll([
+          'ownerId', 'title', 'category', 'description',
+          'beforeImages', 'afterImages', 'galleryImages',
+          'durationLabel', 'priceLabel', 'createdAtMillis', 'updatedAtMillis', 'updatedAt', 'createdAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'description',
+          'beforeImages', 'afterImages', 'galleryImages',
+          'durationLabel', 'priceLabel', 'createdAtMillis', 'updatedAtMillis', 'updatedAt', 'createdAt'
+        ]) &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() >= 2 &&
+        request.resource.data.title.size() <= 120 &&
+        isValidMarketplaceCategory(request.resource.data.category) &&
+        isText(request.resource.data.description, 1500) &&
+        isText(request.resource.data.durationLabel, 60) &&
+        isText(request.resource.data.priceLabel, 60) &&
+        request.resource.data.beforeImages is list && request.resource.data.beforeImages.size() <= 3 &&
+        request.resource.data.afterImages is list && request.resource.data.afterImages.size() <= 3 &&
+        request.resource.data.galleryImages is list && request.resource.data.galleryImages.size() <= 6 &&
+        request.resource.data.createdAtMillis is int && request.resource.data.createdAtMillis >= 0 &&
+        request.resource.data.updatedAtMillis is int && request.resource.data.updatedAtMillis >= 0 &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time;
+
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /availabilitySettings/{providerId} {
+      allow get: if request.auth != null;
+      allow list, delete: if false;
+
+      allow create, update: if request.auth != null &&
+        request.auth.uid == providerId &&
+        !isLeaving(providerId) &&
+        request.resource.data.providerId == providerId &&
+        request.resource.data.keys().hasAll([
+          'providerId', 'calendarEnabled', 'phoneContactEnabled', 'chatContactEnabled',
+          'bookingContactEnabled', 'workingDays', 'startHour', 'endHour', 'slotMinutes', 'note', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'providerId', 'calendarEnabled', 'phoneContactEnabled', 'chatContactEnabled',
+          'bookingContactEnabled', 'workingDays', 'startHour', 'endHour', 'slotMinutes', 'note', 'updatedAt'
+        ]) &&
+        request.resource.data.calendarEnabled is bool &&
+        request.resource.data.phoneContactEnabled is bool &&
+        request.resource.data.chatContactEnabled is bool &&
+        request.resource.data.bookingContactEnabled is bool &&
+        request.resource.data.workingDays is list && request.resource.data.workingDays.size() <= 7 &&
+        request.resource.data.startHour is int && request.resource.data.startHour >= 0 && request.resource.data.startHour <= 22 &&
+        request.resource.data.endHour is int && request.resource.data.endHour > request.resource.data.startHour && request.resource.data.endHour <= 23 &&
+        request.resource.data.slotMinutes is int && request.resource.data.slotMinutes >= 30 && request.resource.data.slotMinutes <= 240 &&
+        isText(request.resource.data.note, 400) &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+    }
+
+    match /bookings/{bookingId} {
+      allow get, list: if request.auth != null;
+
+      allow create: if request.auth != null &&
+        isPlainId(bookingId) &&
+        !isLeaving(request.auth.uid) &&
+        request.resource.data.keys().hasAll([
+          'providerId', 'providerName', 'clientId', 'clientName', 'participantUids',
+          'listingId', 'listingTitle', 'startAtMillis', 'endAtMillis', 'notes',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'providerId', 'providerName', 'clientId', 'clientName', 'participantUids',
+          'listingId', 'listingTitle', 'startAtMillis', 'endAtMillis', 'notes',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.clientId == request.auth.uid &&
+        request.resource.data.providerId is string &&
+        request.resource.data.providerId.size() >= 1 &&
+        request.resource.data.providerId != request.auth.uid &&
+        request.resource.data.participantUids == [request.auth.uid, request.resource.data.providerId] &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.startAtMillis is int &&
+        request.resource.data.endAtMillis is int &&
+        request.resource.data.startAtMillis < request.resource.data.endAtMillis &&
+        isText(request.resource.data.providerName, 80) &&
+        isText(request.resource.data.clientName, 80) &&
+        isText(request.resource.data.listingId, 120) &&
+        isText(request.resource.data.listingTitle, 120) &&
+        isText(request.resource.data.notes, 500) &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow update: if request.auth != null &&
+        request.auth.uid in resource.data.participantUids &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+        (
+          (resource.data.status == 'PENDING' &&
+            request.auth.uid == resource.data.providerId &&
+            request.resource.data.status in ['CONFIRMED', 'REJECTED']) ||
+          (resource.data.status in ['PENDING', 'CONFIRMED'] &&
+            request.resource.data.status == 'CANCELLED') ||
+          (resource.data.status == 'CONFIRMED' &&
+            request.auth.uid == resource.data.providerId &&
+            request.resource.data.status == 'COMPLETED')
+        );
+
+      allow delete: if false;
+    }
+
+    match /aiRequests/{requestId} {
+      allow get, list: if request.auth != null && (
+        resource == null ||
+        resource.data.clientId == request.auth.uid ||
+        request.auth.uid in resource.data.matchedProviderIds
+      );
+
+      allow create: if request.auth != null &&
+        isPlainId(requestId) &&
+        !isLeaving(request.auth.uid) &&
+        request.resource.data.keys().hasAll([
+          'clientId', 'clientName', 'problemDescription', 'category', 'subcategory',
+          'city', 'budgetEur', 'timeframe', 'clarifyingAnswers', 'matchedProviderIds',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'clientId', 'clientName', 'problemDescription', 'category', 'subcategory',
+          'city', 'budgetEur', 'timeframe', 'clarifyingAnswers', 'matchedProviderIds',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.clientId == request.auth.uid &&
+        request.resource.data.status == 'OPEN' &&
+        request.resource.data.matchedProviderIds is list &&
+        request.resource.data.matchedProviderIds.size() >= 1 &&
+        request.resource.data.matchedProviderIds.size() <= 10 &&
+        !(request.auth.uid in request.resource.data.matchedProviderIds) &&
+        isValidMarketplaceCategory(request.resource.data.category) &&
+        request.resource.data.budgetEur is int &&
+        request.resource.data.budgetEur >= 0 &&
+        request.resource.data.budgetEur <= 500000 &&
+        request.resource.data.problemDescription is string &&
+        request.resource.data.problemDescription.size() >= 5 &&
+        request.resource.data.problemDescription.size() <= 2000 &&
+        isText(request.resource.data.clientName, 80) &&
+        isText(request.resource.data.subcategory, 120) &&
+        isText(request.resource.data.city, 120) &&
+        isText(request.resource.data.timeframe, 120) &&
+        isText(request.resource.data.clarifyingAnswers, 1500) &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow update: if request.auth != null &&
+        resource.data.clientId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        request.resource.data.status in ['OPEN', 'CLOSED'] &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow delete: if false;
+    }
+
+    match /offers/{offerId} {
+      allow get, list: if request.auth != null && (
+        resource == null ||
+        resource.data.clientId == request.auth.uid ||
+        resource.data.providerId == request.auth.uid
+      );
+
+      allow create: if request.auth != null &&
+        isPlainId(offerId) &&
+        !isLeaving(request.auth.uid) &&
+        request.resource.data.keys().hasAll([
+          'requestId', 'providerId', 'providerName', 'clientId', 'listingId',
+          'priceEur', 'timelineLabel', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'requestId', 'providerId', 'providerName', 'clientId', 'listingId',
+          'priceEur', 'timelineLabel', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.providerId == request.auth.uid &&
+        request.resource.data.clientId is string &&
+        request.resource.data.clientId.size() >= 1 &&
+        request.resource.data.clientId != request.auth.uid &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.priceEur is int &&
+        request.resource.data.priceEur >= 1 &&
+        request.resource.data.priceEur <= 500000 &&
+        exists(/databases/$(database)/documents/aiRequests/$(request.resource.data.requestId)) &&
+        get(/databases/$(database)/documents/aiRequests/$(request.resource.data.requestId)).data.clientId == request.resource.data.clientId &&
+        request.auth.uid in get(/databases/$(database)/documents/aiRequests/$(request.resource.data.requestId)).data.matchedProviderIds &&
+        isText(request.resource.data.providerName, 80) &&
+        isText(request.resource.data.listingId, 120) &&
+        isText(request.resource.data.timelineLabel, 80) &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 2 &&
+        request.resource.data.message.size() <= 1000 &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow update: if request.auth != null &&
+        resource.data.clientId == request.auth.uid &&
+        resource.data.status == 'PENDING' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        request.resource.data.status in ['ACCEPTED', 'REJECTED'] &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow delete: if false;
+    }
+
+    match /referrals/{uid} {
+      allow get, list: if request.auth != null;
+
+      allow create: if request.auth != null &&
+        request.auth.uid == uid &&
+        !isLeaving(uid) &&
+        request.resource.data.userId == uid &&
+        request.resource.data.referralCode is string &&
+        request.resource.data.referralCode.size() >= 5 &&
+        request.resource.data.referralCode.size() <= 24 &&
+        request.resource.data.get('invitedCount', 0) == 0 &&
+        request.resource.data.get('qualifyingCount', 0) == 0 &&
+        request.resource.data.get('referredByUid', '') != request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'referralCode', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly([
+          'userId', 'referralCode', 'invitedCount', 'qualifyingCount',
+          'referredByCode', 'referredByUid', 'usedReferral', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow update: if request.auth != null &&
+        request.auth.uid == uid &&
+        resource.data.get('usedReferral', false) == false &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'userId', 'referralCode', 'referredByCode', 'referredByUid', 'usedReferral', 'updatedAt'
+        ]) &&
+        request.resource.data.userId == uid &&
+        request.resource.data.usedReferral == true &&
+        request.resource.data.referredByCode is string &&
+        request.resource.data.referredByCode.size() >= 5 &&
+        request.resource.data.referredByCode.size() <= 24 &&
+        request.resource.data.referredByUid is string &&
+        request.resource.data.referredByUid.size() >= 1 &&
+        request.resource.data.referredByUid != request.auth.uid &&
+        request.resource.data.get('invitedCount', 0) == resource.data.get('invitedCount', 0) &&
+        request.resource.data.get('qualifyingCount', 0) == resource.data.get('qualifyingCount', 0) &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow delete: if false;
+    }
+
+    match /referralInvites/{inviteId} {
+      allow get, list: if request.auth != null && (
+        resource == null ||
+        resource.data.inviterUid == request.auth.uid ||
+        resource.data.inviteeUid == request.auth.uid
+      );
+
+      allow create: if request.auth != null &&
+        inviteId == 'inv_' + request.auth.uid &&
+        !isLeaving(request.auth.uid) &&
+        request.resource.data.keys().hasAll([
+          'inviterUid', 'referralCode', 'inviteeUid', 'inviteeDisplayName', 'deviceFingerprint',
+          'step1Installed', 'step2ProfileVerified', 'step3FirstActionDone', 'step4Completed',
+          'status', 'rewardCredited', 'rewardCents', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'inviterUid', 'referralCode', 'inviteeUid', 'inviteeDisplayName', 'deviceFingerprint',
+          'step1Installed', 'step2ProfileVerified', 'step3FirstActionDone', 'step4Completed',
+          'status', 'rewardCredited', 'rewardCents', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.inviteeUid == request.auth.uid &&
+        request.resource.data.inviterUid is string &&
+        request.resource.data.inviterUid.size() >= 1 &&
+        request.resource.data.inviterUid != request.auth.uid &&
+        request.resource.data.step4Completed == false &&
+        request.resource.data.rewardCredited == false &&
+        request.resource.data.rewardCents == 0 &&
+        request.resource.data.status in ['IN_PROGRESS', 'AWAITING_STEP_4'] &&
+        isText(request.resource.data.referralCode, 24) &&
+        isText(request.resource.data.inviteeDisplayName, 80) &&
+        isText(request.resource.data.deviceFingerprint, 120) &&
+        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /promoWallets/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
       allow list, write: if false;
     }
   }

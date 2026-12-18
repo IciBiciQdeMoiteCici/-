@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.RateReview
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.portfolio.PortfolioProject
 import com.example.data.remote.ChatThread
 import com.example.data.remote.ProfileReview
 import com.example.data.remote.ServiceCategory
@@ -69,6 +71,8 @@ import com.example.data.remote.UserProfile
 import com.example.data.remote.UserRatingSummary
 import com.example.data.remote.UserRole
 import com.example.data.safety.DeletedPerson
+import com.example.data.schedule.ProviderAvailabilitySettings
+import com.example.data.schedule.ScheduleValidator
 import com.example.ui.components.PortfolioGrid
 import com.example.ui.components.AppButton
 import com.example.ui.components.AppCard
@@ -130,7 +134,13 @@ fun PublicProfileScreen(
     modifier: Modifier = Modifier,
     /** Reporting and blocking this person. Null for one's own profile. */
     safety: PersonSafety? = null,
-    onReportReview: ((ProfileReview) -> Unit)? = null
+    onReportReview: ((ProfileReview) -> Unit)? = null,
+    structuredPortfolio: List<PortfolioProject> = emptyList(),
+    availability: ProviderAvailabilitySettings? = null,
+    sponsoredListingIds: Set<String> = emptySet(),
+    onBookSlot: (() -> Unit)? = null,
+    onContactClicked: ((String) -> Unit)? = null,
+    onListingImpression: ((ServiceListing) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -154,7 +164,7 @@ fun PublicProfileScreen(
     }
 
     val context = LocalContext.current
-    var portfolioPreviewIndex by remember { mutableStateOf<Int?>(null) }
+    var viewerPhotos by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var showCompletionRatingDialog by remember { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -215,11 +225,15 @@ fun PublicProfileScreen(
     val bio = publicProfile?.bio.orEmpty()
     val portfolioDesc = publicProfile?.portfolioDescription.orEmpty()
     val portfolioImages = publicProfile?.portfolioImages.orEmpty()
-    val hasAbout = bio.isNotBlank() || skillLabels.isNotEmpty() || phone.isNotBlank()
-    val hasPortfolio = portfolioDesc.isNotBlank() || portfolioImages.isNotEmpty()
+    val allowPhone = availability?.phoneContactEnabled != false
+    val allowChat = availability?.chatContactEnabled != false
+    val allowBooking = !isSelf && ScheduleValidator.isBookingActionVisible(availability) && onBookSlot != null
+    val hasAbout = bio.isNotBlank() || skillLabels.isNotEmpty() || (phone.isNotBlank() && allowPhone)
+    val hasPortfolio = portfolioDesc.isNotBlank() || portfolioImages.isNotEmpty() || structuredPortfolio.isNotEmpty()
     val tabsIndex = 1 + (if (hasAbout) 1 else 0) + (if (hasPortfolio) 1 else 0) + (if (showActions) 1 else 0)
 
     val dial: () -> Unit = {
+        onContactClicked?.invoke("phone")
         if (phone.isBlank()) {
             onShowMessage("Потребителят не е посочил телефонен номер в обявите си.")
         } else if (!dialPhoneNumber(context, phone)) {
@@ -277,7 +291,7 @@ fun PublicProfileScreen(
                         PublicAboutCard(
                             bio = bio,
                             skills = skillLabels,
-                            phone = phone,
+                            phone = if (allowPhone) phone else "",
                             onDial = dial,
                             modifier = Modifier
                                 .padding(horizontal = Space.screen)
@@ -291,7 +305,9 @@ fun PublicProfileScreen(
                         PortfolioCard(
                             description = portfolioDesc,
                             images = portfolioImages,
-                            onOpen = { portfolioPreviewIndex = it },
+                            projects = structuredPortfolio,
+                            onOpen = { viewerPhotos = portfolioImages to it },
+                            onOpenProjectPhoto = { images, idx -> viewerPhotos = images to idx },
                             modifier = Modifier
                                 .padding(horizontal = Space.screen)
                                 .padding(top = 12.dp)
@@ -360,6 +376,9 @@ fun PublicProfileScreen(
                         }
                     } else {
                         items(userListings, key = { "listing_${it.id}" }) { listing ->
+                            LaunchedEffect(listing.id) {
+                                onListingImpression?.invoke(listing)
+                            }
                             ServiceListingCard(
                                 service = listing,
                                 isFavorite = listing.id in favoriteIds,
@@ -367,6 +386,7 @@ fun PublicProfileScreen(
                                 onClick = { onServiceClick(listing.id) },
                                 onToggleFavorite = { onToggleFavorite(listing.id) },
                                 ownerRating = ownerRatings[listing.ownerId],
+                                isSponsored = listing.id in sponsoredListingIds,
                                 modifier = Modifier
                                     .then(if (reduced) Modifier else Modifier.animateItem())
                                     .padding(horizontal = Space.screen, vertical = 6.dp)
@@ -428,23 +448,28 @@ fun PublicProfileScreen(
                 actionTag = "public_profile_unblock",
                 onAction = { safety.onUnblock() }
             )
-        } else if (showActions) {
+        } else if (showActions && (allowPhone || allowChat || allowBooking)) {
             PublicProfileActionBar(
+                allowPhone = allowPhone,
+                allowChat = allowChat,
+                allowBooking = allowBooking,
                 onCall = dial,
                 onChat = {
+                    onContactClicked?.invoke("chat")
                     val title = fallbackListing?.title ?: "Запитване към $displayName"
                     onOpenChat(targetUserId, displayName, title)
-                }
+                },
+                onBookSlot = onBookSlot
             )
         }
     }
 
-    val previewIndex = portfolioPreviewIndex
-    if (previewIndex != null) {
+    val activeViewer = viewerPhotos
+    if (activeViewer != null && activeViewer.first.isNotEmpty()) {
         PhotoViewerDialog(
-            images = portfolioImages,
-            startIndex = previewIndex,
-            onDismiss = { portfolioPreviewIndex = null }
+            images = activeViewer.first,
+            startIndex = activeViewer.second,
+            onDismiss = { viewerPhotos = null }
         )
     }
 
@@ -697,12 +722,14 @@ private fun PublicAboutCard(
     }
 }
 
-/** Two-column portfolio grid; an odd last photo spans the full width. */
+/** Two-column portfolio grid + structured portfolio projects for Pro/Business providers. */
 @Composable
 private fun PortfolioCard(
     description: String,
     images: List<String>,
+    projects: List<PortfolioProject> = emptyList(),
     onOpen: (Int) -> Unit,
+    onOpenProjectPhoto: (List<String>, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     AppCard(modifier = modifier.fillMaxWidth()) {
@@ -729,14 +756,59 @@ private fun PortfolioCard(
                     tagPrefix = "public_profile_portfolio_"
                 )
             }
+            if (projects.isNotEmpty()) {
+                HairlineDivider()
+                Text(
+                    text = "Реализирани проекти (${projects.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { heading() }
+                )
+                projects.forEach { project ->
+                    val allPhotos = (project.beforeImages + project.afterImages + project.galleryImages)
+                        .filter { it.isNotBlank() }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(project.title, style = MaterialTheme.typography.titleSmall)
+                        val meta = listOfNotNull(
+                            project.category.takeIf { it.isNotBlank() }?.let { ServiceCategory.fromKey(it).shortName },
+                            project.durationLabel.takeIf { it.isNotBlank() },
+                            project.priceLabel.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ")
+                        if (meta.isNotBlank()) {
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (project.description.isNotBlank()) {
+                            Text(
+                                text = project.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (allPhotos.isNotEmpty()) {
+                            PortfolioGrid(
+                                images = allPhotos,
+                                onOpen = { idx -> onOpenProjectPhoto(allPhotos, idx) },
+                                tagPrefix = "public_project_${project.id}_"
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun PublicProfileActionBar(
+    allowPhone: Boolean,
+    allowChat: Boolean,
+    allowBooking: Boolean,
     onCall: () -> Unit,
-    onChat: () -> Unit
+    onChat: () -> Unit,
+    onBookSlot: (() -> Unit)? = null
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column {
@@ -746,25 +818,39 @@ private fun PublicProfileActionBar(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(horizontal = Space.screen, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppOutlinedButton(
-                    text = "Обади се",
-                    onClick = onCall,
-                    leadingIcon = Icons.Rounded.Call,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("public_profile_call_btn")
-                )
-                AppButton(
-                    text = "Съобщение",
-                    onClick = onChat,
-                    leadingIcon = Icons.AutoMirrored.Rounded.Chat,
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .testTag("public_profile_chat_btn")
-                )
+                if (allowPhone) {
+                    AppOutlinedButton(
+                        text = "Обади се",
+                        onClick = onCall,
+                        leadingIcon = Icons.Rounded.Call,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("public_profile_call_btn")
+                    )
+                }
+                if (allowBooking && onBookSlot != null) {
+                    AppOutlinedButton(
+                        text = "Запази час",
+                        onClick = onBookSlot,
+                        leadingIcon = Icons.Rounded.EventAvailable,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("public_profile_book_btn")
+                    )
+                }
+                if (allowChat) {
+                    AppButton(
+                        text = "Съобщение",
+                        onClick = onChat,
+                        leadingIcon = Icons.AutoMirrored.Rounded.Chat,
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .testTag("public_profile_chat_btn")
+                    )
+                }
             }
         }
     }

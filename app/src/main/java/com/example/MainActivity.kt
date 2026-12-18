@@ -125,12 +125,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.ai.FirebaseAiMarketplaceService
 import com.example.auth.GoogleAuthManager
+import com.example.auth.configureAppCheck
+import com.example.billing.PlayBillingManager
+import com.example.data.analytics.AnalyticsEventType
 import com.example.data.directory.DirectoryFilter
 import com.example.data.directory.DirectoryProfessions
 import com.example.data.directory.FirestoreDirectoryRepository
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.monetization.SubscriptionPlan
 import com.example.data.remote.FirestoreMarketplaceRepository
+import com.example.data.remote.ListingStatus
+import com.example.data.remote.MarketplaceExtensionsRepository
 import com.example.data.remote.NotificationType
 import com.example.data.remote.ProfileReview
 import com.example.data.remote.ProfessionShortcuts
@@ -155,6 +162,7 @@ import com.example.ui.DirectoryState
 import com.example.ui.DirectoryViewModel
 import com.example.ui.IncomingMessageBanner
 import com.example.ui.ListingTypeFilter
+import com.example.ui.MarketplaceExtensionsViewModel
 import com.example.ui.MarketplaceViewModel
 import com.example.ui.ProfileInitState
 import com.example.ui.ReportSubject
@@ -198,6 +206,11 @@ import com.example.ui.screens.PublicProfileScreen
 import com.example.ui.screens.SafetyProfileCard
 import com.example.ui.screens.ServiceDetailScreen
 import com.example.ui.screens.TermsScreen
+import com.example.ui.screens.business.BookAppointmentDialog
+import com.example.ui.screens.business.BusinessNavigationHost
+import com.example.ui.screens.business.BusinessProfileCard
+import com.example.ui.screens.business.BusinessRoutes
+import com.example.ui.screens.business.businessRoutes
 import com.example.ui.theme.ControlHeight
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.Motion
@@ -362,6 +375,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         // Transparent bars with dark icons: every screen draws its own paper-coloured header and
         // white bottom surfaces, so content and system bars read as one surface.
         enableEdgeToEdge(
@@ -534,6 +548,22 @@ private fun AuthenticatedMarketplaceApp(
         }
     )
 
+    val extViewModel: MarketplaceExtensionsViewModel = viewModel(
+        key = "ext_$session",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                MarketplaceExtensionsViewModel(
+                    repository = MarketplaceExtensionsRepository(app),
+                    aiService = FirebaseAiMarketplaceService(),
+                    billingManager = PlayBillingManager(app),
+                    currentUserId = user.uid,
+                    myListingsFlow = viewModel.myServicesState
+                )
+            }
+        }
+    )
+
     val handleSignOut: () -> Unit = {
         coroutineScope.launch {
             viewModel.cleanupBeforeSignOut()
@@ -553,6 +583,11 @@ private fun AuthenticatedMarketplaceApp(
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearSnackbar()
+        }
+    }
+    LaunchedEffect(extViewModel) {
+        extViewModel.toastMessages.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
         }
     }
     val directoryMessage by directory.message.collectAsStateWithLifecycle()
@@ -729,6 +764,12 @@ private fun AuthenticatedMarketplaceApp(
     val listingTypeFilter by viewModel.listingTypeFilter.collectAsStateWithLifecycle()
     val serviceModeFilter by viewModel.serviceModeFilter.collectAsStateWithLifecycle()
     val requestedProfileSection by viewModel.requestedProfileSection.collectAsStateWithLifecycle()
+    val effectivePlan by extViewModel.effectivePlan.collectAsStateWithLifecycle()
+    val activeListingsCount by extViewModel.activeListingsCount.collectAsStateWithLifecycle()
+    val sponsoredListingIds by extViewModel.sponsoredListingIds.collectAsStateWithLifecycle()
+    val basicListingStats by extViewModel.basicListingStats.collectAsStateWithLifecycle()
+    val myPromoWallet by extViewModel.promoWallet.collectAsStateWithLifecycle()
+    val myAvailability by extViewModel.myAvailability.collectAsStateWithLifecycle()
 
     var hasNotificationPermission by remember {
         mutableStateOf(MessageNotificationHelper.hasNotificationPermission(context))
@@ -1057,7 +1098,18 @@ private fun AuthenticatedMarketplaceApp(
                                 },
                                 businesses = directoryHome,
                                 onOpenBusiness = { id -> navController.navigate(DirectoryRoutes.business(id)) },
-                                onOpenDirectory = { navController.navigate(DirectoryRoutes.CATALOGUE) { launchSingleTop = true } }
+                                onOpenDirectory = { navController.navigate(DirectoryRoutes.CATALOGUE) { launchSingleTop = true } },
+                                sponsoredListingIds = sponsoredListingIds,
+                                onOpenAiAssistant = {
+                                    navController.navigate(BusinessRoutes.AI_ASSISTANT) { launchSingleTop = true }
+                                },
+                                onListingImpression = { listing ->
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.IMPRESSION,
+                                        ownerId = listing.ownerId,
+                                        listingId = listing.id
+                                    )
+                                }
                             )
                         }
 
@@ -1130,7 +1182,18 @@ private fun AuthenticatedMarketplaceApp(
                                     onLoadMore = directory::loadMore,
                                     onOpenBusiness = { id -> navController.navigate(DirectoryRoutes.business(id)) },
                                     onOpenAbout = { navController.navigate(DirectoryRoutes.ABOUT) { launchSingleTop = true } }
-                                )
+                                ),
+                                sponsoredListingIds = sponsoredListingIds,
+                                onOpenAiAssistant = {
+                                    navController.navigate(BusinessRoutes.AI_ASSISTANT) { launchSingleTop = true }
+                                },
+                                onListingImpression = { listing ->
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.IMPRESSION,
+                                        ownerId = listing.ownerId,
+                                        listingId = listing.id
+                                    )
+                                }
                             )
                         }
 
@@ -1142,6 +1205,11 @@ private fun AuthenticatedMarketplaceApp(
                                 userCustomServices = userProfile.customServices,
                                 ownerName = userProfile.displayName,
                                 isSaving = isSaving,
+                                effectivePlan = effectivePlan,
+                                activeListingsCount = activeListingsCount,
+                                onUpgradePlan = {
+                                    navController.navigate(BusinessRoutes.SUBSCRIPTIONS) { launchSingleTop = true }
+                                },
                                 onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, companyName, companyAddress, companyWebsite, workingHours, onReset ->
                                     viewModel.saveService(
                                         existingId = existingId,
@@ -1202,6 +1270,11 @@ private fun AuthenticatedMarketplaceApp(
                                 userCustomServices = userProfile.customServices,
                                 ownerName = userProfile.displayName,
                                 isSaving = isSaving,
+                                effectivePlan = effectivePlan,
+                                activeListingsCount = activeListingsCount,
+                                onUpgradePlan = {
+                                    navController.navigate(BusinessRoutes.SUBSCRIPTIONS) { launchSingleTop = true }
+                                },
                                 onSave = { existingId, cities, phone, title, listingType, cat, subcats, customCat, pricingType, desc, tags, imgs, bT, bD, bP, bDays, sT, sD, sP, sDays, pT, pD, pP, pDays, listingStatus, companyName, companyAddress, companyWebsite, workingHours, _ ->
                                     viewModel.saveService(
                                         existingId = existingId,
@@ -1329,7 +1402,29 @@ private fun AuthenticatedMarketplaceApp(
                                         modifier = cardModifier
                                     )
                                 },
-                                onReportReview = ::reportProfileReview
+                                onReportReview = ::reportProfileReview,
+                                businessCard = { cardModifier ->
+                                    BusinessProfileCard(
+                                        effectivePlan = effectivePlan,
+                                        activeListingsCount = activeListingsCount,
+                                        sponsoredCount = sponsoredListingIds.size,
+                                        promoCreditsFormatted = myPromoWallet?.formattedBalance() ?: "0,00 €",
+                                        calendarEnabled = myAvailability.calendarEnabled,
+                                        onOpenPlans = { navController.navigate(BusinessRoutes.SUBSCRIPTIONS) { launchSingleTop = true } },
+                                        onOpenDashboard = { navController.navigate(BusinessRoutes.DASHBOARD) { launchSingleTop = true } },
+                                        onOpenBoost = { navController.navigate(BusinessRoutes.boost()) { launchSingleTop = true } },
+                                        onOpenPortfolio = { navController.navigate(BusinessRoutes.PORTFOLIO_PROJECTS) { launchSingleTop = true } },
+                                        onOpenSchedule = { navController.navigate(BusinessRoutes.SCHEDULE) { launchSingleTop = true } },
+                                        onOpenReferrals = { navController.navigate(BusinessRoutes.REFERRALS) { launchSingleTop = true } },
+                                        onOpenAiAssistant = { navController.navigate(BusinessRoutes.AI_ASSISTANT) { launchSingleTop = true } },
+                                        modifier = cardModifier
+                                    )
+                                },
+                                basicListingStats = basicListingStats,
+                                sponsoredListingIds = sponsoredListingIds,
+                                effectivePlan = effectivePlan,
+                                onBoostListing = { id -> navController.navigate(BusinessRoutes.boost(id)) { launchSingleTop = true } },
+                                onUpgradePlan = { navController.navigate(BusinessRoutes.SUBSCRIPTIONS) { launchSingleTop = true } }
                             )
                         }
 
@@ -1349,7 +1444,20 @@ private fun AuthenticatedMarketplaceApp(
                                 currentUserId = viewModel.currentUserId,
                                 ordersState = ordersState,
                                 onBack = { navController.popBackStack() },
-                                onUpdateOrderStatus = viewModel::updateOrderStatus,
+                                onUpdateOrderStatus = { orderId, newStatus ->
+                                    viewModel.updateOrderStatus(orderId, newStatus)
+                                    if (newStatus == OrderStatus.COMPLETED) {
+                                        val order = (ordersState as? UiState.Success)?.data?.firstOrNull { it.id == orderId }
+                                        if (order != null && order.sellerId.isNotBlank()) {
+                                            extViewModel.trackEvent(
+                                                AnalyticsEventType.COMPLETED_ORDER,
+                                                ownerId = order.sellerId,
+                                                listingId = order.serviceId,
+                                                metadata = order.id
+                                            )
+                                        }
+                                    }
+                                },
                                 onSubmitReview = viewModel::submitReview,
                                 onOpenChat = ::openChat,
                                 onOpenService = { id -> navController.navigate(AppPages.listing(id)) }
@@ -1395,11 +1503,28 @@ private fun AuthenticatedMarketplaceApp(
                                 ?: (myServicesState as? UiState.Success)?.data?.firstOrNull { it.id == serviceId }
                             var hasAnswer by remember(serviceId) { mutableStateOf(false) }
                             var isDeleting by remember(serviceId) { mutableStateOf(false) }
+                            var showBookingDialog by remember(serviceId) { mutableStateOf(false) }
                             val liveService by remember(serviceId) {
                                 viewModel.observeService(serviceId).onEach { hasAnswer = true }
                             }.collectAsStateWithLifecycle(initialValue = fallbackService)
                             val resolvedService = liveService ?: fallbackService
                             val ownerId = resolvedService?.ownerId.orEmpty()
+                            LaunchedEffect(resolvedService?.id, ownerId) {
+                                val target = resolvedService
+                                if (target != null && ownerId.isNotBlank() && ownerId != viewModel.currentUserId) {
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.LISTING_VIEW,
+                                        ownerId = ownerId,
+                                        listingId = target.id
+                                    )
+                                }
+                            }
+                            val providerAvailability by remember(ownerId) {
+                                if (ownerId.isNotBlank()) extViewModel.observeProviderAvailability(ownerId) else flowOf(null)
+                            }.collectAsStateWithLifecycle(initialValue = null)
+                            val providerBookings by remember(ownerId) {
+                                if (ownerId.isNotBlank()) extViewModel.observeProviderBookings(ownerId) else flowOf(emptyList())
+                            }.collectAsStateWithLifecycle(initialValue = emptyList())
                             val ownerSafety = rememberPersonSafety(safety, ownerId, resolvedService?.ownerName.orEmpty()) {
                                 resolvedService?.let {
                                     report(ReportTarget(ReportType.LISTING, it.id, ownerId = it.ownerId, quote = it.title), it.ownerName)
@@ -1444,12 +1569,53 @@ private fun AuthenticatedMarketplaceApp(
                                 },
                                 onOpenChat = ::openChat,
                                 onPlaceOrder = { svc, tier, price, days, req ->
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.SERVICE_REQUEST,
+                                        ownerId = svc.ownerId,
+                                        listingId = svc.id
+                                    )
                                     viewModel.placeOrder(svc, tier, price, days, req) {
                                         openChat(svc.ownerId, svc.ownerName, svc.title)
                                     }
                                 },
-                                onShowMessage = viewModel::showMessage
+                                onShowMessage = viewModel::showMessage,
+                                isSponsored = serviceId in sponsoredListingIds,
+                                availability = providerAvailability,
+                                onBookSlot = if (ownerId.isNotBlank()) { { showBookingDialog = true } } else null,
+                                onContactClicked = { kind ->
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.CONTACT_CLICK,
+                                        ownerId = ownerId,
+                                        listingId = serviceId,
+                                        metadata = kind
+                                    )
+                                }
                             )
+
+                            val svc = resolvedService
+                            val avail = providerAvailability
+                            if (showBookingDialog && svc != null && avail != null) {
+                                BookAppointmentDialog(
+                                    providerName = svc.ownerName.ifBlank { "Специалист" },
+                                    availability = avail,
+                                    existingBookings = providerBookings,
+                                    onDismiss = { showBookingDialog = false },
+                                    onConfirm = { startMs, endMs, notes ->
+                                        extViewModel.createBooking(
+                                            providerId = svc.ownerId,
+                                            providerName = svc.ownerName.ifBlank { "Специалист" },
+                                            clientName = userProfile.displayName.ifBlank { "Клиент" },
+                                            listingId = svc.id,
+                                            listingTitle = svc.title,
+                                            startAtMillis = startMs,
+                                            endAtMillis = endMs,
+                                            notes = notes
+                                        ) {
+                                            showBookingDialog = false
+                                        }
+                                    }
+                                )
+                            }
                         }
 
                         composable(
@@ -1457,6 +1623,15 @@ private fun AuthenticatedMarketplaceApp(
                             arguments = listOf(navArgument("userId") { type = NavType.StringType })
                         ) { entry ->
                             val targetUserId = entry.arguments?.getString("userId").orEmpty()
+                            var showBookingDialog by remember(targetUserId) { mutableStateOf(false) }
+                            LaunchedEffect(targetUserId) {
+                                if (targetUserId.isNotBlank() && targetUserId != viewModel.currentUserId) {
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.PROFILE_VISIT,
+                                        ownerId = targetUserId
+                                    )
+                                }
+                            }
                             val profileFlow = remember(targetUserId) {
                                 if (targetUserId.isNotBlank()) viewModel.observePublicProfile(targetUserId) else flowOf(null)
                             }
@@ -1465,6 +1640,15 @@ private fun AuthenticatedMarketplaceApp(
                                 if (targetUserId.isNotBlank()) viewModel.observeProfileReviews(targetUserId) else flowOf(emptyList())
                             }
                             val profileReviews by profileReviewsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+                            val structuredPortfolio by remember(targetUserId) {
+                                if (targetUserId.isNotBlank()) extViewModel.observeProviderPortfolio(targetUserId) else flowOf(emptyList())
+                            }.collectAsStateWithLifecycle(initialValue = emptyList())
+                            val providerAvailability by remember(targetUserId) {
+                                if (targetUserId.isNotBlank()) extViewModel.observeProviderAvailability(targetUserId) else flowOf(null)
+                            }.collectAsStateWithLifecycle(initialValue = null)
+                            val providerBookings by remember(targetUserId) {
+                                if (targetUserId.isNotBlank()) extViewModel.observeProviderBookings(targetUserId) else flowOf(emptyList())
+                            }.collectAsStateWithLifecycle(initialValue = emptyList())
                             val userListings = remember(servicesState, myServicesState, targetUserId) {
                                 val all = (servicesState as? UiState.Success)?.data.orEmpty()
                                 val mine = (myServicesState as? UiState.Success)?.data.orEmpty()
@@ -1509,8 +1693,51 @@ private fun AuthenticatedMarketplaceApp(
                                 },
                                 onShowMessage = viewModel::showMessage,
                                 safety = targetSafety,
-                                onReportReview = ::reportProfileReview
+                                onReportReview = ::reportProfileReview,
+                                structuredPortfolio = structuredPortfolio,
+                                availability = providerAvailability,
+                                sponsoredListingIds = sponsoredListingIds,
+                                onBookSlot = if (targetUserId.isNotBlank()) { { showBookingDialog = true } } else null,
+                                onContactClicked = { kind ->
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.CONTACT_CLICK,
+                                        ownerId = targetUserId,
+                                        metadata = kind
+                                    )
+                                },
+                                onListingImpression = { listing ->
+                                    extViewModel.trackEvent(
+                                        AnalyticsEventType.IMPRESSION,
+                                        ownerId = listing.ownerId,
+                                        listingId = listing.id
+                                    )
+                                }
                             )
+
+                            val avail = providerAvailability
+                            if (showBookingDialog && avail != null) {
+                                val fallbackListing = userListings.firstOrNull()
+                                BookAppointmentDialog(
+                                    providerName = targetName,
+                                    availability = avail,
+                                    existingBookings = providerBookings,
+                                    onDismiss = { showBookingDialog = false },
+                                    onConfirm = { startMs, endMs, notes ->
+                                        extViewModel.createBooking(
+                                            providerId = targetUserId,
+                                            providerName = targetName,
+                                            clientName = userProfile.displayName.ifBlank { "Клиент" },
+                                            listingId = fallbackListing?.id.orEmpty(),
+                                            listingTitle = fallbackListing?.title ?: "Запазване на час",
+                                            startAtMillis = startMs,
+                                            endAtMillis = endMs,
+                                            notes = notes
+                                        ) {
+                                            showBookingDialog = false
+                                        }
+                                    }
+                                )
+                            }
                         }
 
                         directoryRoutes(
@@ -1530,6 +1757,21 @@ private fun AuthenticatedMarketplaceApp(
                                     focusExploreSearch = true
                                     openBusinesses(place)
                                 }
+                            )
+                        )
+
+                        businessRoutes(
+                            nav = navController,
+                            extVm = extViewModel,
+                            host = BusinessNavigationHost(
+                                currentUserId = viewModel.currentUserId,
+                                myListingsFlow = viewModel.myServicesState,
+                                allListingsFlow = viewModel.servicesState,
+                                userProfileFlow = viewModel.userProfile,
+                                ownerRatingsMapFlow = viewModel.ownerRatingsMap,
+                                openListing = { id -> if (id.isNotBlank()) navController.navigate(AppPages.listing(id)) },
+                                openUser = { uid -> if (uid.isNotBlank()) navController.navigate(AppPages.person(uid)) },
+                                showMessage = viewModel::showMessage
                             )
                         )
 
@@ -1576,6 +1818,13 @@ private fun AuthenticatedMarketplaceApp(
                                 onMarkAsRead = { viewModel.markThreadAsRead(threadId) },
                                 onSendMessage = { text ->
                                     viewModel.sendMessage(peerId, peerName, serviceTitle, text)
+                                    if (peerId.isNotBlank() && peerId != viewModel.currentUserId) {
+                                        extViewModel.trackEvent(
+                                            AnalyticsEventType.MESSAGE_STARTED,
+                                            ownerId = peerId,
+                                            metadata = threadId
+                                        )
+                                    }
                                 },
                                 onMarkServiceCompleted = {
                                     viewModel.markServiceCompletedByMe(peerId, peerName, serviceTitle)

@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.WorkOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,6 +91,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.monetization.SubscriptionPlan
+import com.example.data.monetization.SubscriptionPolicy
 import com.example.data.remote.ListingStatus
 import com.example.data.remote.ListingType
 import com.example.data.remote.PricingType
@@ -451,7 +454,10 @@ fun CreateServiceScreen(
     ) -> Unit,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    ownerName: String = ""
+    ownerName: String = "",
+    effectivePlan: SubscriptionPlan = SubscriptionPlan.BASIC,
+    activeListingsCount: Int = 0,
+    onUpgradePlan: (() -> Unit)? = null
 ) {
     val initialCities = remember(defaultCity, editingService?.id) {
         val existing = editingService?.resolvedCities().orEmpty()
@@ -480,6 +486,7 @@ fun CreateServiceScreen(
     var issue by remember { mutableStateOf<FormIssue?>(null) }
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showCityPicker by remember { mutableStateOf(false) }
+    var showCapLimitDialog by remember { mutableStateOf(false) }
     val step = steps[stepIndex]
 
     // The phone follows the profile exactly as the old keyed state did.
@@ -510,13 +517,7 @@ fun CreateServiceScreen(
         }
     }
 
-    val submit: () -> Unit = submit@{
-        val failing = steps.firstOrNull { form.errorFor(it) != null }
-        if (failing != null) {
-            goTo(failing.ordinal)
-            issue = form.issueFor(failing)
-            return@submit
-        }
+    val performSave: (ListingStatus) -> Unit = { status ->
         val bPrice = if (form.isCompany && form.priceNegotiable) 0 else (form.basicPrice.toIntOrNull() ?: 0)
         val bDays = form.basicDays.trim().toIntOrNull() ?: 0
         val onReset: () -> Unit = {
@@ -526,7 +527,6 @@ fun CreateServiceScreen(
                 furthestStep = 0
             }
         }
-        val status = if (editingService != null) form.listingStatus else ListingStatus.ACTIVE
         val savedCompanyName = if (form.isCompany) form.cleanCompanyName() else ""
         val savedCompanyAddress = if (form.isCompany) form.cleanCompanyAddress() else ""
         val savedCompanyWebsite = if (form.isCompany) form.cleanCompanyWebsite() else ""
@@ -608,6 +608,24 @@ fun CreateServiceScreen(
                 onReset
             )
         }
+    }
+
+    val submit: () -> Unit = submit@{
+        val failing = steps.firstOrNull { form.errorFor(it) != null }
+        if (failing != null) {
+            goTo(failing.ordinal)
+            issue = form.issueFor(failing)
+            return@submit
+        }
+        val targetStatus = if (editingService != null) form.listingStatus else ListingStatus.ACTIVE
+        val editingAlreadyActive = editingService?.resolvedListingStatus() == ListingStatus.ACTIVE
+        if (targetStatus == ListingStatus.ACTIVE &&
+            !SubscriptionPolicy.canPublishOrActivate(effectivePlan, activeListingsCount, editingAlreadyActive)
+        ) {
+            showCapLimitDialog = true
+            return@submit
+        }
+        performSave(targetStatus)
     }
 
     // Step back inside the wizard first; from the first step (or the edit summary) leave as before.
@@ -785,6 +803,47 @@ fun CreateServiceScreen(
             },
             onDismiss = { showCityPicker = false },
             contextPlace = form.selectedCities.firstOrNull() ?: defaultCity
+        )
+    }
+
+    if (showCapLimitDialog) {
+        val cap = effectivePlan.maxActiveListings ?: SubscriptionPlan.PRO.maxActiveListings ?: 3
+        AlertDialog(
+            onDismissRequest = { showCapLimitDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text("Достигнат лимит на активните обяви") },
+            text = {
+                Text(
+                    "Текущият ви план (${effectivePlan.displayName}) позволява до $cap активни обяви едновременно " +
+                        "(в момента имате $activeListingsCount активни). Можете да освободите място като спрете/изтриете стара обява, " +
+                        "да запазите тази като спряна без да губите данни или да надградите плана."
+                )
+            },
+            confirmButton = {
+                if (onUpgradePlan != null) {
+                    AppButton(
+                        text = "Надгради плана",
+                        onClick = {
+                            showCapLimitDialog = false
+                            onUpgradePlan()
+                        },
+                        height = ControlHeight.medium,
+                        modifier = Modifier.testTag("cap_limit_upgrade_btn")
+                    )
+                }
+            },
+            dismissButton = {
+                AppOutlinedButton(
+                    text = "Запази като спряна",
+                    onClick = {
+                        showCapLimitDialog = false
+                        form.listingStatus = ListingStatus.PAUSED
+                        performSave(ListingStatus.PAUSED)
+                    },
+                    height = ControlHeight.medium,
+                    modifier = Modifier.testTag("cap_limit_pause_btn")
+                )
+            }
         )
     }
 }

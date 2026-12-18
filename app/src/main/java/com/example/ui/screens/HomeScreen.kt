@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -47,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,7 +163,8 @@ private fun buildHomeSections(
     currentUserId: String,
     profile: UserProfile,
     ratings: Map<String, UserRatingSummary>,
-    businesses: DirectoryHome?
+    businesses: DirectoryHome?,
+    sponsoredListingIds: Set<String> = emptySet()
 ): HomeSections {
     val active = all.filter { it.resolvedListingStatus() == ListingStatus.ACTIVE }
     val fromOthers = active.filter { it.ownerId != currentUserId }
@@ -208,12 +211,16 @@ private fun buildHomeSections(
         is ExploreResultItem.Business -> (item.item.entry.lastVerifiedOnDay ?: item.item.entry.importedOnDay) * 86_400L
     }
 
+    fun isSponsored(item: ExploreResultItem): Boolean =
+        item is ExploreResultItem.Listing && item.service.id in sponsoredListingIds
+
     val combinedOffers: List<ExploreResultItem> =
         offers.map { ExploreResultItem.Listing(it) } + directoryItems.map { ExploreResultItem.Business(it) }
 
     val recommended = combinedOffers
         .sortedWith(
-            compareByDescending<ExploreResultItem> { it.sortRating }
+            compareByDescending<ExploreResultItem> { isSponsored(it) }
+                .thenByDescending { it.sortRating }
                 .thenByDescending { relevance(it) }
                 .thenByDescending { popularity(it) }
                 .thenByDescending { recency(it) }
@@ -225,7 +232,8 @@ private fun buildHomeSections(
     val popular = combinedOffers
         .filter { it.key !in recommendedKeys }
         .sortedWith(
-            compareByDescending<ExploreResultItem> { it.sortRating }
+            compareByDescending<ExploreResultItem> { isSponsored(it) }
+                .thenByDescending { it.sortRating }
                 .thenByDescending { popularity(it) }
                 .thenByDescending { recency(it) }
                 .thenBy { it.key }
@@ -309,7 +317,10 @@ fun HomeScreen(
     /** Businesses from the directory. Null while there is nothing to show, for example before it is published. */
     businesses: DirectoryHome? = null,
     onOpenBusiness: (String) -> Unit = {},
-    onOpenDirectory: () -> Unit = {}
+    onOpenDirectory: () -> Unit = {},
+    sponsoredListingIds: Set<String> = emptySet(),
+    onOpenAiAssistant: (() -> Unit)? = null,
+    onListingImpression: ((ServiceListing) -> Unit)? = null
 ) {
     val reduced = LocalReducedMotion.current
     val context = LocalContext.current
@@ -326,9 +337,9 @@ fun HomeScreen(
             st == OrderStatus.PENDING || st == OrderStatus.IN_PROGRESS || st == OrderStatus.DELIVERED
         }
     }
-    val sections = remember(servicesState, ownerRatings, profile, currentUserId, businesses) {
+    val sections = remember(servicesState, ownerRatings, profile, currentUserId, businesses, sponsoredListingIds) {
         (servicesState as? UiState.Success)?.data?.let {
-            buildHomeSections(it, currentUserId, profile, ownerRatings, businesses)
+            buildHomeSections(it, currentUserId, profile, ownerRatings, businesses, sponsoredListingIds)
         }
     }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -391,6 +402,7 @@ fun HomeScreen(
                     onFavorites = onNavigateToFavorites,
                     onOrders = onNavigateToOrders,
                     onMessages = onNavigateToMessages,
+                    onOpenAiAssistant = onOpenAiAssistant,
                     modifier = Modifier.padding(top = 12.dp)
                 )
             }
@@ -480,12 +492,16 @@ fun HomeScreen(
                                             when (result) {
                                                 is ExploreResultItem.Listing -> {
                                                     val service = result.service
+                                                    LaunchedEffect(service.id) {
+                                                        onListingImpression?.invoke(service)
+                                                    }
                                                     ServiceCardCompact(
                                                         service = service,
                                                         isFavorite = service.id in favoriteIds,
                                                         onClick = { onServiceClick(service.id) },
                                                         onToggleFavorite = { onToggleFavorite(service.id) },
                                                         ownerRating = ownerRatings[service.ownerId],
+                                                        isSponsored = service.id in sponsoredListingIds,
                                                         tag = "home_compact_card_${service.id}",
                                                         modifier = Modifier.width(248.dp)
                                                     )
@@ -585,6 +601,9 @@ fun HomeScreen(
                                 when (result) {
                                     is ExploreResultItem.Listing -> {
                                         val service = result.service
+                                        LaunchedEffect(service.id) {
+                                            onListingImpression?.invoke(service)
+                                        }
                                         ServiceListingCard(
                                             service = service,
                                             isFavorite = service.id in favoriteIds,
@@ -592,6 +611,7 @@ fun HomeScreen(
                                             onClick = { onServiceClick(service.id) },
                                             onToggleFavorite = { onToggleFavorite(service.id) },
                                             ownerRating = ownerRatings[service.ownerId],
+                                            isSponsored = service.id in sponsoredListingIds,
                                             modifier = itemModifier
                                         )
                                     }
@@ -815,6 +835,7 @@ private fun QuickAccessRow(
     onFavorites: () -> Unit,
     onOrders: () -> Unit,
     onMessages: () -> Unit,
+    onOpenAiAssistant: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     LazyRow(
@@ -830,6 +851,16 @@ private fun QuickAccessRow(
                 emphasized = true,
                 modifier = Modifier.testTag("home_quick_create")
             )
+        }
+        if (onOpenAiAssistant != null) {
+            item {
+                QuickChip(
+                    icon = Icons.Rounded.AutoAwesome,
+                    label = "AI Асистент",
+                    onClick = onOpenAiAssistant,
+                    modifier = Modifier.testTag("home_quick_ai_assistant")
+                )
+            }
         }
         item {
             QuickChip(

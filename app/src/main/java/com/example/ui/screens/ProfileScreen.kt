@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.AlertDialog
@@ -98,7 +100,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.analytics.ListingBasicStats
 import com.example.data.local.AppPreferences
+import com.example.data.monetization.SubscriptionPlan
+import com.example.data.monetization.SubscriptionPolicy
 import com.example.data.remote.ListingStatus
 import com.example.data.remote.ProfileReview
 import com.example.data.remote.ServiceCatalog
@@ -221,7 +226,13 @@ fun ProfileScreen(
     /** The person's reports and the people they have blocked. */
     safetyCard: (@Composable (Modifier) -> Unit)? = null,
     onReportReview: ((ProfileReview) -> Unit)? = null,
-    legalLinks: LegalLinks = LegalLinks.CURRENT
+    legalLinks: LegalLinks = LegalLinks.CURRENT,
+    businessCard: (@Composable (Modifier) -> Unit)? = null,
+    basicListingStats: Map<String, ListingBasicStats> = emptyMap(),
+    sponsoredListingIds: Set<String> = emptySet(),
+    effectivePlan: SubscriptionPlan = SubscriptionPlan.BASIC,
+    onBoostListing: ((String) -> Unit)? = null,
+    onUpgradePlan: (() -> Unit)? = null
 ) {
     var selectedSection by remember { mutableIntStateOf(0) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -229,6 +240,7 @@ fun ProfileScreen(
     var editAtPortfolio by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var deleteCandidateId by remember { mutableStateOf<String?>(null) }
+    var showCapLimitDialog by remember { mutableStateOf(false) }
     var portfolioPreviewIndex by remember { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -255,7 +267,11 @@ fun ProfileScreen(
         )
     }
     val userRole = UserRole.fromKey(profile.role)
+    val myServicesList = (myServicesState as? UiState.Success)?.data.orEmpty()
     val myServicesCount = (myServicesState as? UiState.Success)?.data?.size
+    val activeListingsCount = remember(myServicesList) {
+        SubscriptionPolicy.activeListingsCount(myServicesList)
+    }
     val completion = remember(profile) { profileCompletion(profile) }
     val pickedLabels = remember(profile.interestedCategories, profile.customServices, profile.skills) {
         val cats = profile.interestedCategories.mapNotNull { key ->
@@ -347,6 +363,7 @@ fun ProfileScreen(
                             showEditDialog = true
                         }
                     )
+                    businessCard?.invoke(Modifier.fillMaxWidth())
                 }
             }
 
@@ -435,10 +452,27 @@ fun ProfileScreen(
                                     onToggleFavorite = { onToggleFavorite(service.id) },
                                     ownerRating = ownerRatings[service.ownerId],
                                     showStatusBadge = true,
+                                    isSponsored = service.id in sponsoredListingIds,
                                     ownerFooterSlot = {
                                         OwnListingFooter(
                                             service = service,
-                                            onUpdateStatus = { status -> onUpdateServiceStatus(service.id, status) },
+                                            stats = basicListingStats[service.id],
+                                            isSponsored = service.id in sponsoredListingIds,
+                                            onBoost = onBoostListing?.let { cb -> { cb(service.id) } },
+                                            onUpdateStatus = { status ->
+                                                val alreadyActive = service.resolvedListingStatus() == ListingStatus.ACTIVE
+                                                if (status == ListingStatus.ACTIVE &&
+                                                    !SubscriptionPolicy.canPublishOrActivate(
+                                                        effectivePlan,
+                                                        activeListingsCount,
+                                                        alreadyActive
+                                                    )
+                                                ) {
+                                                    showCapLimitDialog = true
+                                                } else {
+                                                    onUpdateServiceStatus(service.id, status)
+                                                }
+                                            },
                                             onEdit = { onEditService(service.id) },
                                             onDelete = { deleteCandidateId = service.id }
                                         )
@@ -582,6 +616,37 @@ fun ProfileScreen(
             },
             dismissButton = {
                 AppTextButton(text = "Отказ", onClick = { showSignOutConfirm = false })
+            }
+        )
+    }
+
+    if (showCapLimitDialog) {
+        val cap = effectivePlan.maxActiveListings ?: SubscriptionPlan.PRO.maxActiveListings ?: 3
+        AlertDialog(
+            onDismissRequest = { showCapLimitDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text("Достигнат лимит на активните обяви") },
+            text = {
+                Text(
+                    "Текущият ви план (${effectivePlan.displayName}) позволява до $cap активни обяви едновременно " +
+                        "(имате $activeListingsCount активни). Можете да спрете или изтриете друга активна обява, или да надградите плана."
+                )
+            },
+            confirmButton = {
+                if (onUpgradePlan != null) {
+                    AppButton(
+                        text = "Надгради плана",
+                        onClick = {
+                            showCapLimitDialog = false
+                            onUpgradePlan()
+                        },
+                        height = ControlHeight.medium,
+                        modifier = Modifier.testTag("profile_cap_limit_upgrade_btn")
+                    )
+                }
+            },
+            dismissButton = {
+                AppTextButton(text = "Разбрах", onClick = { showCapLimitDialog = false })
             }
         )
     }
@@ -1191,6 +1256,9 @@ private fun NotificationToggleRow(
 @Composable
 private fun OwnListingFooter(
     service: ServiceListing,
+    stats: ListingBasicStats? = null,
+    isSponsored: Boolean = false,
+    onBoost: (() -> Unit)? = null,
     onUpdateStatus: (ListingStatus) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -1200,6 +1268,20 @@ private fun OwnListingFooter(
         modifier = Modifier.padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val views = stats?.viewsCount ?: 0
+        val messages = stats?.messagesCount ?: 0
+        Surface(
+            shape = RoundedCornerShape(Radius.sm),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Прегледи: $views · Съобщения/запитвания: $messages",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
         if (service.hiddenByModerator) {
             HiddenListingNotice(reason = service.hiddenReason, isOwner = true)
         } else {
@@ -1215,13 +1297,20 @@ private fun OwnListingFooter(
             )
         }
         // Quiet text actions: the card itself opens the listing, so these stay secondary.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(x = 12.dp),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (!service.hiddenByModerator && onBoost != null) {
+                AppTextButton(
+                    text = if (isSponsored) "Спонсорирано" else "Промотирай",
+                    onClick = onBoost,
+                    leadingIcon = if (isSponsored) Icons.Rounded.Campaign else Icons.Rounded.RocketLaunch,
+                    color = if (isSponsored) MaterialTheme.extended.highlight else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("profile_boost_${service.id}")
+                )
+            }
             AppTextButton(
                 text = "Изтрий",
                 onClick = onDelete,

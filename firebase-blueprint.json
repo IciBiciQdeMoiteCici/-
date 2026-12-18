@@ -186,6 +186,196 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["recipientUid", "senderId", "senderName", "type", "title", "body", "read", "targetType", "createdAt"]
+    },
+    "ProviderSubscription": {
+      "description": "Provider subscription plan (Basic free or Play-verified PRO/BUSINESS)",
+      "properties": {
+        "userId": { "type": "string" },
+        "plan": { "type": "string" },
+        "status": { "type": "string" },
+        "playProductId": { "type": "string" },
+        "purchaseToken": { "type": "string" },
+        "orderId": { "type": "string" },
+        "startedAtMillis": { "type": "integer" },
+        "expiresAtMillis": { "type": "integer" },
+        "autoRenewing": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "plan", "status", "playProductId", "purchaseToken", "orderId", "startedAtMillis", "expiresAtMillis", "autoRenewing", "createdAt", "updatedAt"]
+    },
+    "BoostCampaign": {
+      "description": "Paid listing promotion campaign verified via Google Play Billing",
+      "properties": {
+        "listingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "listingTitle": { "type": "string" },
+        "packageKey": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "priceCents": { "type": "integer" },
+        "playProductId": { "type": "string" },
+        "purchaseToken": { "type": "string" },
+        "orderId": { "type": "string" },
+        "paymentStatus": { "type": "string" },
+        "campaignStatus": { "type": "string" },
+        "startAtMillis": { "type": "integer" },
+        "endAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "ownerId", "listingTitle", "packageKey", "durationDays", "priceCents", "playProductId", "purchaseToken", "orderId", "paymentStatus", "campaignStatus", "startAtMillis", "endAtMillis", "createdAt", "updatedAt"]
+    },
+    "AnalyticsEvent": {
+      "description": "Real non-owner analytics telemetry event for listings, profiles, and campaigns",
+      "properties": {
+        "eventType": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "listingId": { "type": "string" },
+        "campaignId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "dayKey": { "type": "string" },
+        "occurredAtMillis": { "type": "integer" },
+        "metadata": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "ownerId", "listingId", "campaignId", "actorUid", "dayKey", "occurredAtMillis", "metadata", "createdAt"]
+    },
+    "PortfolioProject": {
+      "description": "Structured portfolio case study with before/after photos for PRO/BUSINESS providers",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "beforeImages": { "type": "array", "items": { "type": "string" } },
+        "afterImages": { "type": "array", "items": { "type": "string" } },
+        "galleryImages": { "type": "array", "items": { "type": "string" } },
+        "durationLabel": { "type": "string" },
+        "priceLabel": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "description", "beforeImages", "afterImages", "galleryImages", "durationLabel", "priceLabel", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "ProviderAvailabilitySettings": {
+      "description": "Optional provider work schedule and contact channel controls",
+      "properties": {
+        "providerId": { "type": "string" },
+        "calendarEnabled": { "type": "boolean" },
+        "phoneContactEnabled": { "type": "boolean" },
+        "chatContactEnabled": { "type": "boolean" },
+        "bookingContactEnabled": { "type": "boolean" },
+        "workingDays": { "type": "array", "items": { "type": "integer" } },
+        "startHour": { "type": "integer" },
+        "endHour": { "type": "integer" },
+        "slotMinutes": { "type": "integer" },
+        "note": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "calendarEnabled", "phoneContactEnabled", "chatContactEnabled", "bookingContactEnabled", "workingDays", "startHour", "endHour", "slotMinutes", "note", "updatedAt"]
+    },
+    "BookingRequest": {
+      "description": "Time-slot appointment request between client and provider",
+      "properties": {
+        "providerId": { "type": "string" },
+        "providerName": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "listingId": { "type": "string" },
+        "listingTitle": { "type": "string" },
+        "startAtMillis": { "type": "integer" },
+        "endAtMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "providerName", "clientId", "clientName", "participantUids", "listingId", "listingTitle", "startAtMillis", "endAtMillis", "notes", "status", "createdAt", "updatedAt"]
+    },
+    "AiClientRequest": {
+      "description": "Client request created with AI Client Assistant and routed to matching providers",
+      "properties": {
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "problemDescription": { "type": "string" },
+        "category": { "type": "string" },
+        "subcategory": { "type": "string" },
+        "city": { "type": "string" },
+        "budgetEur": { "type": "integer" },
+        "timeframe": { "type": "string" },
+        "clarifyingAnswers": { "type": "string" },
+        "matchedProviderIds": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientId", "clientName", "problemDescription", "category", "subcategory", "city", "budgetEur", "timeframe", "clarifyingAnswers", "matchedProviderIds", "status", "createdAt", "updatedAt"]
+    },
+    "AiProviderOffer": {
+      "description": "Real provider quote submitted for an AI client request",
+      "properties": {
+        "requestId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "providerName": { "type": "string" },
+        "clientId": { "type": "string" },
+        "listingId": { "type": "string" },
+        "priceEur": { "type": "integer" },
+        "timelineLabel": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "providerId", "providerName", "clientId", "listingId", "priceEur", "timelineLabel", "message", "status", "createdAt", "updatedAt"]
+    },
+    "ReferralProfile": {
+      "description": "User referral code and participation summary",
+      "properties": {
+        "userId": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "invitedCount": { "type": "integer" },
+        "qualifyingCount": { "type": "integer" },
+        "referredByCode": { "type": "string" },
+        "referredByUid": { "type": "string" },
+        "usedReferral": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referralCode", "updatedAt"]
+    },
+    "ReferralInvite": {
+      "description": "Referral invite tracking Steps 1-3 with Step 4 reward payout locked until Step 4 is defined",
+      "properties": {
+        "inviterUid": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "inviteeUid": { "type": "string" },
+        "inviteeDisplayName": { "type": "string" },
+        "deviceFingerprint": { "type": "string" },
+        "step1Installed": { "type": "boolean" },
+        "step2ProfileVerified": { "type": "boolean" },
+        "step3FirstActionDone": { "type": "boolean" },
+        "step4Completed": { "type": "boolean" },
+        "status": { "type": "string" },
+        "rewardCredited": { "type": "boolean" },
+        "rewardCents": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviterUid", "referralCode", "inviteeUid", "inviteeDisplayName", "deviceFingerprint", "step1Installed", "step2ProfileVerified", "step3FirstActionDone", "step4Completed", "status", "rewardCredited", "rewardCents", "createdAt", "updatedAt"]
+    },
+    "PromoWallet": {
+      "description": "Server-controlled promotional credits wallet usable only for account/listing promotion",
+      "properties": {
+        "userId": { "type": "string" },
+        "balanceCents": { "type": "integer" },
+        "totalEarnedCents": { "type": "integer" },
+        "totalSpentOnBoostCents": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "balanceCents", "totalEarnedCents", "totalSpentOnBoostCents", "updatedAt"]
     }
   },
   "firestore": {
@@ -199,6 +389,17 @@
     "/profileReviews/{reviewId}": { "schema": "ProfileReview", "description": "Profile reviews for clients and providers" },
     "/orders/{orderId}": { "schema": "Order", "description": "Marketplace orders" },
     "/threads/{threadId}": { "schema": "ChatThread", "description": "Chat threads" },
-    "/threads/{threadId}/messages/{messageId}": { "schema": "ChatMessage", "description": "Chat messages" }
+    "/threads/{threadId}/messages/{messageId}": { "schema": "ChatMessage", "description": "Chat messages" },
+    "/subscriptions/{userId}": { "schema": "ProviderSubscription", "description": "Provider subscription state" },
+    "/boostCampaigns/{campaignId}": { "schema": "BoostCampaign", "description": "Paid listing promotion campaigns" },
+    "/analyticsEvents/{eventId}": { "schema": "AnalyticsEvent", "description": "Marketplace analytics events" },
+    "/portfolioProjects/{projectId}": { "schema": "PortfolioProject", "description": "Structured provider portfolio projects" },
+    "/availabilitySettings/{providerId}": { "schema": "ProviderAvailabilitySettings", "description": "Provider calendar and contact channel settings" },
+    "/bookings/{bookingId}": { "schema": "BookingRequest", "description": "Time-slot booking requests" },
+    "/aiRequests/{requestId}": { "schema": "AiClientRequest", "description": "AI-assisted client service requests" },
+    "/offers/{offerId}": { "schema": "AiProviderOffer", "description": "Provider offers for AI requests" },
+    "/referrals/{uid}": { "schema": "ReferralProfile", "description": "User referral code and referral counters" },
+    "/referralInvites/{inviteId}": { "schema": "ReferralInvite", "description": "Referral invite verification milestones" },
+    "/promoWallets/{uid}": { "schema": "PromoWallet", "description": "Promotional credit wallet (server-managed)" }
   }
 }

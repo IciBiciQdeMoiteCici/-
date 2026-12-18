@@ -73,8 +73,9 @@ object ServiceSearch {
     fun filterAndSort(
         listings: List<ServiceListing>,
         criteria: SearchCriteria,
-        ratings: Map<String, UserRatingSummary>
-    ): List<ServiceListing> = sort(listings.filter { matches(it, criteria) }, criteria, ratings)
+        ratings: Map<String, UserRatingSummary>,
+        sponsoredListingIds: Set<String> = emptySet()
+    ): List<ServiceListing> = sort(listings.filter { matches(it, criteria) }, criteria, ratings, sponsoredListingIds)
 
     fun isRemote(svc: ServiceListing): Boolean =
         svc.resolvedCities().any { BulgarianLocations.resolve(it).label == ServiceCatalog.REMOTE }
@@ -251,12 +252,14 @@ object ServiceSearch {
     fun sort(
         listings: List<ServiceListing>,
         criteria: SearchCriteria,
-        ratings: Map<String, UserRatingSummary>
+        ratings: Map<String, UserRatingSummary>,
+        sponsoredListingIds: Set<String> = emptySet()
     ): List<ServiceListing> {
         fun count(svc: ServiceListing) = ratings[svc.ownerId]?.reviewCount ?: 0
         fun average(svc: ServiceListing) = ratings[svc.ownerId]?.takeIf { it.reviewCount > 0 }?.averageRating ?: 0.0
         // A listing still waiting for its server time has just been added.
         fun addedAt(svc: ServiceListing) = svc.createdAt?.seconds ?: Long.MAX_VALUE
+        fun isSponsored(svc: ServiceListing) = svc.id in sponsoredListingIds
 
         val anchor = anchorOf(criteria)
         return when (criteria.sort) {
@@ -268,7 +271,8 @@ object ServiceSearch {
                     return if (n == 0) 0.0 else (PRIOR_REVIEWS * prior + average(svc) * n) / (PRIOR_REVIEWS + n)
                 }
                 listings.sortedWith(
-                    compareByDescending<ServiceListing> { it.rating }
+                    compareByDescending<ServiceListing> { isSponsored(it) }
+                        .thenByDescending { it.rating }
                         .thenBy { locationTier(anchor, it) }
                         .thenByDescending { count(it) > 0 }
                         .thenByDescending { weighted(it) }
@@ -276,35 +280,41 @@ object ServiceSearch {
                 )
             }
             SortOption.TOP_RATED -> listings.sortedWith(
-                compareByDescending<ServiceListing> { it.rating }
+                compareByDescending<ServiceListing> { isSponsored(it) }
+                    .thenByDescending { it.rating }
                     .thenByDescending { count(it) > 0 }
                     .thenByDescending { average(it) }
                     .thenByDescending { count(it) }
                     .thenByDescending { addedAt(it) }
             )
             SortOption.MOST_REVIEWED -> listings.sortedWith(
-                compareByDescending<ServiceListing> { count(it) }
+                compareByDescending<ServiceListing> { isSponsored(it) }
+                    .thenByDescending { count(it) }
                     .thenByDescending { it.rating }
                     .thenByDescending { average(it) }
                     .thenByDescending { addedAt(it) }
             )
             SortOption.NEAREST -> listings.sortedWith(
-                compareBy<ServiceListing> { BulgarianLocations.proximity(anchor, it.resolvedCities()) }
+                compareByDescending<ServiceListing> { isSponsored(it) }
+                    .thenBy { BulgarianLocations.proximity(anchor, it.resolvedCities()) }
                     .thenByDescending { it.rating }
                     .thenByDescending { count(it) > 0 }
                     .thenByDescending { average(it) }
                     .thenByDescending { addedAt(it) }
             )
             SortOption.NEWEST -> listings.sortedWith(
-                compareByDescending<ServiceListing> { addedAt(it) }
+                compareByDescending<ServiceListing> { isSponsored(it) }
+                    .thenByDescending { addedAt(it) }
                     .thenByDescending { it.rating }
             )
             SortOption.PRICE_LOW -> listings.sortedWith(
-                compareBy<ServiceListing> { it.basicPriceBgn }
+                compareByDescending<ServiceListing> { isSponsored(it) }
+                    .thenBy { it.basicPriceBgn }
                     .thenByDescending { it.rating }
             )
             SortOption.PRICE_HIGH -> listings.sortedWith(
-                compareByDescending<ServiceListing> { it.basicPriceBgn }
+                compareByDescending<ServiceListing> { isSponsored(it) }
+                    .thenByDescending { it.basicPriceBgn }
                     .thenByDescending { it.rating }
             )
         }
@@ -315,7 +325,8 @@ object ServiceSearch {
         businesses: List<BusinessItem>,
         criteria: SearchCriteria,
         ratings: Map<String, UserRatingSummary>,
-        minRating: Float = 0f
+        minRating: Float = 0f,
+        sponsoredListingIds: Set<String> = emptySet()
     ): List<ExploreResultItem> {
         val matchingListings = listings.filter { svc ->
             matches(svc, criteria) && (minRating <= 0f || (ratings[svc.ownerId]?.let { it.reviewCount > 0 && it.averageRating >= minRating } == true) || svc.rating >= minRating)
@@ -360,9 +371,13 @@ object ServiceSearch {
         fun isVerifiedBusiness(item: ExploreResultItem): Boolean =
             item is ExploreResultItem.Business && item.item.entry.isOwnerVerified
 
+        fun isSponsored(item: ExploreResultItem): Boolean =
+            item is ExploreResultItem.Listing && item.service.id in sponsoredListingIds
+
         return when (criteria.sort) {
             SortOption.RECOMMENDED -> combined.sortedWith(
-                compareByDescending<ExploreResultItem> { it.sortRating }
+                compareByDescending<ExploreResultItem> { isSponsored(it) }
+                    .thenByDescending { it.sortRating }
                     .thenBy { locationTierForPlaces(anchor, places(it)) }
                     .thenByDescending { count(it) > 0 || isVerifiedBusiness(it) }
                     .thenByDescending { weighted(it) }
@@ -370,7 +385,8 @@ object ServiceSearch {
                     .thenBy { it.key }
             )
             SortOption.TOP_RATED -> combined.sortedWith(
-                compareByDescending<ExploreResultItem> { it.sortRating }
+                compareByDescending<ExploreResultItem> { isSponsored(it) }
+                    .thenByDescending { it.sortRating }
                     .thenByDescending { count(it) > 0 }
                     .thenByDescending { average(it) }
                     .thenByDescending { count(it) }
@@ -378,14 +394,16 @@ object ServiceSearch {
                     .thenBy { it.key }
             )
             SortOption.MOST_REVIEWED -> combined.sortedWith(
-                compareByDescending<ExploreResultItem> { count(it) }
+                compareByDescending<ExploreResultItem> { isSponsored(it) }
+                    .thenByDescending { count(it) }
                     .thenByDescending { it.sortRating }
                     .thenByDescending { average(it) }
                     .thenByDescending { recency(it) }
                     .thenBy { it.key }
             )
             SortOption.NEAREST -> combined.sortedWith(
-                compareBy<ExploreResultItem> { BulgarianLocations.proximity(anchor, places(it)) }
+                compareByDescending<ExploreResultItem> { isSponsored(it) }
+                    .thenBy { BulgarianLocations.proximity(anchor, places(it)) }
                     .thenByDescending { it.sortRating }
                     .thenByDescending { count(it) > 0 }
                     .thenByDescending { average(it) }
@@ -393,18 +411,21 @@ object ServiceSearch {
                     .thenBy { it.key }
             )
             SortOption.NEWEST -> combined.sortedWith(
-                compareByDescending<ExploreResultItem> { recency(it) }
+                compareByDescending<ExploreResultItem> { isSponsored(it) }
+                    .thenByDescending { recency(it) }
                     .thenByDescending { it.sortRating }
                     .thenBy { it.key }
             )
             SortOption.PRICE_LOW -> combined.sortedWith(
-                compareBy<ExploreResultItem> { if (it is ExploreResultItem.Listing) 0 else 1 }
+                compareByDescending<ExploreResultItem> { isSponsored(it) }
+                    .thenBy { if (it is ExploreResultItem.Listing) 0 else 1 }
                     .thenBy { if (it is ExploreResultItem.Listing) it.service.basicPriceBgn else Int.MAX_VALUE }
                     .thenByDescending { it.sortRating }
                     .thenBy { it.key }
             )
             SortOption.PRICE_HIGH -> combined.sortedWith(
-                compareBy<ExploreResultItem> { if (it is ExploreResultItem.Listing) 0 else 1 }
+                compareByDescending<ExploreResultItem> { isSponsored(it) }
+                    .thenBy { if (it is ExploreResultItem.Listing) 0 else 1 }
                     .thenByDescending { if (it is ExploreResultItem.Listing) it.service.basicPriceBgn else Int.MIN_VALUE }
                     .thenByDescending { it.sortRating }
                     .thenBy { it.key }

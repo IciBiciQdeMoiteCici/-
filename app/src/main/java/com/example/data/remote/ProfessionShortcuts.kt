@@ -158,6 +158,28 @@ object ProfessionShortcuts {
                 "Видеозаснемане на сватби и тържества",
                 "Въздушно видео и снимки с дрон"
             )
+        ),
+        ProfessionShortcut(
+            id = "pets",
+            label = "Домашни любимци",
+            category = ServiceCategory.PETS,
+            subcategories = setOf(
+                "Разхождане на кучета",
+                "Гледане на домашни любимци в дома на стопанина",
+                "Подстригване и груминг на кучета",
+                "Къпане и хигиена на домашни любимци"
+            )
+        ),
+        ProfessionShortcut(
+            id = "delivery_transport",
+            label = "Доставка и транспорт",
+            category = ServiceCategory.DELIVERY_TRANSPORT,
+            subcategories = setOf(
+                "Превоз и доставка на вещи в града",
+                "Доставка на мебели и едри покупки от магазин",
+                "Транспорт на мебели и домакинска техника",
+                "Преместване на домове и апартаменти"
+            )
         )
     )
 
